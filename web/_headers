@@ -1,0 +1,12 @@
+# Netlify-style headers, kept next to the build for hosts that read this file.
+# Render uses render.yaml; both carry the same policy.
+/sw.js
+  Cache-Control: no-cache, must-revalidate
+/index.html
+  Cache-Control: no-cache
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  X-Frame-Options: DENY
+  Permissions-Policy: geolocation=(), camera=(), microphone=(), payment=()
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'

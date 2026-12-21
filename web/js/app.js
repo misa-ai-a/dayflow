@@ -1,0 +1,192 @@
+/**
+ * Shell: boot, routing between five tabs, toast, service worker, offline state.
+ * Views are pure render functions over shared state; actions live in state.js.
+ */
+import { openStore } from './core/store.js';
+import { createApp } from './state.js';
+import { h, clear } from './ui/dom.js';
+import { ToastHost } from './ui/components.js';
+import { renderHome } from './ui/home.js';
+import { renderPlan } from './ui/plan.js';
+import { renderHabits } from './ui/habits.js';
+import { renderProgress } from './ui/progress.js';
+import { renderSettings } from './ui/settings.js';
+import { renderOnboarding } from './ui/onboarding.js';
+
+const VIEWS = {
+  home: { render: renderHome, key: 'nav.home' },
+  plan: { render: renderPlan, key: 'nav.plan' },
+  habits: { render: renderHabits, key: 'nav.habits' },
+  progress: { render: renderProgress, key: 'nav.progress' },
+  settings: { render: renderSettings, key: 'nav.settings' },
+};
+
+const ICONS = {
+  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5"/><path d="M6.5 10.5V20h11v-9.5"/></svg>',
+  plan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/></svg>',
+  habits: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>',
+  progress: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>',
+  settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.5M12 18.5V21M4.2 7.5l2.2 1.3M17.6 15.2l2.2 1.3M4.2 16.5l2.2-1.3M17.6 8.8l2.2-1.3"/></svg>',
+};
+
+const scrollMemory = new Map();
+let app = null;
+let currentView = null;
+let toastTimer = null;
+
+function applyTheme(state) {
+  const root = document.documentElement;
+  root.dataset.theme = state.theme || 'dark';
+  root.dataset.surface = state.surface || 'glass';
+  root.dataset.density = state.density || 'comfortable';
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) themeColor.setAttribute('content', state.theme === 'light' ? '#eef5fa' : '#0a2418');
+}
+
+function renderTabs(state) {
+  const host = document.getElementById('tabbar');
+  clear(host);
+  const tabs = Object.keys(VIEWS);
+  tabs.forEach((view, index) => {
+    const button = h('button', {
+      class: 'tab', type: 'button', role: 'tab', id: 'tab-' + view,
+      'aria-selected': state.view === view ? 'true' : 'false',
+      'aria-controls': 'view', tabindex: state.view === view ? '0' : '-1',
+    });
+    button.innerHTML = ICONS[view];
+    button.append(h('span', { text: app.T(VIEWS[view].key) }));
+    button.addEventListener('click', () => app.setView(view));
+    button.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+      event.preventDefault();
+      const next = (index + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+      app.setView(tabs[next]);
+      const target = document.getElementById('tab-' + tabs[next]);
+      if (target) target.focus();
+    });
+    host.append(button);
+  });
+}
+
+function render() {
+  const state = app.state;
+  applyTheme(state);
+  const view = document.getElementById('view');
+  const bar = document.getElementById('statusbar');
+  clear(bar);
+  const mode = state.mode.type && state.mode.type !== 'normal' ? state.mode.type : null;
+  bar.append(h('span', { class: 'chip' + (mode ? ' chip-warn' : ''), text: mode ? 'Mode: ' + mode : state.selectedDate }));
+  bar.append(h('span', { class: 'spacer' }));
+  bar.append(h('span', { class: 'chip', text: state.storageKind }));
+  if (!navigator.onLine) bar.append(h('span', { class: 'chip chip-warn', text: 'Offline' }));
+
+  const needsOnboarding = !state.profile.onboardingDone && !state.days[state.today];
+  if (needsOnboarding) {
+    clear(view);
+    view.append(renderOnboarding({ app, state, T: app.T }, () => app.setView('home')));
+    document.getElementById('tabbar').hidden = true;
+    return;
+  }
+  document.getElementById('tabbar').hidden = false;
+
+  if (currentView) scrollMemory.set(currentView, window.scrollY);
+  currentView = state.view;
+  const renderer = VIEWS[state.view] || VIEWS.home;
+  clear(view);
+  try {
+    view.append(renderer.render({ app, state, T: app.T }));
+  } catch (error) {
+    console.error(error);
+    view.append(h('div', { class: 'alert alert-error' }, h('p', { class: 'alert-text', text: app.T('error.generic') }), h('pre', { class: 'mono', text: String(error && error.message ? error.message : error) })));
+  }
+  renderTabs(state);
+  const toastHost = document.getElementById('toast-host');
+  clear(toastHost);
+  toastHost.append(ToastHost(state.toast, () => { app.state.toast = null; app.emit(); }));
+  window.requestAnimationFrame(() => window.scrollTo(0, scrollMemory.get(state.view) || 0));
+}
+
+function showStarting() {
+  const view = document.getElementById('view');
+  if (!view) return;
+  clear(view);
+  view.append(h('div', { class: 'surface' }, h('p', { class: 'muted', text: 'Starting DAYFLOW…' })));
+}
+
+async function boot() {
+  showStarting();
+  let storage = null;
+  try { storage = window.localStorage; } catch (error) { storage = null; }
+  // QA hook: ?storage=memory|local skips IndexedDB (screenshots, private modes).
+  const forced = new URLSearchParams(location.search).get('storage');
+  const opened = await openStore({
+    indexedDB: forced === 'memory' || forced === 'local' ? null : window.indexedDB,
+    localStorage: forced === 'memory' ? null : storage,
+  });
+  app = createApp({ store: opened.store, clock: () => new Date(), storageWarning: opened.warning });
+  await app.init();
+  try { await app.ensureHabits(); } catch (error) { /* library loads on the Habits tab */ }
+
+  // Preview / QA hooks: only active when explicitly asked for in the URL.
+  const params = new URLSearchParams(location.search);
+  if (params.get('demo') === '1') {
+    const { seedDemo } = await import('./demo.js');
+    await seedDemo(app);
+  }
+  if (params.get('theme')) await app.setTheme(params.get('theme'));
+  if (params.get('surface')) await app.setSurface(params.get('surface'));
+  if (params.get('locale')) await app.setLocale(params.get('locale'));
+  const requested = params.get('view') || location.hash.replace(/^#/, '');
+  if (VIEWS[requested]) app.state.view = requested;
+  window.dayflow = app;
+  app.subscribe(() => {
+    render();
+    if (app.state.toast) {
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { if (app.state.toast) { app.state.toast = null; render(); } }, 6000);
+    }
+  });
+  render();
+
+  window.addEventListener('online', render);
+  window.addEventListener('offline', render);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    const today = new Date();
+    const key = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+    if (app.state.today !== key) {
+      app.state.today = key;
+      app.emit();
+    }
+  });
+  const brand = document.getElementById('brand-home');
+  if (brand) brand.addEventListener('click', () => app.setView('home'));
+
+  // Manifest shortcuts (#home, #plan) and the back button both work.
+  window.addEventListener('hashchange', () => {
+    const view = location.hash.replace(/^#/, '');
+    if (VIEWS[view] && app.state.view !== view) app.setView(view);
+  });
+
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    try {
+      const registration = await navigator.serviceWorker.register('./sw.js');
+      registration.addEventListener('updatefound', () => {
+        const worker = registration.installing;
+        if (!worker) return;
+        worker.addEventListener('statechange', () => {
+          if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+            app.toast('A new version is ready.', {
+              actionLabel: 'Reload',
+              action: () => { worker.postMessage({ type: 'SKIP_WAITING' }); window.location.reload(); },
+            });
+          }
+        });
+      });
+    } catch (error) {
+      console.warn('Offline cache unavailable', error);
+    }
+  }
+}
+
+document.addEventListener('DOMContentLoaded', boot);

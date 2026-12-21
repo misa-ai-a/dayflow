@@ -1,0 +1,426 @@
+/**
+ * DAYFLOW scheduling engine - pure, deterministic, clock-injected.
+ *
+ * Contract (docs/RULES.md):
+ *   input  -> now, zone, date, profile version, mode + expiry, confirmed sleep,
+ *             windows, locks, active goals, task dependencies, previous events
+ *   output -> placed[], unplaced[{id,reason}], conflicts[], changes[], ruleVersion
+ *
+ * Intervals are half-open [start,end) in integer minutes from local midnight.
+ * Precedence: safety & recovery > sleep & meals > fixed obligations >
+ * essential work & recall > movement > optional challenges.
+ */
+import {
+  parseClock, formatClock, sortByStart, overlaps, overlapMinutes,
+  subtractIntervals, mergeIntervals, duration, MINUTES_PER_DAY,
+} from './time.js';
+
+export const RULE_VERSION = '1.0.0';
+
+export const REASON = Object.freeze({
+  SLEEP_HOLD: 'SLEEP_HOLD',
+  LOCK_CONFLICT: 'LOCK_CONFLICT',
+  LATE_START: 'LATE_START',
+  RECOVERY: 'RECOVERY',
+  PORTABLE_ONLY: 'PORTABLE_ONLY',
+  MICRO_FIT: 'MICRO_FIT',
+  NO_WINDOW: 'NO_WINDOW',
+  USER_EDIT: 'USER_EDIT',
+});
+
+/** Precedence tiers. Lower number = placed earlier. */
+export const TIER = Object.freeze({
+  RECOVERY: 10,
+  MEAL: 20,
+  FIXED: 30,
+  ESSENTIAL: 40,
+  RECALL: 50,
+  MOVEMENT: 60,
+  OPTIONAL: 70,
+});
+
+export const KIND_TIER = Object.freeze({
+  recovery: TIER.RECOVERY,
+  meal: TIER.MEAL,
+  fixed: TIER.FIXED,
+  class: TIER.FIXED,
+  essential: TIER.ESSENTIAL,
+  dpp: TIER.ESSENTIAL,
+  recall: TIER.RECALL,
+  revision: TIER.RECALL,
+  movement: TIER.MOVEMENT,
+  optional: TIER.OPTIONAL,
+  rest: TIER.RECOVERY,
+});
+
+const ESSENTIAL_ON_RECOVERY = new Set(['recovery', 'rest', 'meal']);
+
+function clampInt(value, min, max, label) {
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new Error(label + ' must be an integer in ' + min + '..' + max + ', got ' + JSON.stringify(value));
+  }
+  return value;
+}
+
+function toMinutes(value, label) {
+  if (Number.isInteger(value)) return value;
+  if (typeof value === 'string') return parseClock(value);
+  throw new Error(label + ' must be an integer minute count or "HH:MM"');
+}
+
+function normaliseTask(task, index) {
+  if (!task || typeof task.id !== 'string' || !task.id) throw new Error('Task at index ' + index + ' needs a string id');
+  if (typeof task.label !== 'string' || !task.label) throw new Error('Task ' + task.id + ' needs a label');
+  const minutes = clampInt(task.minutes, 1, 24 * 60, 'Task ' + task.id + ' minutes');
+  const kind = task.kind || 'essential';
+  const tier = task.priority != null ? clampInt(task.priority, 0, 999, 'Task ' + task.id + ' priority')
+    : (KIND_TIER[kind] != null ? KIND_TIER[kind] : TIER.ESSENTIAL);
+  return {
+    id: task.id,
+    label: task.label,
+    kind,
+    minutes,
+    microMinutes: task.microMinutes == null ? null : clampInt(task.microMinutes, 1, minutes, 'Task ' + task.id + ' microMinutes'),
+    tier,
+    order: task.order == null ? null : Number(task.order),
+    deps: Array.isArray(task.deps) ? task.deps.slice() : [],
+    deadline: task.deadline == null ? null : toMinutes(task.deadline, 'Task ' + task.id + ' deadline'),
+    notBefore: task.notBefore == null ? null : toMinutes(task.notBefore, 'Task ' + task.id + ' notBefore'),
+    portable: task.portable === true,
+    splittable: task.splittable === true,
+    minChunk: task.minChunk == null ? 15 : clampInt(task.minChunk, 5, minutes, 'Task ' + task.id + ' minChunk'),
+    droppableOnHeavy: task.droppableOnHeavy === true,
+    tags: Array.isArray(task.tags) ? task.tags.slice() : [],
+    topic: task.topic || null,
+    subject: task.subject || null,
+  };
+}
+
+function normaliseInterval(raw, label) {
+  const start = toMinutes(raw.start, label + ' start');
+  let end = toMinutes(raw.end, label + ' end');
+  if (end <= start) end += MINUTES_PER_DAY; // overnight interval, absolute
+  if (end <= start) throw new Error(label + ' must end after it starts');
+  return { start, end };
+}
+
+function stableOrder(a, b) {
+  const ao = a.order == null ? Number.MAX_SAFE_INTEGER : a.order;
+  const bo = b.order == null ? Number.MAX_SAFE_INTEGER : b.order;
+  if (ao !== bo) return ao - bo;
+  if (a.tier !== b.tier) return a.tier - b.tier;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/** Find the earliest gap that can hold `minutes` at or after `earliest`. */
+function earliestFit(free, minutes, earliest, deadline) {
+  const sorted = sortByStart(free);
+  for (const gap of sorted) {
+    const start = Math.max(gap.start, earliest);
+    if (deadline != null && start + minutes > deadline) continue;
+    if (gap.end - start >= minutes) return { start, end: start + minutes };
+  }
+  return null;
+}
+
+function occupy(free, block) {
+  return subtractIntervals(free, [{ start: block.start, end: block.end }]);
+}
+
+/**
+ * Split a task across gaps when it is splittable and no single gap fits.
+ * Returns array of placed pieces (>= minChunk each) or null.
+ */
+function splitFit(free, task, earliest, deadline) {
+  const chunks = [];
+  let remaining = task.minutes;
+  for (const gap of sortByStart(free)) {
+    if (remaining <= 0) break;
+    const start = Math.max(gap.start, earliest);
+    const limit = deadline == null ? gap.end : Math.min(gap.end, deadline);
+    const room = limit - start;
+    if (room < task.minChunk) continue;
+    const take = Math.min(room, remaining);
+    if (remaining - take > 0 && remaining - take < task.minChunk) {
+      // avoid leaving an unusable tail: take enough to finish or skip this gap
+      if (room >= remaining) { chunks.push({ start, end: start + remaining }); remaining = 0; break; }
+      continue;
+    }
+    chunks.push({ start, end: start + take });
+    remaining -= take;
+  }
+  return remaining === 0 && chunks.length ? chunks : null;
+}
+
+/**
+ * planDay - place flexible demands around locked ones.
+ * @param {object} input see docs/ARCHITECTURE.md "Engine contract"
+ * @returns {{placed:Array,unplaced:Array,conflicts:Array,changes:Array,ruleVersion:string,free:Array,coverage:object}}
+ */
+export function planDay(input) {
+  if (!input || typeof input !== 'object') throw new Error('planDay needs an input object');
+  const now = clampInt(input.now == null ? 0 : input.now, 0, 3 * MINUTES_PER_DAY, 'now');
+  const wake = toMinutes(input.wake == null ? '07:00' : input.wake, 'wake');
+  let bed = toMinutes(input.bed == null ? '22:00' : input.bed, 'bed');
+  if (bed <= wake) bed += MINUTES_PER_DAY;
+  const mode = input.mode || 'normal';
+  const heavy = input.heavy === true;
+  const dateKey = input.date || null;
+
+  const locks = (input.locks || []).map((raw, i) => {
+    const iv = normaliseInterval(raw, 'Lock ' + (raw.id || i));
+    return {
+      id: raw.id || 'lock-' + i,
+      label: raw.label || 'Fixed commitment',
+      kind: raw.kind || 'fixed',
+      locked: true,
+      start: iv.start,
+      end: iv.end,
+      tier: TIER.FIXED,
+    };
+  });
+  const completed = (input.completed || []).map((raw, i) => {
+    const iv = normaliseInterval(raw, 'Completed ' + (raw.id || i));
+    return { id: raw.id || 'done-' + i, label: raw.label || 'Completed', start: iv.start, end: iv.end, done: true };
+  });
+
+  // Lock conflicts are surfaced, never silently resolved.
+  const conflicts = [];
+  const orderedLocks = sortByStart(locks);
+  for (let i = 0; i < orderedLocks.length; i += 1) {
+    for (let j = i + 1; j < orderedLocks.length; j += 1) {
+      if (!overlaps(orderedLocks[i], orderedLocks[j])) continue;
+      conflicts.push({
+        a: orderedLocks[i].id,
+        b: orderedLocks[j].id,
+        aLabel: orderedLocks[i].label,
+        bLabel: orderedLocks[j].label,
+        overlapMinutes: overlapMinutes(orderedLocks[i], orderedLocks[j]),
+        resolution: 'user',
+      });
+    }
+  }
+
+  // Availability windows: caller-provided, otherwise wake -> bed.
+  const rawWindows = Array.isArray(input.windows) && input.windows.length
+    ? input.windows.map((w, i) => normaliseInterval(w, 'Window ' + i))
+    : [{ start: wake, end: bed }];
+  const windows = mergeIntervals(rawWindows);
+  const free0 = subtractIntervals(windows, locks.concat(completed));
+
+  const tasks = (input.tasks || []).map(normaliseTask);
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  for (const t of tasks) {
+    for (const dep of t.deps) if (!byId.has(dep)) throw new Error('Task ' + t.id + ' depends on unknown task ' + dep);
+  }
+
+  const changes = [];
+  const placed = [];
+  const unplaced = [];
+  const placedIds = new Set();
+  const placedById = new Map();
+  let free = free0.map((g) => ({ ...g }));
+
+  // Two-phase placement. Committed demands (recovery, meals, fixed obligations,
+  // essential work, recall) are placed first, in their own order; only then do
+  // movement and optional challenges take what is left. This keeps a morning
+  // walk from eating the 45 minutes lunch needed.
+  const committed = tasks.filter((t) => t.tier <= TIER.RECALL).sort(stableOrder);
+  const flexible = tasks.filter((t) => t.tier > TIER.RECALL).sort(stableOrder);
+  const queue = committed.concat(flexible);
+
+  // Heavy day: optional challenges go first, before anything is placed.
+  const active = [];
+  for (const t of queue) {
+    if (heavy && t.droppableOnHeavy) {
+      unplaced.push({ id: t.id, label: t.label, reason: REASON.NO_WINDOW, detail: 'heavy-day-drop' });
+      changes.push({ id: t.id, type: 'dropped', reason: 'HEAVY_DAY', before: t.minutes, after: 0 });
+      continue;
+    }
+    active.push(t);
+  }
+
+  const recoveryMode = mode === 'recovery' || mode === 'illness';
+  const offMode = mode === 'off';
+
+  const placeOne = (task, minutes, reasonOverride) => {
+    const earliest = Math.max(now, task.notBefore == null ? 0 : task.notBefore);
+    let deadline = task.deadline;
+    if (deadline != null && deadline <= earliest && deadline < MINUTES_PER_DAY) deadline = null;
+    const fit = earliestFit(free, minutes, earliest, deadline);
+    if (fit) {
+      const block = {
+        id: task.id,
+        label: task.label,
+        kind: task.kind,
+        minutes,
+        start: fit.start,
+        end: fit.end,
+        startLabel: formatClock(fit.start),
+        endLabel: formatClock(fit.end),
+        tier: task.tier,
+        locked: false,
+        topic: task.topic,
+        subject: task.subject,
+        reason: reasonOverride || null,
+        date: dateKey,
+      };
+      free = occupy(free, block);
+      placed.push(block);
+      placedIds.add(task.id);
+      placedById.set(task.id, block);
+      return block;
+    }
+    return null;
+  };
+
+  // A five-minute entry point for a no-motivation day, before everything else.
+  if (mode === 'no-motivation') {
+    const entry = {
+      id: 'entry-5',
+      label: input.entryLabel || 'Just start for 5 minutes, then decide',
+      kind: 'recovery',
+      minutes: 5,
+      microMinutes: null,
+      tier: TIER.RECOVERY,
+      order: -1,
+      deps: [],
+      deadline: null,
+      notBefore: null,
+      portable: true,
+      splittable: false,
+      minChunk: 5,
+      droppableOnHeavy: false,
+      tags: ['exit-allowed'],
+    };
+    const block = placeOne(entry, 5, null);
+    if (block) block.exitAllowed = true;
+    else unplaced.push({ id: entry.id, label: entry.label, reason: REASON.NO_WINDOW, detail: 'no-gap-for-entry' });
+  }
+
+  for (const task of active) {
+    if (recoveryMode && !ESSENTIAL_ON_RECOVERY.has(task.kind)) {
+      unplaced.push({ id: task.id, label: task.label, reason: REASON.RECOVERY, detail: 'mode:' + mode });
+      continue;
+    }
+    if (offMode && task.kind !== 'rest' && task.kind !== 'recovery' && task.kind !== 'optional') {
+      unplaced.push({ id: task.id, label: task.label, reason: REASON.RECOVERY, detail: 'mode:off' });
+      continue;
+    }
+    if (mode === 'travel' && !task.portable) {
+      unplaced.push({ id: task.id, label: task.label, reason: REASON.PORTABLE_ONLY, detail: 'mode:travel' });
+      continue;
+    }
+    const missingDep = task.deps.find((dep) => !placedIds.has(dep));
+    if (missingDep) {
+      unplaced.push({ id: task.id, label: task.label, reason: REASON.NO_WINDOW, detail: 'dependency-unplaced:' + missingDep });
+      continue;
+    }
+    const earliest = Math.max(now, task.notBefore == null ? 0 : task.notBefore);
+    if (task.deadline != null && task.deadline <= earliest) {
+      unplaced.push({ id: task.id, label: task.label, reason: REASON.LATE_START, detail: 'deadline-passed' });
+      continue;
+    }
+    // Dependency ordering: a dependent task starts no earlier than its last dependency end.
+    const depEnd = task.deps.reduce((max, dep) => {
+      const b = placedById.get(dep);
+      return b ? Math.max(max, b.end) : max;
+    }, 0);
+    const effective = { ...task, notBefore: Math.max(earliest, depEnd) };
+
+    if (placeOne(effective, task.minutes, null)) continue;
+
+    // Micro variant before giving up (approved smaller step).
+    if (task.microMinutes && task.microMinutes < task.minutes) {
+      const microBlock = placeOne(effective, task.microMinutes, REASON.MICRO_FIT);
+      if (microBlock) {
+        changes.push({ id: task.id, type: 'shrunk', reason: REASON.MICRO_FIT, before: task.minutes, after: task.microMinutes });
+        continue;
+      }
+    }
+    // Splitting across gaps for movement/focus style demands.
+    if (task.splittable) {
+      const pieces = splitFit(free, task, effective.notBefore, task.deadline);
+      if (pieces) {
+        let index = 0;
+        for (const piece of pieces) {
+          index += 1;
+          const block = {
+            id: task.id + '#' + index,
+            parentId: task.id,
+            label: task.label,
+            kind: task.kind,
+            minutes: piece.end - piece.start,
+            start: piece.start,
+            end: piece.end,
+            startLabel: formatClock(piece.start),
+            endLabel: formatClock(piece.end),
+            tier: task.tier,
+            locked: false,
+            reason: REASON.MICRO_FIT,
+            date: dateKey,
+          };
+          free = occupy(free, block);
+          placed.push(block);
+        }
+        placedIds.add(task.id);
+        changes.push({ id: task.id, type: 'split', reason: REASON.MICRO_FIT, before: task.minutes, after: pieces.map((p) => p.end - p.start) });
+        continue;
+      }
+    }
+    // No space: explain why.
+    const totalFree = free.reduce((sum, g) => sum + Math.max(0, g.end - Math.max(g.start, earliest)), 0);
+    const blockedByLock = locks.some((l) => l.end > earliest && l.start < (task.deadline == null ? bed : task.deadline));
+    const reason = totalFree < task.minutes && blockedByLock ? REASON.LOCK_CONFLICT : REASON.NO_WINDOW;
+    unplaced.push({
+      id: task.id,
+      label: task.label,
+      reason,
+      detail: totalFree < task.minutes ? 'insufficient-time' : 'no-contiguous-gap',
+      needsMinutes: task.minutes,
+      freeMinutes: totalFree,
+    });
+  }
+
+  placed.sort((a, b) => a.start - b.start || (a.id < b.id ? -1 : 1));
+  const placedMinutes = placed.reduce((sum, b) => sum + duration(b), 0);
+  const windowMinutes = windows.reduce((sum, w) => sum + duration(w), 0);
+
+  return {
+    placed,
+    unplaced,
+    conflicts,
+    changes,
+    ruleVersion: RULE_VERSION,
+    free: sortByStart(free),
+    coverage: {
+      placedMinutes,
+      windowMinutes,
+      unplacedCount: unplaced.length,
+      lockedMinutes: locks.reduce((sum, l) => sum + duration(l), 0),
+    },
+  };
+}
+
+/** Human sentence for a reason code (English keys; the UI localises them). */
+export const REASON_TEXT = Object.freeze({
+  SLEEP_HOLD: 'Held for sleep - the plan never borrows from rest.',
+  LOCK_CONFLICT: 'A fixed commitment blocks the only window that fits.',
+  LATE_START: 'The day already started; this moved to tomorrow.',
+  RECOVERY: 'Paused for today because today is a recovery day.',
+  PORTABLE_ONLY: 'Needs more than a phone-sized window while travelling.',
+  MICRO_FIT: 'Shortened to the smallest useful version.',
+  NO_WINDOW: 'No window is long enough today.',
+  USER_EDIT: 'You changed this yourself.',
+});
+
+/** Validate that a result never overlaps itself (property used by tests). */
+export function assertNoOverlap(placed) {
+  const sorted = sortByStart(placed);
+  for (let i = 1; i < sorted.length; i += 1) {
+    if (sorted[i].start < sorted[i - 1].end) {
+      throw new Error('Overlap: ' + sorted[i - 1].id + ' and ' + sorted[i].id);
+    }
+  }
+  return true;
+}

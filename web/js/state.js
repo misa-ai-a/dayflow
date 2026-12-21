@@ -1,0 +1,872 @@
+/**
+ * Application state and actions. One place owns the model; views only render
+ * it and call actions. Every mutation goes through the storage port.
+ */
+import {
+  dayKey, minutesOfDay, parseClock, formatClock, addDays, daysBetween, isDayKey, fromDayKey, humanDuration,
+} from './core/time.js';
+import { planDay, RULE_VERSION, REASON_TEXT } from './core/rules.js';
+import { buildStudentDay, revisionsDueOn, capacityReport } from './core/student.js';
+import { buildDayForRoles, punctuality, reviewDue } from './core/days.js';
+import { evaluateAll, applyDecision, logOpportunity, createLibraryHabits, fromLibrary } from './core/habits.js';
+import { allocate } from './core/goals.js';
+import { nextWakeReview, sleepOpportunity } from './core/sleep.js';
+import { energyPeak, repeatedSkips, decide as decideInsight, isQuiet } from './core/insights.js';
+import { daySummary, periodSummary, reportWindows, graceDays, pillarLevel, PILLARS, sleepReport, pillarForKind, activitySummary } from './core/progress.js';
+import { validateBackup, mergeBackups, emptyBackup, BACKUP_FORMAT, BACKUP_VERSION, byteSize } from './core/backup.js';
+import { t } from './core/i18n.js';
+
+const DEFAULT_PROFILE = {
+  roles: ['student'],
+  wake: '07:00',
+  bed: '22:00',
+  sleepNeed: 540,
+  effort: 'balanced',
+  startDate: null,
+  locale: 'en',
+  teen: null,
+  onboardingDone: false,
+  createdAt: null,
+};
+
+const DEFAULT_PREFS = {
+  theme: 'dark',
+  surface: 'glass',
+  density: 'comfortable',
+  locale: 'en',
+  reducedMotion: false,
+  tracking: { energy: true, journal: true, mood: true, movement: true, food: false, water: false, screen: false },
+  reminders: { enabled: false, categories: {checkin: true, evening: true, habit: false}, quietFrom: '22:00', quietTo: '07:00' },
+  widgetVisibility: { priorities: true, energy: true, insights: true },
+};
+
+function blankDay(date) {
+  return {
+    date,
+    revision: 0,
+    input: null,
+    blocks: [],
+    unplaced: [],
+    conflicts: [],
+    changes: [],
+    reason: null,
+    ruleVersion: RULE_VERSION,
+  };
+}
+
+function isoAt(date, minutes) {
+  const d = fromDayKey(date);
+  d.setMinutes(minutes);
+  return d.toISOString();
+}
+
+export function createApp(env) {
+  const store = env.store;
+  const clock = env.clock || (() => new Date());
+  const storage = env.storage || null; // Storage-like for backups download
+  const listeners = new Set();
+
+  const state = {
+    ready: false,
+    storageKind: store.backendKind,
+    storageWarning: env.storageWarning || null,
+    saveState: 'idle',
+    saveMessage: null,
+    today: dayKey(clock()),
+    selectedDate: dayKey(clock()),
+    view: 'home',
+    locale: 'en',
+    theme: 'dark',
+    surface: 'glass',
+    density: 'comfortable',
+    reducedMotion: false,
+    profile: { ...DEFAULT_PROFILE },
+    prefs: JSON.parse(JSON.stringify(DEFAULT_PREFS)),
+    goals: [],
+    habits: [],
+    events: [],
+    days: {},
+    journal: {},
+    samples: [],
+    suggestions: [],
+    decisions: [],
+    mode: { type: 'normal', until: null },
+    toast: null,
+    undo: null,
+    lastPlan: null,
+    error: null,
+    progressPeriod: 'week',
+  };
+
+  const emit = () => {
+    for (const fn of listeners) fn(state);
+  };
+  const subscribe = (fn) => {
+    listeners.add(fn);
+    return () => listeners.delete(fn);
+  };
+  const T = (key, vars) => t(state.locale, key, vars);
+
+  const toast = (message, options = {}) => {
+    state.toast = { message, kind: options.kind || 'info', actionLabel: options.actionLabel || null, action: options.action || null, at: Date.now() };
+    emit();
+  };
+
+  async function init() {
+    await store.init();
+    store.on((s) => {
+      state.saveState = s.status;
+      state.saveMessage = s.message;
+      emit();
+    });
+    const profile = await store.getProfile();
+    const prefs = await store.getPreferences();
+    if (profile) state.profile = { ...DEFAULT_PROFILE, ...profile };
+    if (prefs) {
+      state.prefs = { ...JSON.parse(JSON.stringify(DEFAULT_PREFS)), ...prefs, tracking: { ...DEFAULT_PREFS.tracking, ...(prefs.tracking || {}) }, reminders: { ...DEFAULT_PREFS.reminders, ...(prefs.reminders || {}) }, widgetVisibility: { ...DEFAULT_PREFS.widgetVisibility, ...(prefs.widgetVisibility || {}) } };
+      state.theme = prefs.theme || state.theme;
+      state.surface = prefs.surface || state.surface;
+      state.density = prefs.density || state.density;
+      state.locale = prefs.locale || state.profile.locale || 'en';
+    }
+    state.goals = (await store.getGoals()) || [];
+    state.habits = (await store.getHabits()) || [];
+    state.events = (await store.getEvents()) || [];
+    state.samples = (await store.getSamples()) || [];
+    const days = await store.listDays();
+    state.days = {};
+    for (const d of days) state.days[d.date] = d;
+    state.today = dayKey(clock());
+    state.selectedDate = state.today;
+    state.ready = true;
+    emit();
+    return state;
+  }
+
+  const currentDay = (date = state.selectedDate) => state.days[date] || blankDay(date);
+
+  // ---- profile & preferences -------------------------------------------------
+  async function saveProfile(patch) {
+    state.profile = { ...state.profile, ...patch };
+    if (!state.profile.startDate) state.profile.startDate = state.today;
+    state.profile.createdAt = state.profile.createdAt || new Date().toISOString();
+    await store.putProfile(state.profile);
+    emit();
+    return state.profile;
+  }
+
+  async function savePrefs(patch) {
+    state.prefs = { ...state.prefs, ...patch };
+    state.theme = state.prefs.theme;
+    state.surface = state.prefs.surface;
+    state.density = state.prefs.density;
+    state.locale = state.prefs.locale;
+    await store.putPreferences(state.prefs);
+    emit();
+  }
+
+  async function setLocale(locale) {
+    await savePrefs({ locale });
+    await saveProfile({ locale });
+  }
+
+  async function setTracking(key, on) {
+    await savePrefs({ tracking: { ...state.prefs.tracking, [key]: on } });
+    if (!on) toast(T('settings.trackingHint'));
+  }
+
+  // ---- planning --------------------------------------------------------------
+  /**
+   * One builder per role (student, working, business, homemaker, mixed,
+   * custom). The builder supplies the task sequence and any fixed locks.
+   */
+  function tasksFor(input) {
+    const built = buildDayForRoles(state.profile.roles || [], {
+      date: input.date,
+      classes: Number.isFinite(Number(input.classes)) ? Number(input.classes) : null,
+      classCount: Number.isFinite(Number(input.classes)) ? Number(input.classes) : 0,
+      classStart: input.classStart,
+      includeGames: input.includeGames !== false,
+      commuteMinutes: input.commuteMinutes,
+      focusMinutes: input.focusMinutes,
+      meetings: input.meetings,
+      deadline: input.deadline,
+      locks: input.locks,
+      tasks: input.customTasks,
+    });
+    return {
+      tasks: built.tasks,
+      locks: built.locks || [],
+      heavy: built.heavy,
+      breaks: built.breaks || [],
+      variant: built.variant,
+      overflow: built.overflow === true,
+      role: built.role,
+    };
+  }
+
+  /**
+   * Build or rebuild the day. Completed and manual rows are preserved: a new
+   * plan never erases evidence that something already happened.
+   */
+  async function runCheckin(input, options = {}) {
+    const date = input.date || state.selectedDate;
+    const day = currentDay(date);
+    const built = tasksFor({ ...input, date });
+    const locks = (built.locks || []).concat(input.locks || []).map((l, i) => ({ ...l, id: l.id || 'lock-' + i }));
+    const doneBlocks = day.blocks.filter((b) => b.status === 'done' || b.status === 'partial' || b.source === 'manual');
+    const completed = doneBlocks.filter((b) => Number.isInteger(b.start) && Number.isInteger(b.end))
+      .map((b) => ({ id: b.id, label: b.label, start: b.start, end: b.end }));
+
+    const result = planDay({
+      now: options.now != null ? options.now : Math.max(0, minutesOfDay(clock())),
+      wake: input.wake || state.profile.wake,
+      bed: input.bed || state.profile.bed,
+      windows: input.from && input.until ? [{ start: input.from, end: input.until }] : undefined,
+      locks,
+      completed,
+      tasks: built.tasks,
+      mode: input.mode || activeMode(),
+      heavy: built.heavy,
+      date,
+    });
+
+    const lockBlocks = locks.map((lock) => ({
+      id: lock.id,
+      label: lock.label,
+      kind: lock.kind || 'fixed',
+      start: parseClock(lock.start),
+      end: parseClock(lock.end) > parseClock(lock.start) ? parseClock(lock.end) : parseClock(lock.end) + 1440,
+      minutes: (parseClock(lock.end) > parseClock(lock.start) ? parseClock(lock.end) : parseClock(lock.end) + 1440) - parseClock(lock.start),
+      locked: true,
+      source: 'lock',
+      status: 'unknown',
+      reason: null,
+    }));
+    const blocks = result.placed.map((b) => ({
+      id: b.id,
+      label: b.label,
+      kind: b.kind,
+      start: b.start,
+      end: b.end,
+      minutes: b.minutes,
+      locked: b.locked,
+      reason: b.reason,
+      status: 'unknown',
+      source: 'plan',
+      tier: b.tier,
+      topic: b.topic || null,
+      subject: b.subject || null,
+    }));
+
+    // Preserve manual rows and completed statuses by id.
+    const merged = lockBlocks.concat(blocks).map((b) => {
+      const previous = day.blocks.find((old) => old.id === b.id);
+      return previous && (previous.status === 'done' || previous.status === 'partial') ? { ...b, status: previous.status, completedAt: previous.completedAt } : b;
+    });
+    const manual = day.blocks.filter((b) => b.source === 'manual' && !merged.some((m) => m.id === b.id));
+    const manualMerged = manual.map((b) => ({ ...b, source: 'manual' }));
+
+    const next = {
+      ...day,
+      revision: (day.revision || 0) + 1,
+      input: {
+        ...input,
+        date,
+        punctuality: punctuality(input.wake || state.profile.wake, state.profile.wake),
+        role: built.role || null,
+      },
+      blocks: merged.concat(manualMerged).sort((a, b) => a.start - b.start),
+      unplaced: result.unplaced,
+      conflicts: result.conflicts,
+      changes: result.changes,
+      reason: describePlan(result, built, input),
+      ruleVersion: result.ruleVersion,
+      planRevision: (day.planRevision || 0) + 1,
+      built,
+      updatedAt: new Date().toISOString(),
+    };
+    await store.putDay(next);
+    state.days[date] = next;
+    state.lastPlan = result;
+    if (built.overflow) {
+      toast(capacityReport(Number(input.classes), (parseClock(input.until || state.profile.bed) - parseClock(input.from || state.profile.wake) + 1440) % 1440).message || T('plan.unscheduled'), { kind: 'warn' });
+    } else if (result.unplaced.length) {
+      toast(T('plan.unscheduled') + ': ' + result.unplaced.length, { kind: 'warn' });
+    } else {
+      toast(T('checkin.saved'));
+    }
+    emit();
+    return next;
+  }
+
+  function describePlan(result, built, input) {
+    const parts = [];
+    if (built.variant) parts.push(built.variant.label);
+    if (input.mode && input.mode !== 'normal') parts.push('mode: ' + input.mode);
+    parts.push(result.placed.length + ' placed');
+    if (result.unplaced.length) parts.push(result.unplaced.length + ' not scheduled');
+    return parts.join(' \u00b7 ');
+  }
+
+  async function updateDay(date, mutate, options = {}) {
+    const day = currentDay(date);
+    const before = JSON.parse(JSON.stringify(day));
+    const draft = JSON.parse(JSON.stringify(day));
+    mutate(draft);
+    draft.revision = (day.revision || 0) + 1;
+    draft.updatedAt = new Date().toISOString();
+    try {
+      await store.putDay(draft, options.expectedRevision);
+    } catch (error) {
+      state.error = error;
+      toast(error.code === 'CONFLICT' ? T('error.conflict') : (error.message || T('error.generic')), { kind: 'error' });
+      emit();
+      throw error;
+    }
+    state.days[date] = draft;
+    if (options.undo !== false) {
+      state.undo = { label: options.undoLabel || '', date, before };
+    }
+    emit();
+    return draft;
+  }
+
+  /** Mark one block done / partial / skipped. Records occurredAt and recordedAt. */
+  async function markBlock(blockId, status, date = state.selectedDate) {
+    if (!['done', 'partial', 'skipped', 'unknown'].includes(status)) throw new Error('Bad status');
+    const now = clock();
+    await updateDay(date, (draft) => {
+      const block = draft.blocks.find((b) => b.id === blockId);
+      if (!block) throw new Error('Unknown block ' + blockId);
+      block.status = status;
+      block.completedAt = status === 'unknown' ? null : now.toISOString();
+      block.occurredAt = Number.isInteger(block.start) ? isoAt(date, block.start) : null;
+    }, { undoLabel: status });
+    const day = currentDay(date);
+    const block = day.blocks.find((b) => b.id === blockId);
+    const event = {
+      id: 'ev:' + date + ':' + blockId,
+      date,
+      taskKey: blockId,
+      label: block ? block.label : blockId,
+      kind: block ? block.kind : null,
+      minutes: block ? block.minutes : null,
+      pillar: block ? pillarForKind(block.kind) : null,
+      status,
+      occurredAt: block ? block.occurredAt : null,
+      recordedAt: now.toISOString(),
+      source: 'manual',
+    };
+    state.events = state.events.filter((e) => e.id !== event.id).concat([event]);
+    await store.putEvents([event]);
+    emit();
+    return event;
+  }
+
+  async function addBlock(label, minutes, date = state.selectedDate) {
+    if (!label || !label.trim()) throw new Error('Give the task a name');
+    const value = Number(minutes);
+    if (!Number.isFinite(value) || value < 5 || value > 480) throw new Error('Minutes must be between 5 and 480');
+    const day = currentDay(date);
+    const lastEnd = day.blocks.reduce((max, b) => (Number.isInteger(b.end) ? Math.max(max, b.end) : max), parseClock(state.profile.wake));
+    const start = Math.min(1440 - value, Math.max(parseClock(state.profile.wake), lastEnd));
+    await updateDay(date, (draft) => {
+      draft.blocks.push({
+        id: 'manual-' + Date.now().toString(36),
+        label: label.trim(),
+        kind: 'essential',
+        start,
+        end: start + value,
+        minutes: value,
+        status: 'unknown',
+        source: 'manual',
+        locked: false,
+      });
+      draft.blocks.sort((a, b) => a.start - b.start);
+    }, { undoLabel: 'add' });
+    toast(T('common.saved'));
+  }
+
+  async function moveBlock(blockId, newStart, date = state.selectedDate) {
+    const start = Number(newStart);
+    if (!Number.isFinite(start) || start < 0 || start > 1439) throw new Error(T('error.invalidTime'));
+    await updateDay(date, (draft) => {
+      const block = draft.blocks.find((b) => b.id === blockId);
+      if (!block) throw new Error('Unknown block');
+      if (block.locked) throw new Error('A fixed commitment cannot be moved silently. Unlock it first.');
+      const length = block.end - block.start;
+      block.start = start;
+      block.end = start + length;
+      block.reason = 'USER_EDIT';
+      draft.blocks.sort((a, b) => a.start - b.start);
+    }, { undoLabel: 'move' });
+    const block = currentDay(date).blocks.find((b) => b.id === blockId);
+    toast(T('plan.moved', { label: block.label, time: formatClock(block.start) }), { actionLabel: T('home.undo'), action: () => undo() });
+  }
+
+  async function splitBlock(blockId, atMinutes, date = state.selectedDate) {
+    await updateDay(date, (draft) => {
+      const index = draft.blocks.findIndex((b) => b.id === blockId);
+      if (index < 0) throw new Error('Unknown block');
+      const block = draft.blocks[index];
+      const cut = Number(atMinutes);
+      if (!(cut > block.start && cut < block.end)) throw new Error('Split point must be inside the block');
+      const second = { ...block, id: block.id + '-b' + Date.now().toString(36), start: cut, minutes: block.end - cut };
+      block.end = cut;
+      block.minutes = cut - block.start;
+      draft.blocks.splice(index + 1, 0, second);
+      draft.blocks.sort((a, b) => a.start - b.start);
+    }, { undoLabel: 'split' });
+    toast(T('common.saved'));
+  }
+
+  async function removeBlock(blockId, date = state.selectedDate) {
+    let label = '';
+    await updateDay(date, (draft) => {
+      const block = draft.blocks.find((b) => b.id === blockId);
+      label = block ? block.label : '';
+      draft.blocks = draft.blocks.filter((b) => b.id !== blockId);
+    }, { undoLabel: 'remove' });
+    toast(T('plan.removed', { label }), { actionLabel: T('home.undo'), action: () => undo() });
+  }
+
+  async function undo() {
+    if (!state.undo) return false;
+    const { date, before } = state.undo;
+    state.undo = null;
+    await updateDay(date, (draft) => {
+      Object.keys(draft).forEach((k) => delete draft[k]);
+      Object.assign(draft, JSON.parse(JSON.stringify(before)));
+    }, { undo: false });
+    toast(T('common.saved'));
+    return true;
+  }
+
+  // ---- habits ---------------------------------------------------------------
+  /**
+   * A fresh install starts with three suggested habits, not the whole library:
+   * the library is a picker, and an unasked-for list of twelve is noise.
+   */
+  async function ensureHabits() {
+    if (!state.habits.length) {
+      const all = createLibraryHabits();
+      const suggested = ['Reading', 'Walking', 'Recall'];
+      state.habits = all.filter((habit) => suggested.includes(habit.label));
+      await store.putHabits(state.habits);
+    }
+    return state.habits;
+  }
+
+  function habitHistory(habitId) {
+    return state.events.filter((e) => e.habitId === habitId).map((e) => ({
+      date: e.date, status: e.status, value: e.value, accuracy: e.accuracy,
+    }));
+  }
+
+  function habitDecisions() {
+    const illness = state.mode.type === 'illness' || state.mode.type === 'recovery';
+    const nights = state.events
+      .filter((e) => e.kind === 'sleep' && Number.isFinite(e.value))
+      .sort((a, b) => (a.date < b.date ? -1 : 1))
+      .slice(-3);
+    const sleepAdequate = nights.length < 3 ? null : nights.every((n) => n.value >= state.profile.sleepNeed - 30);
+    const history = {};
+    for (const h of state.habits) history[h.id] = habitHistory(h.id);
+    return evaluateAll(state.habits, history, {
+      today: state.today,
+      illness,
+      sleepAdequate: sleepAdequate === false ? false : undefined,
+    });
+  }
+
+  async function logHabit(habitId, status, value) {
+    const habit = state.habits.find((h) => h.id === habitId);
+    if (!habit) throw new Error('Unknown habit');
+    const date = state.selectedDate;
+    const before = state.events.filter((e) => e.habitId === habitId);
+    const next = logOpportunity(before, habitId, date, status, {
+      value: value == null ? null : Number(value),
+      unit: habit.unit,
+      occurredAt: isoAt(date, minutesOfDay(clock())),
+      recordedAt: clock().toISOString(),
+    });
+    state.events = state.events.filter((e) => !(e.habitId === habitId && e.date === date)).concat(next);
+    await store.putEvents(next);
+    toast(T('habits.logged', { label: habit.label }));
+    emit();
+  }
+
+  /** Log for an explicit date (used by the preview seeder and by catch-up). */
+  async function logHabitOn(habitId, date, status, value) {
+    const habit = state.habits.find((h) => h.id === habitId);
+    if (!habit) throw new Error('Unknown habit');
+    const next = logOpportunity(state.events.filter((e) => e.habitId === habitId), habitId, date, status, {
+      value: value == null ? null : Number(value),
+      unit: habit.unit,
+      recordedAt: new Date().toISOString(),
+    });
+    state.events = state.events.filter((e) => !(e.habitId === habitId && e.date === date)).concat(next);
+    await store.putEvents(next);
+    emit();
+  }
+
+  async function addSampleOn(date, minutes, energy) {
+    const sample = { id: 'sample-' + date + '-' + minutes, date, minutes, energy: Number(energy), at: new Date().toISOString() };
+    state.samples = state.samples.filter((s) => s.id !== sample.id).concat([sample]);
+    await store.putSamples([sample]);
+    emit();
+    return sample;
+  }
+
+  async function acceptHabitDecision(habitId) {
+    const decisions = habitDecisions();
+    const decision = decisions.find((d) => d.habitId === habitId);
+    if (!decision) return;
+    state.habits = state.habits.map((h) => (h.id === habitId ? applyDecision(h, decision) : h));
+    await store.putHabits(state.habits);
+    toast(T('habits.logged', { label: decision.label }));
+    emit();
+  }
+
+  async function addHabit(draft) {
+    const record = fromLibrary(draft, state.habits.length);
+    record.id = 'habit-custom-' + Date.now().toString(36);
+    state.habits = state.habits.concat([record]);
+    await store.putHabits(state.habits);
+    emit();
+    return record;
+  }
+
+  async function pauseHabit(habitId, paused) {
+    state.habits = state.habits.map((h) => (h.id === habitId ? { ...h, pausedAt: paused ? new Date().toISOString() : null } : h));
+    await store.putHabits(state.habits);
+    emit();
+  }
+
+  async function archiveHabit(habitId) {
+    state.habits = state.habits.map((h) => (h.id === habitId ? { ...h, archivedAt: new Date().toISOString() } : h));
+    await store.putHabits(state.habits);
+    emit();
+  }
+
+  // ---- goals ----------------------------------------------------------------
+  async function addGoal(title, weight) {
+    if (!title || !title.trim()) throw new Error('Give the goal a title');
+    if (state.goals.filter((g) => g.state !== 'parked').length >= 3) throw new Error('Three active goals is the limit. Park one first.');
+    const goal = { id: 'goal-' + Date.now().toString(36), title: title.trim(), weight: Number(weight) || 0, state: 'active', createdAt: new Date().toISOString() };
+    state.goals = state.goals.concat([goal]);
+    await store.putGoals(state.goals);
+    emit();
+    return goal;
+  }
+
+  async function setGoalWeight(goalId, weight) {
+    const value = Number(weight);
+    if (!Number.isFinite(value) || value < 0 || value > 100) throw new Error('Weight is 0 to 100');
+    state.goals = state.goals.map((g) => (g.id === goalId ? { ...g, weight: value } : g));
+    await store.putGoals(state.goals);
+    emit();
+  }
+
+  async function parkGoal(goalId) {
+    state.goals = state.goals.map((g) => (g.id === goalId ? { ...g, state: g.state === 'parked' ? 'active' : 'parked' } : g));
+    await store.putGoals(state.goals);
+    emit();
+  }
+
+  function goalAllocation(flexibleMinutes) {
+    return allocate(state.goals, flexibleMinutes);
+  }
+
+  // ---- journal --------------------------------------------------------------
+  async function saveJournal(fields, date = state.selectedDate) {
+    const entry = { date, fields, updatedAt: clock().toISOString() };
+    await store.putJournal(entry);
+    state.journal[date] = entry;
+    toast(T('journal.saved'));
+    emit();
+    return entry;
+  }
+
+  function journalFor(date = state.selectedDate) {
+    return state.journal[date] || null;
+  }
+
+  // ---- energy samples & insights -------------------------------------------
+  async function addSample(energy) {
+    const value = Number(energy);
+    if (!(value >= 1 && value <= 10)) throw new Error('Energy is 1 to 10');
+    const now = clock();
+    const sample = {
+      id: 'sample-' + state.today + '-' + now.getTime().toString(36),
+      date: state.today,
+      minutes: minutesOfDay(now),
+      energy: value,
+      at: now.toISOString(),
+    };
+    state.samples = state.samples.concat([sample]);
+    await store.putSamples([sample]);
+    toast(T('home.energySaved', { time: formatClock(sample.minutes) }));
+    emit();
+    return sample;
+  }
+
+  function insights() {
+    const peak = energyPeak(state.samples);
+    const skips = repeatedSkips(state.events, { threshold: 3, windowDays: 14 })
+      .filter((s) => !isQuiet(s.id, state.decisions, state.today));
+    return { peak, skips };
+  }
+
+  async function decideSuggestion(suggestion, decision) {
+    const record = decideInsight(suggestion, decision, { at: clock().toISOString() });
+    state.decisions = state.decisions.concat([record]);
+    await store.putSuggestions([record]);
+    toast(decision === 'ignored' ? T('insights.ignored') : T('common.saved'));
+    emit();
+    return record;
+  }
+
+  // ---- progress -------------------------------------------------------------
+  function summaryFor(date) {
+    return daySummary(currentDay(date));
+  }
+
+  function period(periodKey) {
+    const windows = reportWindows(state.today);
+    const win = windows[periodKey] || windows.week;
+    const days = Object.values(state.days).filter((d) => d.date >= win.from && d.date <= win.to);
+    const summary = periodSummary(days, win.from, win.to);
+    const sleepEvents = state.events.filter((e) => e.kind === 'sleep' && e.date >= win.from && e.date <= win.to);
+    return {
+      ...summary,
+      label: win.label,
+      pillars: PILLARS.map((p) => {
+        const successes = state.events.filter((e) => e.date >= win.from && e.date <= win.to && e.pillar === p.key && e.status === 'done').length;
+        return { ...p, ...pillarLevel(successes, { recoveryAdequate: state.mode.type !== 'recovery' }) };
+      }),
+      sleep: sleepReport(sleepEvents.map((e) => ({ date: e.date, minutes: e.value })), state.profile.sleepNeed),
+      grace: graceDays(state.events, state.today),
+    };
+  }
+
+  function gaps() {
+    const today = state.today;
+    const out = [];
+    for (let i = 1; i <= 7; i += 1) {
+      const date = addDays(today, -i);
+      if (!state.days[date] || state.days[date].blocks.length === 0) out.push(date);
+    }
+    return out.reverse();
+  }
+
+  async function fillGaps(dates, status) {
+    for (const date of dates) {
+      const day = state.days[date];
+      if (!day) continue;
+      await updateDay(date, (draft) => {
+        for (const block of draft.blocks) if (!block.status || block.status === 'unknown') block.status = status;
+      }, { undo: false });
+    }
+    toast(T('return.filled', { count: dates.length }));
+  }
+
+  // ---- backup ---------------------------------------------------------------
+  async function exportBackup() {
+    const doc = await store.exportAll();
+    doc.collections.journal = Object.values(state.journal);
+    doc.collections.profile = [state.profile];
+    doc.collections.preferences = [state.prefs];
+    doc.zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    return doc;
+  }
+
+  async function importBackup(text, mode = 'replace') {
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch (error) {
+      throw new Error('That file is not valid JSON.');
+    }
+    if (byteSize(text) > 5 * 1024 * 1024) throw new Error('Backup is larger than 5 MB.');
+    const check = validateBackup(parsed);
+    if (!check.ok) throw new Error(check.errors.join(' '));
+    const snapshot = await store.exportAll();
+    const incoming = check.data;
+    const doc = mode === 'merge' ? mergeBackups(snapshot, incoming) : incoming;
+    await store.replaceAll(doc);
+    state.days = {};
+    for (const day of doc.collections.days || []) state.days[day.date] = day;
+    state.events = doc.collections.events || [];
+    state.habits = doc.collections.habits || [];
+    state.goals = doc.collections.goals || [];
+    state.samples = doc.collections.samples || [];
+    state.journal = {};
+    for (const entry of doc.collections.journal || []) state.journal[entry.date] = entry;
+    if (Array.isArray(doc.collections.profile) && doc.collections.profile[0]) state.profile = { ...DEFAULT_PROFILE, ...doc.collections.profile[0] };
+    if (Array.isArray(doc.collections.preferences) && doc.collections.preferences[0]) {
+      state.prefs = { ...state.prefs, ...doc.collections.preferences[0] };
+      state.theme = state.prefs.theme || state.theme;
+      state.locale = state.prefs.locale || state.locale;
+    }
+    state.lastSnapshot = snapshot;
+    emit();
+    return { days: (doc.collections.days || []).length, events: (doc.collections.events || []).length, warnings: check.warnings };
+  }
+
+  async function restoreSnapshot() {
+    if (!state.lastSnapshot) throw new Error('No snapshot from this session.');
+    await store.replaceAll(state.lastSnapshot);
+    state.days = {};
+    for (const day of state.lastSnapshot.collections.days || []) state.days[day.date] = day;
+    state.events = state.lastSnapshot.collections.events || [];
+    emit();
+    return true;
+  }
+
+  async function eraseAll() {
+    await store.eraseAll();
+    state.days = {};
+    state.events = [];
+    state.habits = [];
+    state.journal = {};
+    state.goals = [];
+    state.samples = [];
+    state.profile = { ...DEFAULT_PROFILE };
+    toast(T('settings.erased'));
+    emit();
+    return true;
+  }
+
+  // ---- wake progression -----------------------------------------------------
+  function wakeReview() {
+    const nights = state.events
+      .filter((e) => e.kind === 'sleep' && Number.isFinite(e.value))
+      .sort((a, b) => (a.date < b.date ? -1 : 1))
+      .slice(-3)
+      .map((e) => ({ date: e.date, minutes: e.value }));
+    return nextWakeReview({
+      startDate: state.profile.startDate || state.today,
+      today: state.today,
+      currentWake: state.profile.wake,
+      goalWake: state.profile.aspiration || '05:00',
+      sleepNeed: state.profile.sleepNeed,
+      bed: state.profile.bed,
+      nights,
+      consent: state.profile.wakeConsent === true,
+      illness: state.mode.type === 'illness',
+      fatigue: state.mode.type === 'recovery',
+      teen: state.profile.teen === true,
+    });
+  }
+
+  async function acceptWakeStep() {
+    const review = wakeReview();
+    if (!review.change) return false;
+    await saveProfile({ wake: review.change.to, bed: review.requiredBedtime || state.profile.bed });
+    toast(T('common.saved'));
+    return true;
+  }
+
+  /** A temporary mode expires on its own; an expired mode is normal again. */
+  function activeMode() {
+    const mode = state.mode || { type: 'normal', until: null };
+    if (!mode.until) return mode.type || 'normal';
+    return new Date(mode.until).getTime() > clock().getTime() ? mode.type : 'normal';
+  }
+
+  function activity(periodKey = 'week') {
+    const windows = reportWindows(state.today);
+    const win = windows[periodKey] || windows.week;
+    return { ...activitySummary(state.events, win.from, win.to), from: win.from, to: win.to };
+  }
+
+  function goalReviews() {
+    return state.goals
+      .filter((goal) => goal.state !== 'parked' && reviewDue(goal.createdAt ? goal.createdAt.slice(0, 10) : null, state.today))
+      .map((goal) => ({ id: goal.id, title: goal.title, due: true }));
+  }
+
+  function nextAction(date = state.selectedDate) {
+    const day = currentDay(date);
+    const now = date === state.today ? minutesOfDay(clock()) : 0;
+    const pending = day.blocks.filter((b) => !b.status || b.status === 'unknown');
+    if (!pending.length) return null;
+    const upcoming = pending.filter((b) => b.end > now);
+    return upcoming[0] || pending[0];
+  }
+
+  return {
+    state,
+    subscribe,
+    init,
+    emit,
+    toast,
+    T,
+    // selectors
+    currentDay,
+    nextAction,
+    summaryFor,
+    period,
+    gaps,
+    insights,
+    habitDecisions,
+    habitHistory,
+    journalFor,
+    goalAllocation,
+    goalReviews,
+    activity,
+    activeMode,
+    wakeReview,
+    // actions
+    setView: (view) => {
+      state.view = view;
+      if (location.hash !== '#' + view) history.replaceState(null, '', '#' + view);
+      emit();
+    },
+    setDate: (date) => { if (!isDayKey(date)) throw new Error('Bad date'); state.selectedDate = date; emit(); },
+    setLocale,
+    setTheme: (theme) => savePrefs({ theme }),
+    setSurface: (surface) => savePrefs({ surface }),
+    setDensity: (density) => savePrefs({ density }),
+    setTracking,
+    saveProfile,
+    savePrefs,
+    runCheckin,
+    markBlock,
+    addBlock,
+    moveBlock,
+    splitBlock,
+    removeBlock,
+    undo,
+    ensureHabits,
+    logHabit,
+    logHabitOn,
+    addSampleOn,
+    storeEvents: (events) => store.putEvents(events),
+    acceptHabitDecision,
+    addHabit,
+    pauseHabit,
+    archiveHabit,
+    addGoal,
+    setGoalWeight,
+    parkGoal,
+    saveJournal,
+    addSample,
+    decideSuggestion,
+    fillGaps,
+    exportBackup,
+    importBackup,
+    restoreSnapshot,
+    eraseAll,
+    acceptWakeStep,
+    setMode: (type, until) => {
+      state.mode = { type, until: until || null, setAt: clock().toISOString() };
+      if (type !== 'normal') toast(T('home.modeLabel') + ': ' + type + (until ? ' (' + until + ')' : ''));
+      emit();
+    },
+    setPeriod: (key) => { state.progressPeriod = key; emit(); },
+    humanDuration,
+  };
+}

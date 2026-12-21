@@ -1,0 +1,24 @@
+name: checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Engine, storage, app and acceptance tests
+        run: node --test tests/*.test.mjs
+      - name: Static checks (shell, assets, CSP, locales, tokens)
+        run: node tests/static-check.mjs
+      - name: Starter fixture still runs
+        run: node fixtures/starter-0.1-engine.cjs
+      - name: Traceability matrix is up to date
+        run: |
+          node tools/build-matrix.mjs
+          git diff --exit-code docs/TRACEABILITY.md

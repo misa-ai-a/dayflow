@@ -1,4 +1,69 @@
-const key='dayflow-preview-1',assets=['./','./index.html','./style.css','./engine.js','./app.js','./icon.svg','./manifest.webmanifest'];
-self.addEventListener('install',e=>e.waitUntil(caches.open(key).then(c=>c.addAll(assets))));
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('dayflow-preview-')&&k!==key).map(k=>caches.delete(k))))));
-self.addEventListener('fetch',e=>{if(e.request.method==='GET'&&assets.some(a=>new URL(a,self.registration.scope).href===e.request.url))e.respondWith(caches.open(key).then(c=>c.match(e.request)).then(r=>r||fetch(e.request)))});
+/*
+ * Offline shell. Static, same-origin assets only - backups and user data are
+ * never cached (they live in IndexedDB, not in the HTTP cache).
+ * Updates are staged: a new worker waits until the page asks for it.
+ */
+const VERSION = 'dayflow-v1-2026-12-21';
+const PRECACHE = [
+  './', './index.html', './css/tokens.css', './css/app.css',
+  './js/app.js', './js/state.js', './js/boot-guard.js', './js/demo.js',
+  './js/core/time.js', './js/core/rules.js', './js/core/student.js', './js/core/days.js', './js/core/contrast.js', './js/core/habits.js',
+  './js/core/goals.js', './js/core/sleep.js', './js/core/insights.js', './js/core/progress.js',
+  './js/core/backup.js', './js/core/store.js', './js/core/i18n.js',
+  './js/data/habits.js', './js/data/calendar.js', './js/data/student.js', './js/data/tokens.js', './js/gallery.js', './gallery.html',
+  './js/ui/dom.js', './js/ui/components.js', './js/ui/home.js', './js/ui/plan.js',
+  './js/ui/habits.js', './js/ui/progress.js', './js/ui/settings.js', './js/ui/onboarding.js',
+  './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png',
+  './icon.svg', './manifest.webmanifest',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(VERSION).then((cache) => cache.addAll(PRECACHE)));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((key) => key.startsWith('dayflow-') && key !== VERSION).map((key) => caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+});
+
+self.addEventListener('fetch', (event) => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return; // never proxy another origin
+  if (request.mode === 'navigate') {
+    event.respondWith((async () => {
+      const cached = await caches.match('./index.html');
+      try {
+        const fresh = await fetch(request);
+        const cache = await caches.open(VERSION);
+        cache.put('./index.html', fresh.clone());
+        return fresh;
+      } catch (error) {
+        return cached || new Response('Offline and no cached shell yet.', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+      }
+    })());
+    return;
+  }
+  event.respondWith((async () => {
+    const cached = await caches.match(request);
+    if (cached) return cached;
+    try {
+      const fresh = await fetch(request);
+      if (fresh.ok) {
+        const cache = await caches.open(VERSION);
+        cache.put(request, fresh.clone());
+      }
+      return fresh;
+    } catch (error) {
+      return new Response('', { status: 504 });
+    }
+  })());
+});

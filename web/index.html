@@ -1,1 +1,33 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10243a"><title>DAYFLOW</title><link rel="icon" href="icon.svg"><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="style.css"></head><body><main><h1><img src="icon.svg" width="40" alt=""> DAYFLOW</h1><label>Day <input id="date" type="date"></label><nav id="tabs"></nav><p id="msg" role="status"></p><div id="app"></div></main><script src="engine.js"></script><script src="app.js"></script></body></html>
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-surface="glass">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a2418">
+<meta name="description" content="DAYFLOW: a local-first daily routine that adapts to your real day. No account, no sync.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>DAYFLOW</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<a class="visually-hidden" href="#view">Skip to content</a>
+<header class="appbar">
+  <button class="brand" id="brand-home" type="button" aria-label="DAYFLOW home">
+    <img src="icon.svg" alt="" width="26" height="26"> DAYFLOW
+  </button>
+  <span class="spacer"></span>
+  <div id="statusbar" class="row-flex" aria-live="polite"></div>
+</header>
+<main id="view" tabindex="-1"></main>
+<nav class="tabbar" id="tabbar" role="tablist" aria-label="Sections"></nav>
+<div id="toast-host"></div>
+<div id="sheet-host"></div>
+<noscript><p style="padding:16px">DAYFLOW needs JavaScript for planning. Nothing is sent anywhere.</p></noscript>
+<script src="js/boot-guard.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

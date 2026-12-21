@@ -1,15 +1,78 @@
-# DAYFLOW • implementation kit 0.1
-Capture → Understand → Adapt → Improve. A sustainable local-first routine, not a performance guarantee.
+# DAYFLOW
 
-## Run today
-From the extracted DAYFLOW directory use Python 3: python -m http.server 8080 --directory web
-Visit http://localhost:8080. No npm, account, API key or database server. Use localhost or HTTPS for the offline cache. Open twice, then disconnect and reload to verify. To run engine checks: node tests/engine.cjs (Node 18+). No checks have been executed in this kit's delivery environment.
+A local-first daily routine that adapts to the day you actually had. Capture -> understand -> adapt -> improve. No account, no server, no sync: everything stays in the browser on the device.
 
-## What exists
-web/ is an editable HTML/CSS/ES5 starter: daily check-in, time-window planner, class + DPP + recall bundles, limited role presets, remaining-time and recovery rules, custom tasks, daily habit ticks, evening note, past dates, basic progress, themes, localStorage and web JSON transfer. Changing a plan preserves completed rows. Android project embeds this same folder directly. See docs/ANDROID.md. Data does not sync. Export before clearing site data. Use fictional entries until privacy and recovery tests pass.
+This repository is the implementation of the build kit (`prompts/00-master.md` and the numbered work orders). It replaces the 0.1 starter, which is kept unchanged in `fixtures/starter-0.1-web/` for comparison.
 
-## What to build
-This is not the final React/TypeScript + IndexedDB + Kotlin database product. Use prompts/00 first, then each numbered prompt in order with the repo attached. Reference/ files below are in reference/ and are edited interpretations of the seven source prompts, not verbatim exports. Later user requirements override early sample times. The 30-day calendar is optional guidance, not an automatic workload increase. See docs/STATUS.md for release blockers. Never ship this starter as a finished app.
+## Run it
 
-## Deploy a preview
-Use docs/RENDER.md. Keep prompts, private backups, test data and signing keys OUTSIDE web/. Download the whole ZIP, not the kit page itself. Assets are editable vectors and tokens; no externally linked design screenshots are bundled.
+No build step, no npm install, no API key.
+
+```bash
+python3 -m http.server 8080 --directory web
+# open http://localhost:8080
+```
+
+A local server is required: service workers and IndexedDB do not work from `file://`. `?demo=1` loads preview data (a week of plans, habits and reflections) through the normal import path; Settings -> Erase everything removes it.
+
+## What works today
+
+- **Five tabs**: Home, Plan, Habits, Progress, Settings. Real screens, no placeholder buttons.
+- **Check-in to plan**: wake, bedtime, available window, recorded class count, mode (normal, recovery, low energy, no motivation, travel, off). The engine places classes, recall, DPP, lunch and movement around fixed commitments and explains anything it could not place.
+- **Planner**: timeline with done / partly / skip, move, split, remove, undo, conflict drawer, plan revisions, unscheduled list with reason codes.
+- **Habits**: library picker, custom editor, unit-aware logging, weekly curve decisions (grow at five successes, hold at two to four, easier step below two, pause on illness or short sleep), three-growing-habits ceiling.
+- **Progress**: today, 7 days, 30 days and calendar month; completion and coverage kept separate; eight pillars; sleep actual vs target; accessible table; journal archive; change history; grace days.
+- **Evening reflection**: three short fields plus optional details, per date, never in reminders.
+- **Backup**: JSON export, validated import with rollback snapshot, starter-export migration, erase.
+- **Offline**: service worker with a versioned cache, staged update prompt and stale-cache cleanup.
+- **Two languages**: English and Hinglish, with named placeholders so no sentence is assembled from fragments.
+
+## What is not done
+
+- **Android is unbuilt.** The Kotlin wrapper and Gradle files are written but no Android SDK exists in the environment where this was made, so the APK has never been compiled or run. `docs/ANDROID.md` has the exact commands and the list of unverified behaviour.
+- **No background notifications.** Reminders are an in-app due list plus an optional browser notification permission; reliable closed-browser alarms are not possible on the web and the UI says so.
+- **No end-to-end browser automation in the repo.** Three acceptance cases need a browser or a device; they are marked skipped (never "passed") and have manual steps in `docs/QA.md`.
+- **Not release-ready.** `docs/RELEASE.md` records the NO-GO and the missing evidence.
+
+## Checks you can run
+
+```bash
+node --test tests/*.test.mjs      # engine, storage, app flows, 26 acceptance cases
+node tests/static-check.mjs       # shell, assets, CSP, locales, tokens, placeholders
+node fixtures/starter-0.1-engine.cjs  # the 0.1 starter still runs
+node tools/build-matrix.mjs       # regenerate docs/TRACEABILITY.md
+node tools/gen-data.mjs           # regenerate web/js/data/*.js from data/*.json
+python3 tools/gen-icons.py        # regenerate the PWA icons
+```
+
+Node 18 or newer. Results of the last run, including what was not run, are in `docs/TEST-REPORT.md`.
+
+## Layout
+
+```
+web/                 the shipped app (static, no build step)
+  index.html         shell: app bar, five-tab navigation, CSP
+  css/               tokens.css (themes, surfaces) and app.css
+  js/core/           pure domain: time, rules, student, habits, goals, sleep,
+                     insights, progress, backup, store, i18n
+  js/ui/             views and components (Surface, Button, Chip, TimeField,
+                     Sheet, TimelineRow, Meter, Alert, Toast)
+  js/data/           generated from data/*.json
+  sw.js              offline shell
+android/             Kotlin wrapper (written, never compiled)
+contracts/           the insight provider boundary (local only)
+data/                habit library, 30-day suggestions, student preset
+docs/                architecture, rules, data, screens, QA, test report,
+                     traceability, privacy, release
+fixtures/            the 0.1 starter, preserved for comparison
+prompts/             the original work orders
+tests/               engine, storage, app, acceptance, static checks
+tools/               matrix and data generators, icon generator
+```
+
+## Design decisions worth knowing
+
+- **No dependencies.** The app is plain ES modules, so it runs from any static host, works offline, and the engine can be unit-tested in Node without a bundler.
+- **The engine is pure.** `planDay(input)` takes the current time as a number and returns placed blocks, unplaced tasks with reason codes, conflicts, changes and a rule version. No clock, no storage, no DOM.
+- **Completion is not coverage.** A day where you answered three of nine things is 100% of what you answered and 33% covered. The app never shows one number pretending to be the other.
+- **Unknown is not failure.** A day with no answer has no denominator and reports "no data", not 0%.

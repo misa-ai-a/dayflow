@@ -1,0 +1,100 @@
+/* Design tokens. Source: assets/tokens.json (kept in sync by tests/static-check). */
+:root {
+  color-scheme: dark;
+  --bg: #0a111c;
+  --bg-deep: #060b13;
+  --surface: #172637;
+  --surface-2: #1d3049;
+  --text: #f2f7ff;
+  --text-muted: #b7c6d8;
+  --text-dim: #93a6bb;
+  --accent: #9af1d5;
+  --accent-ink: #06251d;
+  --accent-soft: rgba(154, 241, 213, 0.16);
+  --warn: #ffd08a;
+  --danger: #ff9d9d;
+  --line: rgba(178, 205, 230, 0.22);
+  --line-strong: #7d97b1;
+  --shadow: 0 18px 40px rgba(3, 8, 16, 0.45);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --radius-1: 12px;
+  --radius-2: 20px;
+  --radius-3: 28px;
+  --tap: 48px;
+  --blur: 16px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #eef5fa;
+  --bg-deep: #dce8f2;
+  --surface: #ffffff;
+  --surface-2: #f4f9fd;
+  --text: #10243a;
+  --text-muted: #3d556d;
+  --text-dim: #4d657c;
+  --accent: #08614f;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(8, 97, 79, 0.12);
+  --warn: #8a5300;
+  --danger: #a11f1f;
+  --line: rgba(16, 36, 58, 0.16);
+  --line-strong: #5f7590;
+  --shadow: 0 14px 32px rgba(16, 36, 58, 0.14);
+}
+
+:root[data-theme="system"] {
+  color-scheme: light;
+  --bg: #eef5fa;
+  --bg-deep: #dce8f2;
+  --surface: #ffffff;
+  --surface-2: #f4f9fd;
+  --text: #10243a;
+  --text-muted: #3d556d;
+  --text-dim: #4d657c;
+  --accent: #08614f;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(8, 97, 79, 0.12);
+  --warn: #8a5300;
+  --danger: #a11f1f;
+  --line: rgba(16, 36, 58, 0.16);
+  --line-strong: #5f7590;
+  --shadow: 0 14px 32px rgba(16, 36, 58, 0.14);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    color-scheme: dark;
+    --bg: #0a111c;
+    --bg-deep: #060b13;
+    --surface: #172637;
+    --surface-2: #1d3049;
+    --text: #f2f7ff;
+    --text-muted: #b7c6d8;
+    --text-dim: #93a6bb;
+    --accent: #9af1d5;
+    --accent-ink: #06251d;
+    --accent-soft: rgba(154, 241, 213, 0.16);
+    --warn: #ffd08a;
+    --danger: #ff9d9d;
+    --line: rgba(178, 205, 230, 0.22);
+    --line-strong: #7d97b1;
+    --shadow: 0 18px 40px rgba(3, 8, 16, 0.45);
+  }
+}
+
+/* No blur dependency: old devices and users who prefer less transparency get
+   an opaque surface with the same layout and contrast. */
+:root[data-surface="flat"] { --blur: 0px; }
+:root[data-surface="soft"] { --blur: 6px; }
+
+@media (prefers-reduced-transparency: reduce) {
+  :root { --blur: 0px; }
+}

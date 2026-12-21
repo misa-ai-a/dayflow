@@ -1,13 +1,29 @@
 services:
   - type: web
-    name: dayflow-preview
+    name: dayflow
     runtime: static
-    buildCommand: echo static
+    buildCommand: echo "static site: no build step"
     staticPublishPath: ./web
+    pullRequestPreviewsEnabled: true
     headers:
       - path: /sw.js
         name: Cache-Control
+        value: no-cache, must-revalidate
+      - path: /index.html
+        name: Cache-Control
         value: no-cache
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
       - path: /*
         name: Referrer-Policy
         value: no-referrer
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Permissions-Policy
+        value: geolocation=(), camera=(), microphone=(), payment=()
+      - path: /*
+        name: Content-Security-Policy
+        value: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'

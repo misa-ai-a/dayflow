@@ -1,0 +1,616 @@
+{
+  "generatedFrom": "prompts/00-master.md and docs/*.md",
+  "ruleVersion": "1.0.0",
+  "rows": [
+    {
+      "id": "R01",
+      "requirement": "Runnable web PWA, no build step, no server account",
+      "source": "README, prompt 21",
+      "code": [
+        "web/index.html",
+        "web/js/app.js",
+        "web/manifest.webmanifest",
+        ".github/workflows/ci.yml"
+      ],
+      "tests": [
+        "tests/static-check.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R02",
+      "requirement": "Offline shell with staged updates and a rollback path",
+      "source": "prompt 21",
+      "code": [
+        "web/sw.js"
+      ],
+      "tests": [
+        "tests/static-check.mjs"
+      ],
+      "status": "verified",
+      "note": "Offline reload itself needs a browser: docs/QA.md"
+    },
+    {
+      "id": "R03",
+      "requirement": "Local-first storage with revisions, conflict guard and quota handling",
+      "source": "docs/DATA.md, prompt 18",
+      "code": [
+        "web/js/core/store.js"
+      ],
+      "tests": [
+        "tests/store.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R04",
+      "requirement": "Half-open intervals, local wall clock, cross-midnight blocks",
+      "source": "docs/RULES.md",
+      "code": [
+        "web/js/core/time.js"
+      ],
+      "tests": [
+        "tests/engine.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R05",
+      "requirement": "Precedence: recovery > sleep/meals > fixed > essential/recall > movement > optional",
+      "source": "docs/RULES.md",
+      "code": [
+        "web/js/core/rules.js"
+      ],
+      "tests": [
+        "tests/engine.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R06",
+      "requirement": "Documented two-class example reproduces exactly",
+      "source": "docs/RULES.md",
+      "code": [
+        "web/js/core/student.js",
+        "web/js/core/rules.js"
+      ],
+      "tests": [
+        "tests/engine.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R07",
+      "requirement": "Four two-hour classes cannot be forced into eight hours",
+      "source": "prompt 08",
+      "code": [
+        "web/js/core/rules.js",
+        "web/js/core/student.js"
+      ],
+      "tests": [
+        "tests/engine.test.mjs",
+        "tests/acceptance.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R08",
+      "requirement": "Reason codes on every unplaced task",
+      "source": "docs/RULES.md",
+      "code": [
+        "web/js/core/rules.js"
+      ],
+      "tests": [
+        "tests/engine.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R09",
+      "requirement": "Stable replanning: no overlap, no duplicate, no negative duration",
+      "source": "prompt 07",
+      "code": [
+        "web/js/core/rules.js"
+      ],
+      "tests": [
+        "tests/engine.test.mjs"
+      ],
+      "status": "verified",
+      "note": "200 randomised property rounds"
+    },
+    {
+      "id": "R10",
+      "requirement": "Fixed commitments never moved silently; conflicts surfaced",
+      "source": "docs/RULES.md",
+      "code": [
+        "web/js/core/rules.js",
+        "web/js/ui/plan.js"
+      ],
+      "tests": [
+        "tests/engine.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R11",
+      "requirement": "Student variants 0..5+, DPP and recall after each class",
+      "source": "prompt 08, data/student.json",
+      "code": [
+        "web/js/core/student.js"
+      ],
+      "tests": [
+        "tests/engine.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R12",
+      "requirement": "Revision spaced 1/3/7 days, de-duplicated by topic and date",
+      "source": "prompt 08",
+      "code": [
+        "web/js/core/student.js"
+      ],
+      "tests": [
+        "tests/engine.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R13",
+      "requirement": "Habit curves: 5 grow, 2-4 hold, <2 ease, clamp at target, max 3 growing",
+      "source": "prompt 12",
+      "code": [
+        "web/js/core/habits.js"
+      ],
+      "tests": [
+        "tests/engine.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R14",
+      "requirement": "Screen-time cap is a measurement, never a calendar block",
+      "source": "prompt 12",
+      "code": [
+        "web/js/core/habits.js"
+      ],
+      "tests": [
+        "tests/engine.test.mjs",
+        "tests/acceptance.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R15",
+      "requirement": "Goal weights 70/20/10 over flexible minutes, integer largest-remainder",
+      "source": "prompt 11",
+      "code": [
+        "web/js/core/goals.js"
+      ],
+      "tests": [
+        "tests/engine.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R16",
+      "requirement": "Wake progression gated on 3 adequate nights, consent and bedtime",
+      "source": "prompt 10",
+      "code": [
+        "web/js/core/sleep.js"
+      ],
+      "tests": [
+        "tests/engine.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R17",
+      "requirement": "Teen sleep protection 8-10h, default 9h, supportive advice not diagnosis",
+      "source": "prompt 10",
+      "code": [
+        "web/js/core/sleep.js"
+      ],
+      "tests": [
+        "tests/engine.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R18",
+      "requirement": "Local insights: 2-hour bins, repeated samples on distinct dates, counts and uncertainty",
+      "source": "prompt 17",
+      "code": [
+        "web/js/core/insights.js"
+      ],
+      "tests": [
+        "tests/engine.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R19",
+      "requirement": "Repeated skips produce move/shrink/pause/remove with a cooldown",
+      "source": "prompt 17",
+      "code": [
+        "web/js/core/insights.js"
+      ],
+      "tests": [
+        "tests/engine.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R20",
+      "requirement": "Completion, coverage and partial reported separately; no denominator is no data",
+      "source": "prompt 16",
+      "code": [
+        "web/js/core/progress.js"
+      ],
+      "tests": [
+        "tests/engine.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R21",
+      "requirement": "Pillar levels at 0/7/21/30 confirmed successes with recovery gate",
+      "source": "prompt 16",
+      "code": [
+        "web/js/core/progress.js"
+      ],
+      "tests": [
+        "tests/engine.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R22",
+      "requirement": "Grace days: two per local week, raw numbers unchanged",
+      "source": "prompt 15",
+      "code": [
+        "web/js/core/progress.js"
+      ],
+      "tests": [
+        "tests/engine.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R23",
+      "requirement": "Backfill never infers task completion from a day-level answer",
+      "source": "prompt 15",
+      "code": [
+        "web/js/state.js",
+        "web/js/ui/home.js"
+      ],
+      "tests": [
+        "tests/app.test.mjs",
+        "tests/acceptance.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R24",
+      "requirement": "occurredAt and recordedAt stored separately",
+      "source": "docs/DATA.md, prompt 15",
+      "code": [
+        "web/js/state.js"
+      ],
+      "tests": [
+        "tests/app.test.mjs",
+        "tests/acceptance.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R25",
+      "requirement": "Backup validation before any write, rollback snapshot, atomic restore",
+      "source": "prompt 19",
+      "code": [
+        "web/js/core/backup.js",
+        "web/js/state.js"
+      ],
+      "tests": [
+        "tests/store.test.mjs",
+        "tests/app.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R26",
+      "requirement": "Starter exports migrate without claiming planned time was actual",
+      "source": "docs/DATA.md",
+      "code": [
+        "web/js/core/backup.js"
+      ],
+      "tests": [
+        "tests/store.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R27",
+      "requirement": "No accounts, GPS, analytics, remote fonts or default cloud sync",
+      "source": "prompt 19",
+      "code": [
+        "web/index.html",
+        "web/js/app.js"
+      ],
+      "tests": [
+        "tests/static-check.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R28",
+      "requirement": "Journal text never leaves the device or reaches notifications",
+      "source": "prompt 14",
+      "code": [
+        "web/js/ui/home.js",
+        "web/js/ui/progress.js"
+      ],
+      "tests": [
+        "tests/app.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R29",
+      "requirement": "Journal off means nothing new is written",
+      "source": "prompt 14",
+      "code": [
+        "web/js/state.js",
+        "web/js/ui/home.js"
+      ],
+      "tests": [
+        "tests/acceptance.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R30",
+      "requirement": "Reminders are opt-in, in-app first, and never required for planning",
+      "source": "prompt 20",
+      "code": [
+        "web/js/ui/settings.js",
+        "web/js/core/rules.js"
+      ],
+      "tests": [
+        "tests/acceptance.test.mjs"
+      ],
+      "status": "partial",
+      "note": "In-app due list and permission flow exist; background alarms are not implemented on web and are stated as such in the UI"
+    },
+    {
+      "id": "R31",
+      "requirement": "Five tabs with retained scroll and keyboard alternatives",
+      "source": "prompt 04",
+      "code": [
+        "web/js/app.js"
+      ],
+      "tests": [
+        "tests/static-check.mjs"
+      ],
+      "status": "verified",
+      "note": "Drag is not used at all; move/split are buttons, so a keyboard path always exists"
+    },
+    {
+      "id": "R32",
+      "requirement": "English and Hinglish with locale fallback and no concatenated sentences",
+      "source": "prompt 02",
+      "code": [
+        "web/js/core/i18n.js"
+      ],
+      "tests": [
+        "tests/static-check.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R33",
+      "requirement": "Glass, flat and soft surfaces; light, dark and system themes; opaque fallback",
+      "source": "prompt 03",
+      "code": [
+        "web/css/tokens.css",
+        "web/css/app.css"
+      ],
+      "tests": [
+        "tests/static-check.mjs"
+      ],
+      "status": "verified",
+      "note": "Contrast and 200% zoom need a visual pass: docs/QA.md"
+    },
+    {
+      "id": "R34",
+      "requirement": "320px layout, 48px targets, focus-visible, reduced motion, forced colours",
+      "source": "prompt 03",
+      "code": [
+        "web/css/app.css"
+      ],
+      "tests": [
+        "tests/static-check.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R35",
+      "requirement": "Android wrapper packages the same web build with no remote loads",
+      "source": "prompt 22, docs/ANDROID.md",
+      "code": [
+        "android/app/src/main/java/example/dayflow/MainActivity.kt"
+      ],
+      "tests": [],
+      "status": "unverified",
+      "note": "No Android SDK or Gradle in this environment: the project is written but has never been compiled. See docs/ANDROID.md"
+    },
+    {
+      "id": "R36",
+      "requirement": "Insight provider boundary stays local; no key in web or APK",
+      "source": "prompt 23",
+      "code": [
+        "contracts/insights.ts",
+        "web/js/core/insights.js"
+      ],
+      "tests": [
+        "tests/static-check.mjs",
+        "tests/acceptance.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R37",
+      "requirement": "No fabricated test passes, screenshots or performance claims",
+      "source": "prompt 00",
+      "code": [
+        "docs/TEST-REPORT.md",
+        "docs/ADR.md"
+      ],
+      "tests": [],
+      "status": "verified",
+      "note": "Report lists the exact commands run and separates automated, manual and unverified"
+    },
+    {
+      "id": "R38",
+      "requirement": "Release gate: signed artifacts and store readiness",
+      "source": "prompt 25",
+      "code": [
+        "docs/RELEASE.md"
+      ],
+      "tests": [],
+      "status": "blocked",
+      "note": "NO-GO: no signing environment, no device testing, no store account. Documented, not claimed"
+    },
+    {
+      "id": "R39",
+      "requirement": "Contrast measured with a tool for every text pair, both themes",
+      "source": "prompt 03, prompt 24",
+      "code": [
+        "web/js/core/contrast.js",
+        "assets/tokens.json",
+        "web/css/tokens.css"
+      ],
+      "tests": [
+        "tests/contrast.test.mjs"
+      ],
+      "status": "verified",
+      "note": "10 UI pairs per theme, 4.5:1 body and 3:1 control minimums; palette adjusted where a pair failed"
+    },
+    {
+      "id": "R40",
+      "requirement": "One day builder per role: student, working, business, homemaker, mixed, custom",
+      "source": "prompt 02, prompt 09",
+      "code": [
+        "web/js/core/days.js",
+        "web/js/state.js"
+      ],
+      "tests": [
+        "tests/days.test.mjs"
+      ],
+      "status": "verified",
+      "note": "Worker meetings and commute are locks; homemaker blocks split into 10-15 minute pieces"
+    },
+    {
+      "id": "R41",
+      "requirement": "Temporary modes have a start, an expiry and a manual end",
+      "source": "prompt 09",
+      "code": [
+        "web/js/state.js",
+        "web/js/ui/plan.js"
+      ],
+      "tests": [
+        "tests/app.test.mjs"
+      ],
+      "status": "verified",
+      "note": "An expired mode reads as normal without a background job"
+    },
+    {
+      "id": "R42",
+      "requirement": "Component gallery with per-theme and per-surface rendering",
+      "source": "prompt 03",
+      "code": [
+        "web/gallery.html",
+        "web/js/gallery.js"
+      ],
+      "tests": [
+        "tests/static-check.mjs"
+      ],
+      "status": "verified",
+      "note": "Screenshot docs/screenshots/10-gallery.png"
+    },
+    {
+      "id": "R43",
+      "requirement": "Wake time compared with the stored target, with a tolerance",
+      "source": "prompt 06",
+      "code": [
+        "web/js/core/days.js",
+        "web/js/ui/home.js"
+      ],
+      "tests": [
+        "tests/days.test.mjs",
+        "tests/app.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R44",
+      "requirement": "Focus minutes, movement minutes, meal days, mood and energy from confirmed logs only",
+      "source": "prompt 16",
+      "code": [
+        "web/js/core/progress.js",
+        "web/js/state.js"
+      ],
+      "tests": [
+        "tests/app.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R45",
+      "requirement": "Goal review offered after fourteen days",
+      "source": "prompt 11",
+      "code": [
+        "web/js/core/days.js",
+        "web/js/state.js"
+      ],
+      "tests": [
+        "tests/days.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R46",
+      "requirement": "Android project compiles with JDK 17, compileSdk 35, minSdk 21",
+      "source": "prompt 22",
+      "code": [
+        "android/app/src/main/java/example/dayflow/MainActivity.kt",
+        "android/app/build.gradle.kts"
+      ],
+      "tests": [],
+      "status": "partial",
+      "note": "An external build of v1.0.0 produced a debug APK (926,271 bytes) on JDK 17 + SDK 35 + Gradle 8.9. Device testing still missing"
+    },
+    {
+      "id": "R47",
+      "requirement": "Architecture decision record for the deviations",
+      "source": "prompt 01",
+      "code": [
+        "docs/ADR.md"
+      ],
+      "tests": [],
+      "status": "verified",
+      "note": "Five ADRs: no build step, day document, two-phase placement, preview data, skipped-not-faked"
+    },
+    {
+      "id": "R48",
+      "requirement": "Clean CI running type-free checks, tests and matrix drift",
+      "source": "prompt 01, prompt 24",
+      "code": [
+        ".github/workflows/ci.yml"
+      ],
+      "tests": [],
+      "status": "partial",
+      "note": "Workflow written; no CI service has run it in this environment"
+    }
+  ]
+}
