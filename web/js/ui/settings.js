@@ -75,9 +75,9 @@ export function renderSettings(ctx) {
   setup.append(editRow(T('ui.hereFor'), goalText, 'goals', 'What are you here for?'));
   if (intent.goals.includes('study')) {
     const focus = STUDY_FOCUS.find((f) => f.key === intent.studyFocus);
-    setup.append(editRow('Kis cheez ki study', focus ? focus.label : 'Not set', 'study', 'What are you studying for?'));
+    setup.append(editRow('Kis cheez ki study', focus ? focus.label : 'Set nahi', 'study', 'What are you studying for?'));
   }
-  setup.append(editRow('Aapka din kaisa dikhta hai', state.profile.roles && state.profile.roles[0] ? roleLabel(state.profile.roles[0]) : 'Not set', 'shape', 'What does your day look like?'));
+  setup.append(editRow('Aapka din kaisa dikhta hai', state.profile.roles && state.profile.roles[0] ? roleLabel(state.profile.roles[0]) : 'Set nahi', 'shape', 'What does your day look like?'));
   const sleepRow = h('div', { class: 'field has-action' });
   sleepRow.append(h('span', { class: 'field-label', text: T('ui.sleepNeeded') }));
   sleepRow.append(h('span', { class: 'field-value', text: hoursText(state.profile.sleepNeed) }));

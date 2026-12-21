@@ -57,12 +57,13 @@ export function Button(label, onClick, options = {}) {
 
 export function Chip(label, options = {}) {
   const chip = h('button', {
-    class: 'chip' + (options.selected ? ' is-selected' : '') + (options.tone ? ' chip-' + options.tone : ''),
+    class: 'chip' + (options.selected ? ' is-selected' : '') + (options.tone ? ' chip-' + options.tone : '') + (options.disabled ? ' is-off' : ''),
     type: 'button',
     role: options.role || 'button',
     'aria-pressed': options.selected ? 'true' : 'false',
+    disabled: options.disabled ? true : undefined,
   }, label);
-  if (options.onClick) chip.addEventListener('click', options.onClick);
+  if (options.onClick && !options.disabled) chip.addEventListener('click', options.onClick);
   return chip;
 }
 

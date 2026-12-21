@@ -6,7 +6,9 @@ export const HABIT_LIBRARY = [
     "start": 2,
     "target": 10,
     "direction": "increase",
-    "step": 2
+    "step": 2,
+    "id": "habit-reading",
+    "name": "Padhna"
   },
   {
     "label": "Walking",
@@ -14,7 +16,9 @@ export const HABIT_LIBRARY = [
     "start": 15,
     "target": 45,
     "direction": "increase",
-    "step": 5
+    "step": 5,
+    "id": "habit-walking",
+    "name": "Chalna"
   },
   {
     "label": "Mindfulness",
@@ -22,7 +26,9 @@ export const HABIT_LIBRARY = [
     "start": 3,
     "target": 10,
     "direction": "increase",
-    "step": 1
+    "step": 1,
+    "id": "habit-mindfulness",
+    "name": "Dhyan"
   },
   {
     "label": "Recall",
@@ -30,7 +36,8 @@ export const HABIT_LIBRARY = [
     "start": 5,
     "target": 10,
     "direction": "increase",
-    "step": 1
+    "step": 1,
+    "id": "habit-recall"
   },
   {
     "label": "Focus",
@@ -38,7 +45,8 @@ export const HABIT_LIBRARY = [
     "start": 20,
     "target": 45,
     "direction": "increase",
-    "step": 5
+    "step": 5,
+    "id": "habit-focus"
   },
   {
     "label": "Journal",
@@ -46,7 +54,8 @@ export const HABIT_LIBRARY = [
     "start": 1,
     "target": 3,
     "direction": "increase",
-    "step": 1
+    "step": 1,
+    "id": "habit-journal"
   },
   {
     "label": "Screen limit",
@@ -54,7 +63,9 @@ export const HABIT_LIBRARY = [
     "start": 300,
     "target": 120,
     "direction": "decrease",
-    "step": 60
+    "step": 60,
+    "id": "habit-screen-limit",
+    "name": "Screen ki limit"
   },
   {
     "label": "Coding",
@@ -62,7 +73,8 @@ export const HABIT_LIBRARY = [
     "start": 5,
     "target": 30,
     "direction": "increase",
-    "step": 5
+    "step": 5,
+    "id": "habit-coding"
   },
   {
     "label": "Plan",
@@ -70,14 +82,17 @@ export const HABIT_LIBRARY = [
     "start": 1,
     "target": 3,
     "direction": "increase",
-    "step": 1
+    "step": 1,
+    "id": "habit-plan"
   },
   {
     "label": "Pause before acting",
     "unit": "times",
     "start": 1,
     "target": 1,
-    "direction": "maintain"
+    "direction": "maintain",
+    "id": "habit-pause-before-acting",
+    "name": "Pehle ruko"
   },
   {
     "label": "Language",
@@ -85,7 +100,9 @@ export const HABIT_LIBRARY = [
     "start": 2,
     "target": 8,
     "direction": "increase",
-    "step": 1
+    "step": 1,
+    "id": "habit-language",
+    "name": "Bhasha"
   },
   {
     "label": "Observation",
@@ -93,6 +110,8 @@ export const HABIT_LIBRARY = [
     "start": 2,
     "target": 5,
     "direction": "increase",
-    "step": 1
+    "step": 1,
+    "id": "habit-observation",
+    "name": "Nazar"
   }
 ];

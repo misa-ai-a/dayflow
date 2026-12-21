@@ -310,7 +310,7 @@ function renderGoalLead(ctx, day, next) {
       const entry = logged(habit.id);
       const row = h('button', { class: 'lead-habit' + (entry && entry.status === 'done' ? ' is-done' : ''), type: 'button' });
       row.append(h('span', { class: 'lead-habit-dot', 'aria-hidden': 'true' }));
-      row.append(h('span', { class: 'lead-habit-name', text: habit.label }));
+      row.append(h('span', { class: 'lead-habit-name', text: habit.name || habit.label }));
       row.append(h('span', { class: 'lead-habit-value', text: entry ? String(entry.value == null ? 'done' : entry.value + ' ' + (habit.unit || '')) : habit.target + ' ' + (habit.unit || '') }));
       row.addEventListener('click', () => app.logHabit(habit.id, 'done', habit.target));
       list.append(row);

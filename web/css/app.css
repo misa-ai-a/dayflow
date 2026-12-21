@@ -266,6 +266,8 @@ main#view {
   transition: background var(--motion-base) var(--ease), border-color var(--motion-base) var(--ease), color var(--motion-base) var(--ease);
 }
 .chip:active { transform: scale(0.98); }
+/* a chip that cannot be taken right now (the third pick fills the list) */
+.chip.is-off, .chip:disabled { opacity: 0.4; cursor: default; }
 .chip.is-selected {
   background: var(--accent-soft);
   color: var(--accent);

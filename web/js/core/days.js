@@ -33,7 +33,7 @@ export function buildWorkerDay(opts = {}) {
     locks.push({ id: meeting.id || 'meeting-' + (i + 1), label: meeting.label || 'Meeting', start: meeting.start, end: meeting.end });
   });
   const tasks = [
-    { id: 'focus-1', label: 'Focus block', kind: 'essential', minutes: focus, microMinutes: 25, order: 100, splittable: true, minChunk: 25 },
+    { id: 'focus-1', label: 'Dhyan block', kind: 'essential', minutes: focus, microMinutes: 25, order: 100, splittable: true, minChunk: 25 },
     { id: 'lunch', label: 'Lunch', kind: 'meal', minutes: 40, order: 90, notBefore: '12:30' },
     { id: 'movement', label: 'Walk', kind: 'movement', minutes: 20, microMinutes: 8, order: 900, splittable: true, minChunk: 8 },
     { id: 'shutdown', label: 'Shutdown and tomorrow', kind: 'optional', minutes: 10, microMinutes: 5, order: 940, droppableOnHeavy: false },

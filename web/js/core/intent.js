@@ -9,19 +9,19 @@
 export const INTENT_VERSION = 1;
 
 export const GOALS = [
-  { key: 'study', label: 'Study', line: 'Classes, recall, revision.' },
-  { key: 'focus', label: 'Focus', line: 'Longer blocks that stay unbroken.' },
-  { key: 'habits', label: 'Habits', line: 'Small daily reps that stick.' },
-  { key: 'fitness', label: 'Fitness', line: 'Movement and recovery in the day.' },
-  { key: 'sleep', label: 'Sleep', line: 'A protected bedtime, a calm wind-down.' },
-  { key: 'everything', label: 'Everything', line: 'A bit of each, and the day decides.' },
+  { key: 'study', label: 'Padhai', line: 'Classes, recall, revision ka time.' },
+  { key: 'focus', label: 'Dhyan', line: 'Lambe block, jo beech me toote nahi.' },
+  { key: 'habits', label: 'Aadat', line: 'Roz ke chhote kadam, jo tik jaayein.' },
+  { key: 'fitness', label: 'Fitness', line: 'Din me movement aur aaram.' },
+  { key: 'sleep', label: 'Neend', line: 'Sone ka time pakka, shaant wind-down.' },
+  { key: 'everything', label: 'Sab kuch', line: 'Thoda sab kuch, aur din decide karega.' },
 ];
 
 export const STUDY_FOCUS = [
-  { key: 'school', label: 'School or boards', goal: 'School' },
+  { key: 'school', label: 'School ya board', goal: 'School' },
   { key: 'entrance', label: 'Entrance exam', goal: 'Entrance exam' },
   { key: 'college', label: 'College', goal: 'College' },
-  { key: 'self', label: 'Learning on my own', goal: 'Self-learning' },
+  { key: 'self', label: 'Khud padhna', goal: 'Khud padhai' },
 ];
 
 const GOAL_KEYS = GOALS.map((g) => g.key);
@@ -81,7 +81,7 @@ export function suggestedHabits(intent) {
 
 const SEEDS = {
   study: { id: 'intent-recall', label: 'Recall', kind: 'optional', minutes: 20, microMinutes: 10, order: 120, splittable: true, minChunk: 10 },
-  focus: { id: 'intent-focus', label: 'Deep work', kind: 'essential', minutes: 45, microMinutes: 25, order: 110, splittable: true, minChunk: 25 },
+  focus: { id: 'intent-focus', label: 'Gehra kaam', kind: 'essential', minutes: 45, microMinutes: 25, order: 110, splittable: true, minChunk: 25 },
   habits: { id: 'intent-reps', label: 'Daily reps', kind: 'optional', minutes: 15, microMinutes: 5, order: 300 },
   fitness: { id: 'intent-train', label: 'Training', kind: 'movement', minutes: 30, microMinutes: 10, order: 910, splittable: true, minChunk: 10 },
   sleep: { id: 'intent-winddown', label: 'Wind down', kind: 'optional', minutes: 30, order: 980, notBefore: '21:00' },
@@ -100,7 +100,7 @@ export function goalTitles(intent) {
     if (key === 'everything') continue;
     if (key === 'study') {
       const focus = STUDY_FOCUS.find((f) => f.key === normal.studyFocus);
-      out.push(focus ? focus.goal : 'Study');
+      out.push(focus ? focus.goal : 'Padhai');
       continue;
     }
     const def = GOALS.find((g) => g.key === key);
@@ -114,13 +114,13 @@ export function describeIntent(intent) {
   const normal = normalizeIntent(intent);
   const primary = primaryGoal(normal);
   const lead = primary ? GOALS.find((g) => g.key === primary) : null;
-  const head = lead ? lead.label + ' leads the screen, under the next action.' : 'The next action leads, and the rest follows the day.';
+  const head = lead ? lead.label + ' screen pe lead karega, next action ke neeche.' : 'Next action lead karega, baaki din ke hisaab se.';
   const habits = suggestedHabits(normal);
   const seeds = planSeeds(normal).map((seed) => seed.label);
   return {
     head,
-    habits: habits.length ? 'You start with ' + habits.join(', ') + '.' : 'No habits are added until you pick them.',
-    plan: seeds.length ? 'Your first plan adds ' + seeds.join(', ') + '.' : 'Your first plan follows your roles only.',
+    habits: habits.length ? 'Shuruaat ' + habits.join(', ') + ' se.' : 'Jab tak chuno nahi, koi aadat add nahi hoti.',
+    plan: seeds.length ? 'Pehla plan ' + seeds.join(', ') + ' jodta hai.' : 'Pehla plan sirf tumhare role se banta hai.',
   };
 }
 

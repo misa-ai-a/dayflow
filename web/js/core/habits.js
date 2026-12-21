@@ -26,8 +26,9 @@ export function defaultStep(habit) {
 /** Normalise one library entry into a tracked habit record. */
 export function fromLibrary(entry, index = 0) {
   return {
-    id: 'habit-' + (entry.label || index).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+    id: entry.id || 'habit-' + (entry.label || index).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
     label: entry.label,
+    name: entry.name || entry.label,
     unit: entry.unit || 'count',
     direction: entry.direction || 'increase',
     start: entry.start ?? 1,

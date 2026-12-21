@@ -16,60 +16,75 @@ import {
   GOALS, STUDY_FOCUS, EFFORT, normalizeIntent, normalizeEffort, filterByEffort,
   describeIntent, suggestedHabits,
 } from '../core/intent.js';
+import { HABIT_LIBRARY as HABIT_DATA } from '../data/habits.js';
 import { buildDayForRoles } from '../core/days.js';
 import { planDay } from '../core/rules.js';
 
 export const ROLE_OPTIONS = [
   { key: 'student', label: 'Student' },
-  { key: 'working', label: 'Job' },
-  { key: 'business', label: 'Business' },
+  { key: 'working', label: 'Naukri' },
+  { key: 'business', label: 'Dhandha' },
   { key: 'homemaker', label: 'Ghar' },
-  { key: 'mixed', label: 'Mixed' },
-  { key: 'custom', label: 'Custom' },
+  { key: 'mixed', label: 'Milajula' },
+  { key: 'custom', label: 'Apna' },
 ];
 
 const HOUR_CHOICES = [
-  { key: 1, label: '1 hour' },
-  { key: 2, label: '2 hours' },
-  { key: 3, label: '3 hours' },
-  { key: 4, label: '4+ hours' },
+  { key: 1, label: '1 ghanta' },
+  { key: 2, label: '2 ghante' },
+  { key: 3, label: '3 ghante' },
+  { key: 4, label: '4+ ghante' },
 ];
 const FOCUS_LENGTH = [
   { key: 25, label: '25 min' },
   { key: 45, label: '45 min' },
-  { key: 60, label: '1 hour' },
+  { key: 60, label: '1 ghanta' },
 ];
 const FOCUS_WINDOW = [
-  { key: 'morning', label: 'Morning' },
-  { key: 'afternoon', label: 'Afternoon' },
-  { key: 'night', label: 'Night' },
+  { key: 'morning', label: 'Subah' },
+  { key: 'afternoon', label: 'Dopahar' },
+  { key: 'night', label: 'Raat' },
 ];
+const WINDOW_WORD = { morning: 'subah', afternoon: 'dopahar', night: 'raat' };
 const FITNESS_KIND = [
-  { key: 'walk', label: 'Walk' },
+  { key: 'walk', label: 'Chalna' },
   { key: 'gym', label: 'Gym' },
-  { key: 'home', label: 'Home' },
+  { key: 'home', label: 'Ghar' },
   { key: 'yoga', label: 'Yoga' },
 ];
-const DAYS_A_WEEK = [2, 3, 4, 5, 6].map((n) => ({ key: n, label: n + ' days' }));
+const FITNESS_WORD = { walk: 'chalna', gym: 'gym', home: 'ghar pe', yoga: 'yoga' };
+const DAYS_A_WEEK = [2, 3, 4, 5, 6].map((n) => ({ key: n, label: n + ' din' }));
 const WIND_DOWN = [15, 30, 45, 60].map((n) => ({ key: n, label: n + ' min' }));
+const HABIT_EXTRA = [
+  { key: 'Water', name: 'Paani' },
+  { key: 'No phone in bed', name: 'Bistar me phone nahi' },
+  { key: 'Plan tomorrow', name: 'Kal ka plan' },
+  { key: 'Stretch', name: 'Stretch' },
+];
+// One list, two jobs: the chips offered here, and the display name for any
+// habit the plan suggests (suggestions use the library's own labels).
 const HABIT_LIBRARY = ['Reading', 'Walking', 'Recall', 'Stretch', 'Journal', 'Water', 'No phone in bed', 'Plan tomorrow'];
+const HABIT_NAME = HABIT_DATA.concat(HABIT_EXTRA).reduce((map, item) => {
+  map[item.label || item.key] = item.name || item.label || item.key;
+  return map;
+}, {});
 
 const STEP_TITLE = {
-  goals: 'What are you here for?',
-  shape: 'What does your day look like?',
-  times: 'When do you sleep and wake?',
-  study: 'What are you studying for?',
-  focus: 'How do you focus best?',
-  habits: 'Pick three habits to start.',
-  fitness: 'What kind of movement?',
-  sleepGoal: 'How should sleep work?',
-  effort: 'How much effort do you want to put in?',
-  sample: "Here's your first day.",
+  goals: 'Aap yahan kis liye ho?',
+  shape: 'Aapka din kaisa dikhta hai?',
+  times: 'Sote aur uthte kab ho?',
+  study: 'Kis cheez ki padhai?',
+  focus: 'Dhyan kab sabse achha lagta hai?',
+  habits: 'Shuru karne ke liye teen tak aadat chuno.',
+  fitness: 'Movement kaise chahiye?',
+  sleepGoal: 'Neend kaise chahiye?',
+  effort: 'Kitni mehnat kar sakte ho?',
+  sample: 'Ye tumhara pehla din.',
 };
 
 export function roleLabel(key) {
   const found = ROLE_OPTIONS.find((r) => r.key === key);
-  return found ? found.label : 'Mixed';
+  return found ? found.label : 'Milajula';
 }
 
 function minutesInBed(wake, bed) {
@@ -286,47 +301,87 @@ export function renderOnboarding(ctx, onDone, options = {}) {
   const consequenceFor = (key) => {
     const inBed = minutesInBed(draft.wake, draft.bed);
     if (key === 'goals') {
-      if (!draft.goals.size) return 'Pick at least one. It decides what leads your day.';
+      if (!draft.goals.size) return 'Kam se kam ek chuno. Isse din ka lead decide hota hai.';
       const described = describeIntent({ goals: Array.from(draft.goals), studyFocus: draft.studyFocus });
       return described.head + ' ' + described.plan;
     }
     if (key === 'shape') {
-      if (!draft.role) return 'One answer picks the template your plan is built from.';
+      if (!draft.role) return 'Ek jawab se plan ka template chunta hai.';
       const { placed } = previewPlan();
-      return roleLabel(draft.role) + ' day: ' + placed.length + ' blocks between ' + draft.wake + ' and ' + draft.bed + '.';
+      return roleLabel(draft.role) + ' ka din: ' + draft.wake + ' se ' + draft.bed + ' ke beech ' + placed.length + ' block.';
     }
     if (key === 'times') {
       const windDown = clockText(parseClock(draft.bed) - draft.windDown);
-      return sleepText(inBed) + ' in bed, so a ' + windDown + ' wind-down.';
+      return sleepText(inBed) + ' neend, to aaram ' + windDown + ' se shuru.';
     }
     if (key === 'study') {
       const focus = STUDY_FOCUS.find((f) => f.key === draft.studyFocus);
       const days = draft.examDate ? Math.max(0, Math.round((new Date(draft.examDate + 'T00:00:00') - new Date(state.today + 'T00:00:00')) / 86400000)) : null;
       const parts = [];
-      parts.push(focus ? focus.label + ' gets ' + draft.studyHours + ' hours a day.' : 'Pick a focus so the plan can name the work.');
-      if (days != null) parts.push(days + ' days to the exam.');
+      parts.push(focus ? focus.label + ' ko roz ' + draft.studyHours + ' ghante.' : 'Ek chuno, tab plan kaam ka naam de sakega.');
+      if (days != null) parts.push('Exam me ' + days + ' din.');
       return parts.join(' ');
     }
     if (key === 'focus') {
-      return (draft.focusLength === 60 ? 'One-hour blocks' : draft.focusLength + '-minute blocks') + ', protected in the ' + draft.focusWindow + '.';
+      return (draft.focusLength === 60 ? 'Ek ghante ke block' : draft.focusLength + ' minute ke block') + ', ' + (WINDOW_WORD[draft.focusWindow] || draft.focusWindow) + ' ke liye pakke.';
     }
     if (key === 'habits') {
-      const left = 3 - draft.habitPicks.length;
-      return draft.habitPicks.length
-        ? draft.habitPicks.join(', ') + (left > 0 ? ' — ' + left + ' more to pick.' : '. These start tomorrow.')
-        : 'Three small reps, checked off on Home.';
+      const picked = draft.habitPicks.length;
+      if (!picked) return 'Abhi koi nahi chuni.';
+      if (picked < 3) return picked + ' me se 3 chun liye.';
+      return '3 me se 3 chun liye. Ye kal se shuru.';
     }
     if (key === 'fitness') {
-      return draft.fitnessDays + ' days a week of ' + draft.fitnessKind + ', placed before the day fills.';
+      return 'Hafte me ' + draft.fitnessDays + ' din ' + (FITNESS_WORD[draft.fitnessKind] || draft.fitnessKind) + ', din bharne se pehle.';
     }
     if (key === 'sleepGoal') {
-      return 'In bed by ' + draft.sleepTarget + ', wind-down starts ' + clockText(parseClock(draft.sleepTarget) - draft.windDown) + '.';
+      return draft.sleepTarget + ' baje bed me, aaram ' + clockText(parseClock(draft.sleepTarget) - draft.windDown) + ' se.';
     }
     if (key === 'effort') {
       const { placed } = previewPlan();
-      return placed.length + ' blocks placed on a ' + normalizeEffort(draft.effort) + ' day.';
+      const effortWord = (EFFORT.find((e) => e.key === normalizeEffort(draft.effort)) || {}).label || 'Santulit';
+      return effortWord + ' din pe ' + placed.length + ' block lage.';
     }
     return '';
+  };
+
+  // A date the way it is written here: dd/mm/yyyy, and never a day that has
+  // already gone by. The stored value stays ISO, so nothing downstream changes.
+  const toDayMonthYear = (iso) => {
+    if (!iso) return '';
+    const [y, m, d] = iso.split('-');
+    return d + '/' + m + '/' + y;
+  };
+  const fromDayMonthYear = (text) => {
+    const match = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/.exec(String(text || '').trim());
+    if (!match) return null;
+    const day = Number(match[1]);
+    const month = Number(match[2]);
+    const year = Number(match[3]);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+    return String(year) + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+  };
+  const examDateField = () => {
+    const wrap = h('div', { class: 'flow-date' });
+    const input = h('input', {
+      class: 'input', type: 'text', inputmode: 'numeric', maxlength: '10',
+      placeholder: 'dd/mm/yyyy', 'aria-label': 'Exam ki date', value: toDayMonthYear(draft.examDate),
+    });
+    const error = h('p', { class: 'field-hint is-warn', hidden: true });
+    const check = () => {
+      const raw = input.value.trim();
+      if (!raw) { draft.examDate = ''; error.hidden = true; return; }
+      const iso = fromDayMonthYear(raw);
+      if (!iso) { draft.examDate = ''; error.textContent = 'Date dd/mm/yyyy me likho, jaise 14/03/2027.'; error.hidden = false; return; }
+      if (iso < state.today) { draft.examDate = ''; error.textContent = 'Aaj se pehle ki date nahi chalegi.'; error.hidden = false; return; }
+      draft.examDate = iso;
+      error.hidden = true;
+    };
+    input.addEventListener('input', check);
+    input.addEventListener('change', () => { check(); render(); });
+    wrap.append(input, error);
+    return wrap;
   };
 
   const render = () => {
@@ -341,7 +396,10 @@ export function renderOnboarding(ctx, onDone, options = {}) {
       const answered = Math.min(draft.step, steps.length - 1);
       // The total must not move under the person mid-flow: it is fixed as soon
       // as the goals are known, and hidden before that.
-      flowHead(head, { step: answered, total: draft.goals.size ? steps.length : null, only });
+      // Before the goals are known the path is one step longer than the base
+      // five (a goal always adds its own question), so the count is honest from
+      // the first screen instead of appearing at step two.
+      flowHead(head, { step: answered, total: draft.goals.size ? steps.length : 6, only });
     } else {
       head.replaceChildren();
     }
@@ -367,53 +425,65 @@ export function renderOnboarding(ctx, onDone, options = {}) {
 
     if (key === 'times') {
       body.append(h('h1', { class: 'ob-title', text: STEP_TITLE.times }));
-      body.append(slider('Wake', parseClock(draft.wake), 240, 660, 15, (v) => { draft.wake = clockText(v); }, (v) => clockText(v)));
-      body.append(slider('Sleep', parseClock(draft.bed), 1200, 1560, 15, (v) => { draft.bed = clockText(v); }, (v) => clockText(v)));
-      body.append(h('p', { class: 'flow-inbed' }, h('strong', { text: sleepText(minutesInBed(draft.wake, draft.bed)) }), h('span', { text: ' in bed' })));
+      body.append(slider('Uthna', parseClock(draft.wake), 240, 660, 15, (v) => { draft.wake = clockText(v); }, (v) => clockText(v)));
+      body.append(slider('Sona', parseClock(draft.bed), 1200, 1560, 15, (v) => { draft.bed = clockText(v); }, (v) => clockText(v)));
+      body.append(h('p', { class: 'flow-inbed' }, h('strong', { text: sleepText(minutesInBed(draft.wake, draft.bed)) }), h('span', { text: ' neend' })));
     }
 
     if (key === 'study') {
       body.append(h('h1', { class: 'ob-title', text: STEP_TITLE.study }));
-      body.append(chipRow(STUDY_FOCUS, (f) => draft.studyFocus === f.key, (focus) => { draft.studyFocus = draft.studyFocus === focus.key ? null : focus.key; }, 'Study focus'));
-      body.append(question('How many hours can you really give each day?'));
-      body.append(chipRow(HOUR_CHOICES, (c) => draft.studyHours === c.key, (c) => { draft.studyHours = c.key; }, 'Study hours'));
-      const date = h('input', { class: 'input', type: 'date', value: draft.examDate || '', 'aria-label': 'Exam date' });
-      date.addEventListener('change', () => { draft.examDate = date.value; render(); });
-      body.append(question('When is the exam?'));
-      body.append(h('div', { class: 'flow-date' }, date));
+      body.append(chipRow(STUDY_FOCUS, (f) => draft.studyFocus === f.key, (focus) => { draft.studyFocus = draft.studyFocus === focus.key ? null : focus.key; }, 'Padhai ka focus'));
+      body.append(question('Roz kitne ghante sach me de sakte ho?'));
+      body.append(chipRow(HOUR_CHOICES, (c) => draft.studyHours === c.key, (c) => { draft.studyHours = c.key; }, 'Padhai ke ghante'));
+      body.append(question('Exam kab hai?'));
+      body.append(examDateField());
     }
 
     if (key === 'focus') {
       body.append(h('h1', { class: 'ob-title', text: STEP_TITLE.focus }));
-      body.append(question('How long can you hold focus before drifting?'));
-      body.append(chipRow(FOCUS_LENGTH, (c) => draft.focusLength === c.key, (c) => { draft.focusLength = c.key; }, 'Focus length'));
-      body.append(question('When is focus easiest?'));
-      body.append(chipRow(FOCUS_WINDOW, (c) => draft.focusWindow === c.key, (c) => { draft.focusWindow = c.key; }, 'Focus window'));
+      body.append(question('Dhyan kitni der tak tikta hai?'));
+      body.append(chipRow(FOCUS_LENGTH, (c) => draft.focusLength === c.key, (c) => { draft.focusLength = c.key; }, 'Dhyan ki lambai'));
+      body.append(question('Dhyan kab sabse aasan lagta hai?'));
+      body.append(chipRow(FOCUS_WINDOW, (c) => draft.focusWindow === c.key, (c) => { draft.focusWindow = c.key; }, 'Dhyan ka time'));
     }
 
     if (key === 'habits') {
       body.append(h('h1', { class: 'ob-title', text: STEP_TITLE.habits }));
       const suggested = suggestedHabits({ goals: Array.from(draft.goals), studyFocus: draft.studyFocus });
       const list = suggested.concat(HABIT_LIBRARY.filter((t) => !suggested.includes(t)));
-      body.append(chipRow(list.map((t) => ({ key: t, label: t })), (c) => draft.habitPicks.includes(c.key), (c) => {
-        if (draft.habitPicks.includes(c.key)) draft.habitPicks = draft.habitPicks.filter((t) => t !== c.key);
-        else if (draft.habitPicks.length < 3) draft.habitPicks = draft.habitPicks.concat(c.key);
-      }, 'Starting habits'));
+      // Three is the cap: once it is full the rest go quiet, so a fourth tap is
+      // never swallowed silently.
+      const full = draft.habitPicks.length >= 3;
+      const row = h('div', { class: 'chip-row', role: 'group', 'aria-label': 'Shuru ki aadatein' });
+      for (const key of list) {
+        const on = draft.habitPicks.includes(key);
+        row.append(Chip(HABIT_NAME[key] || key, {
+          selected: on,
+          disabled: full && !on,
+          onClick: () => {
+            if (draft.habitPicks.includes(key)) draft.habitPicks = draft.habitPicks.filter((t) => t !== key);
+            else if (draft.habitPicks.length < 3) draft.habitPicks = draft.habitPicks.concat(key);
+            else return;
+            render();
+          },
+        }));
+      }
+      body.append(row);
     }
 
     if (key === 'fitness') {
       body.append(h('h1', { class: 'ob-title', text: STEP_TITLE.fitness }));
-      body.append(question('What kind?'));
-      body.append(chipRow(FITNESS_KIND, (c) => draft.fitnessKind === c.key, (c) => { draft.fitnessKind = c.key; }, 'Fitness kind'));
-      body.append(question('How many days a week?'));
-      body.append(chipRow(DAYS_A_WEEK, (c) => draft.fitnessDays === c.key, (c) => { draft.fitnessDays = c.key; }, 'Days a week'));
+      body.append(question('Kaise?'));
+      body.append(chipRow(FITNESS_KIND, (c) => draft.fitnessKind === c.key, (c) => { draft.fitnessKind = c.key; }, 'Movement ka type'));
+      body.append(question('Hafte me kitne din?'));
+      body.append(chipRow(DAYS_A_WEEK, (c) => draft.fitnessDays === c.key, (c) => { draft.fitnessDays = c.key; }, 'Hafte ke din'));
     }
 
     if (key === 'sleepGoal') {
       body.append(h('h1', { class: 'ob-title', text: STEP_TITLE.sleepGoal }));
-      body.append(slider('Target bedtime', parseClock(draft.sleepTarget), 1200, 1560, 15, (v) => { draft.sleepTarget = clockText(v); }, (v) => clockText(v)));
-      body.append(question('How long before bed do you want to wind down?'));
-      body.append(chipRow(WIND_DOWN, (c) => draft.windDown === c.key, (c) => { draft.windDown = c.key; }, 'Wind-down length'));
+      body.append(slider('Sone ka target', parseClock(draft.sleepTarget), 1200, 1560, 15, (v) => { draft.sleepTarget = clockText(v); }, (v) => clockText(v)));
+      body.append(question('Sone se kitni der pehle aaram shuru karna hai?'));
+      body.append(chipRow(WIND_DOWN, (c) => draft.windDown === c.key, (c) => { draft.windDown = c.key; }, 'Aaram ki lambai'));
     }
 
     if (key === 'effort') {
@@ -422,7 +492,7 @@ export function renderOnboarding(ctx, onDone, options = {}) {
     }
 
     if (key === 'sample') {
-      body.append(h('p', { class: 'ob-eyebrow', text: draft.planEdited ? 'Your plan' : 'Preview' }));
+      body.append(h('p', { class: 'ob-eyebrow', text: draft.planEdited ? 'Tumhara plan' : 'Jhalak' }));
       if (!draft.planEdited) body.append(h('p', { class: 'ob-lead', text: STEP_TITLE.sample }));
       body.append(samplePanel());
       const summary = h('div', { class: 'setup-summary' }, ...answerRows({ fromPreview: true }));
@@ -435,8 +505,8 @@ export function renderOnboarding(ctx, onDone, options = {}) {
     const unanswered = (key === 'goals' && draft.goals.size === 0) || (key === 'shape' && !draft.role);
     if (key !== 'sample') {
       if (unanswered) body.append(h('p', { class: 'flow-help', text: key === 'goals'
-        ? 'Pick at least one. It decides what leads your day.'
-        : 'One answer picks the template your plan is built from.' }));
+        ? 'Kam se kam ek chuno. Isse din ka lead decide hota hai.'
+        : 'Ek jawab se plan ka template chunta hai.' }));
       else if (consequenceFor(key)) body.append(consequence(consequenceFor(key)));
     }
 
@@ -467,17 +537,17 @@ export function renderOnboarding(ctx, onDone, options = {}) {
     const rows = [];
     const add = (label, value, step) => {
       if (!seq.includes(step)) return;
-      rows.push(summaryRow(label, value || 'Not set', step, rowOptions));
+      rows.push(summaryRow(label, value || 'Set nahi', step, rowOptions));
     };
-    add('Here for', Array.from(draft.goals).map((g) => (GOALS.find((x) => x.key === g) || {}).label).join(', '), 'goals');
-    add('Day looks like', draft.role ? roleLabel(draft.role) : '', 'shape');
-    add('Sleep & wake', draft.wake + ' - ' + draft.bed, 'times');
-    add('Study', draft.studyHours + ' hours a day' + (draft.examDate ? ' \u00b7 exam ' + draft.examDate : ''), 'study');
-    add('Focus', draft.focusLength + ' min \u00b7 ' + draft.focusWindow, 'focus');
-    add('Habits', draft.habitPicks.join(', '), 'habits');
-    add('Movement', draft.fitnessDays + ' days a week of ' + draft.fitnessKind, 'fitness');
-    add('Sleep goal', 'lights out ' + draft.sleepTarget + ' \u00b7 wind down ' + draft.windDown + ' min', 'sleepGoal');
-    add('Effort', (EFFORT.find((e) => e.key === draft.effort) || {}).label || 'Balanced', 'effort');
+    add('Kis liye', Array.from(draft.goals).map((g) => (GOALS.find((x) => x.key === g) || {}).label).join(', '), 'goals');
+    add('Din kaisa', draft.role ? roleLabel(draft.role) : '', 'shape');
+    add('Neend aur uthna', draft.wake + ' - ' + draft.bed, 'times');
+    add('Padhai', 'roz ' + draft.studyHours + ' ghante' + (draft.examDate ? ' \u00b7 exam ' + draft.examDate : ''), 'study');
+    add('Focus', draft.focusLength + ' min \u00b7 ' + (WINDOW_WORD[draft.focusWindow] || draft.focusWindow), 'focus');
+    add('Aadat', draft.habitPicks.map((t) => HABIT_NAME[t] || t).join(', '), 'habits');
+    add('Movement', 'hafte me ' + draft.fitnessDays + ' din ' + (FITNESS_WORD[draft.fitnessKind] || draft.fitnessKind), 'fitness');
+    add('Neend ka target', 'bed me ' + draft.sleepTarget + ' \u00b7 aaram ' + draft.windDown + ' min pehle', 'sleepGoal');
+    add('Mehnat', (EFFORT.find((e) => e.key === draft.effort) || {}).label || 'Santulit', 'effort');
     return rows;
   };
 
@@ -610,7 +680,7 @@ export function renderOnboarding(ctx, onDone, options = {}) {
   };
 
   const addBlock = () => {
-    const name = h('input', { class: 'input', type: 'text', placeholder: 'What is it?', 'aria-label': 'Block name', maxlength: '60' });
+    const name = h('input', { class: 'input', type: 'text', placeholder: 'Kya hai?', 'aria-label': 'Block name', maxlength: '60' });
     const mins = h('input', { class: 'input', type: 'number', value: '30', min: '5', max: '240', step: '5', 'aria-label': 'Minutes', inputmode: 'numeric' });
     const body = h('div', { class: 'stack' },
       h('label', { class: 'field-label', text: T('ui.blockName') }), name,
@@ -688,7 +758,7 @@ export function renderOnboarding(ctx, onDone, options = {}) {
       if (blocks.length > 20) panel.append(h('p', { class: 'field-hint is-warn', text: T('ui.tooMany') }));
     } else if (blocks.length > shown.length) {
       const more = blocks.length - shown.length;
-      panel.append(h('p', { class: 'preview-more', text: '+' + more + ' more ' + (more === 1 ? 'block' : 'blocks') + ', at your real times' }));
+      panel.append(h('p', { class: 'preview-more', text: '+' + more + ' aur block, asli time pe' }));
     }
     return panel;
   };

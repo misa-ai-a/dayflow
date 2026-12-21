@@ -198,7 +198,7 @@ export function alertPlan(state, locale = 'en', options = {}) {
       if (habit.pausedAt || habit.archivedAt) continue;
       items.push({
         id: 'habit-' + habit.id, type: 'habit', time: habit.reminderAt || '21:00', days: [0, 1, 2, 3, 4, 5, 6],
-        title: T('title'), body: T('habit', { habit: habit.label }), route: 'habits',
+        title: T('title'), body: T('habit', { habit: habit.name || habit.label }), route: 'habits',
         group: 'habit-' + habit.id, priority: ALERT_PRIORITY.habit,
         actions: [{ kind: 'done', label: 'Ho gaya' }, { kind: 'snooze', label: 'Snooze' }], snooze: 10,
       });

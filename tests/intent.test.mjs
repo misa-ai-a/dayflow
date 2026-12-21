@@ -71,14 +71,14 @@ test('intent: no answer leaves the plan untouched', () => {
 
 test('intent: goal names come from the answers, and only real ones', () => {
   assert.deepEqual(goalTitles({ goals: ['study'], studyFocus: 'entrance' }), ['Entrance exam']);
-  assert.deepEqual(goalTitles({ goals: ['study'] }), ['Study']);
+  assert.deepEqual(goalTitles({ goals: ['study'] }), ['Padhai']);
   assert.deepEqual(goalTitles({ goals: ['everything'] }), []);
-  assert.deepEqual(goalTitles({ goals: ['fitness', 'sleep'] }), ['Fitness', 'Sleep']);
+  assert.deepEqual(goalTitles({ goals: ['fitness', 'sleep'] }), ['Fitness', 'Neend']);
 });
 
 test('intent: the confirm screen says what changes, in plain words', () => {
   const described = describeIntent({ goals: ['study'], studyFocus: 'school' });
-  assert.match(described.head, /Study leads/);
+  assert.match(described.head, /Padhai .*lead karega/);
   assert.match(described.habits, /Recall/);
   assert.match(described.plan, /Recall/);
 });

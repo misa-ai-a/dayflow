@@ -105,7 +105,7 @@ export function renderHabits(ctx) {
     if (habit.pausedAt) {
       const paused = h('article', { class: 'habit is-paused' });
       paused.append(h('div', { class: 'spread habit-head' },
-        h('h3', { text: habit.label }),
+        h('h3', { text: habit.name || habit.label }),
         h('span', { class: 'tag', text: 'Paused' })));
       paused.append(h('p', { class: 'habit-state', text: 'Abhi pause hai. Wapas chalu karo to roz ka hisaab phir shuru ho jayega.' }));
       paused.append(Button('Wapas chalu karo', () => app.pauseHabit(habit.id, false), { small: true, kind: 'primary' }));
@@ -120,7 +120,7 @@ export function renderHabits(ctx) {
     const doneByBlock = Boolean(fromBlock && fromBlock.source === 'blocks' && fromBlock.minutes > 0);
     const card = h('article', { class: 'habit' });
     const head = h('div', { class: 'spread habit-head' });
-    head.append(h('h3', { text: habit.label }));
+    head.append(h('h3', { text: habit.name || habit.label }));
     head.append(h('div', { class: 'habit-head-side' },
       h('span', { class: 'tag', text: habit.unit }),
       RowMenu(habit, [
@@ -167,7 +167,7 @@ export function renderHabits(ctx) {
     const amount = h('input', {
       class: 'habit-amount-input', type: 'number', inputmode: 'decimal',
       min: '0', step: String(step), value: String(doneValue == null ? targetValue : doneValue),
-      'aria-label': habit.label + ' ' + (habit.unit || ''),
+      'aria-label': (habit.name || habit.label) + ' ' + (habit.unit || ''),
     });
     const commit = (value) => {
       const v = Math.max(0, Number(value) || 0);
@@ -203,8 +203,9 @@ export function renderHabits(ctx) {
   const chips = h('div', { class: 'row-flex' });
   for (const entry of createLibraryHabits()) {
     if (existing.has(entry.label)) continue;
-    chips.append(Chip(entry.label, {
-      onClick: async () => { await app.addHabit({ ...entry, label: entry.label }); app.toast(entry.label + ' added'); },
+    const shown = entry.name || entry.label;
+    chips.append(Chip(shown, {
+      onClick: async () => { await app.addHabit({ ...entry, label: entry.label }); app.toast(shown + ' add hua'); },
     }));
   }
   library.append(chips.childElementCount ? chips : h('p', { class: 'muted', text: T('ui.libAllOn') }));
@@ -214,14 +215,14 @@ export function renderHabits(ctx) {
   const paused = state.habits.filter((habit) => habit.archivedAt);
   if (paused.length) {
     const archived = Surface(T('ui.archived'));
-    for (const habit of paused) archived.append(h('p', { class: 'small muted', text: habit.label }));
+    for (const habit of paused) archived.append(h('p', { class: 'small muted', text: habit.name || habit.label }));
     side.append(archived);
   }
 
   const manage = Surface(T('ui.manage'));
   for (const habit of habits) {
     const row = h('div', { class: 'row-flex' });
-    row.append(h('span', { class: 'small', text: habit.label }));
+    row.append(h('span', { class: 'small', text: habit.name || habit.label }));
     row.append(Button(T('habits.pause'), () => app.pauseHabit(habit.id, !habit.pausedAt), { small: true, kind: 'ghost' }));
     row.append(Button(T('habits.archive'), () => app.archiveHabit(habit.id), { small: true, kind: 'ghost' }));
     manage.append(row);
