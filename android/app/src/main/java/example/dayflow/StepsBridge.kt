@@ -131,6 +131,9 @@ class StepsBridge(
         }
         StepsStore.setEnabled(activity, true)
         StepsService.start(activity)
+        // A half-hourly read keeps the count right even if the phone kills the
+        // service, and gives the steps milestone a chance to fire.
+        StepsCatchupJob.schedule(activity)
         Log.i(StepsStore.TAG, "all-day counting on")
         emit("watching", JSONObject(todaySteps()))
     }
@@ -139,6 +142,7 @@ class StepsBridge(
     fun stopWatching() {
         StepsStore.setEnabled(activity, false)
         StepsService.stop(activity)
+        StepsCatchupJob.cancel(activity)
         Log.i(StepsStore.TAG, "all-day counting off")
         emit("watching", JSONObject(todaySteps()))
     }

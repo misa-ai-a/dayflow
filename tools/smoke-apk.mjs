@@ -224,6 +224,7 @@ const CLASS_METHODS = {
   'Lexample/dayflow/AlertsBridge;': ['setPlan', 'setSettings', 'getSettings', 'pendingActions', 'clearActions', 'firedToday', 'permissionState', 'requestPermission', 'exactAlarmSettings', 'testNotification', 'deliver'],
   'Lexample/dayflow/StepsBridge;': ['permissionState', 'requestPermission', 'todaySteps', 'stepsFor', 'startWatching', 'stopWatching', 'setManualSteps', 'setNotificationText', 'detach'],
   'Lexample/dayflow/StepsService;': ['onStartCommand', 'onSensorChanged', 'onDestroy'],
+  'Lexample/dayflow/StepsCatchupJob;': ['onStartJob', 'onStopJob', 'onSensorChanged', 'schedule', 'cancel'],
   'Lexample/dayflow/StepsStore;': ['record', 'stepsToday', 'stepsFor', 'setManual', 'notificationStrings', 'isEnabled'],
   'Lexample/dayflow/AlertScheduler;': ['rescheduleAll', 'checkSteps', 'snooze', 'nextTrigger', 'cancelAll', 'priorityOf'],
   'Lexample/dayflow/AlertStore;': ['plan', 'settings', 'firedToday', 'countFire', 'outbox', 'addAction', 'noteOpen', 'idleDays'],
@@ -247,7 +248,7 @@ const PERMISSIONS = [
 
 const COMPONENTS = {
   activity: ['example.dayflow.MainActivity'],
-  service: ['example.dayflow.StepsService'],
+  service: ['example.dayflow.StepsService', 'example.dayflow.StepsCatchupJob'],
   receiver: ['example.dayflow.AlertReceiver', 'example.dayflow.AlertActionReceiver', 'example.dayflow.BootReceiver', 'example.dayflow.ReminderReceiver'],
 };
 

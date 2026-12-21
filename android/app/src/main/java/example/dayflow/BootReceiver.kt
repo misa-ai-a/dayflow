@@ -53,6 +53,7 @@ class BootReceiver : BroadcastReceiver() {
         if (!StepsStore.hasPermission(context)) return
         if (StepsStore.sensor(context) == null) return
         StepsService.start(context)
+        StepsCatchupJob.schedule(context)
         Log.i(StepsStore.TAG, "steps service restarted after $action")
     }
 }

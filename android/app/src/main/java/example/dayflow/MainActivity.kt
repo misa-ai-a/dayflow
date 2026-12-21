@@ -81,7 +81,10 @@ class MainActivity : Activity() {
         page.addJavascriptInterface(steps, "DayflowSteps")
         // All-day counting lives in a foreground service, so opening the app is
         // also where a service killed by the system gets put back.
-        if (StepsStore.isEnabled(this) && StepsStore.hasPermission(this)) StepsService.start(this)
+        if (StepsStore.isEnabled(this) && StepsStore.hasPermission(this)) {
+            StepsService.start(this)
+            StepsCatchupJob.schedule(this)
+        }
         // Proactive notifications: the page sends the plan, native keeps the
         // alarms. Nothing here writes notification text.
         alerts = AlertsBridge(this, page)

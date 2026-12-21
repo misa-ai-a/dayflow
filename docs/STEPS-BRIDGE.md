@@ -45,6 +45,12 @@ stops and steps are only read while the app is open.
 The switch state is stored, so the UI should call `permissionState()` (or
 `todaySteps()`) and render `watching` rather than assuming it.
 
+Phones with aggressive battery managers (Xiaomi, Oppo, Vivo and similar) kill
+foreground services too. A periodic job reads the counter every half hour while
+the switch is on, so the count stays right and the steps milestone can still
+fire; it also asks the service to come back, which Android 12+ may refuse. The
+one thing no design can recover is a reboot while the switch was off.
+
 Because the counter is cumulative, turning the switch back on recovers the
 walking that happened while it was off: the next reading carries the whole
 difference. The one gap that cannot be recovered is a reboot while the switch

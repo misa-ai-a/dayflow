@@ -94,6 +94,12 @@
             android:name=".AlertActionReceiver"
             android:exported="false" />
 
+        <!-- Periodic catch-up read, for phones that kill the service anyway. -->
+        <service
+            android:name=".StepsCatchupJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- All-day step counting; started by the app or by BootReceiver. -->
         <service
             android:name=".StepsService"
