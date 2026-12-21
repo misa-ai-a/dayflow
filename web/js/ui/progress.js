@@ -2,6 +2,7 @@
 import { h } from './dom.js';
 import { Surface, PageHeader, Button, Chip, Meter, EmptyState, ProgressRing } from './components.js';
 import { humanDuration } from '../core/time.js';
+import { renderScreenTimeCard } from './screentime.js';
 import { MetricsSection } from './metrics-view.js';
 
 const PERIODS = [
@@ -98,6 +99,8 @@ export function renderProgress(ctx) {
     journal.append(archive);
   }
   wide.append(journal);
+
+  side.append(renderScreenTimeCard(ctx));
 
   const changes = Surface(T('progress.changes'));
   const rows = state.events.filter((e) => e.status).slice(-20).reverse();

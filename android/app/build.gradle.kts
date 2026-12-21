@@ -67,4 +67,6 @@ android {
 dependencies {
     // WebViewAssetLoader only. No network libraries, no analytics.
     implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.core:core:1.13.1")
+    implementation("androidx.documentfile:documentfile:1.0.1")
 }

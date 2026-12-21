@@ -1355,3 +1355,7 @@ html, body { overflow-x: clip; }
 /* the action bar owns a solid strip: nothing shows through it */
 .ob-actions { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; border-top: 1px solid var(--hairline); }
 .ob-body { padding-bottom: var(--space-3); }
+
+/* Screen time card: label left, duration right, one row per app. */
+.screen-apps { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.screen-apps li { display: flex; justify-content: space-between; gap: 12px; font-size: 0.9rem; }

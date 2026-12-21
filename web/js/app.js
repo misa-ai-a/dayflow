@@ -15,6 +15,7 @@ import { renderSettings } from './ui/settings.js';
 import { renderOnboarding } from './ui/onboarding.js';
 import { renderJournal } from './ui/journal.js';
 import { animateCounts, transitionTheme } from './ui/motion.js';
+import { autoCheckOnOpen } from './ui/updates.js';
 
 const VIEWS = {
   home: { render: renderHome, key: 'nav.home' },
@@ -165,6 +166,8 @@ async function boot() {
   const requested = params.get('view') || location.hash.replace(/^#/, '');
   if (VIEWS[requested]) app.state.view = requested;
   window.dayflow = app;
+  // One silent update check per app run when the toggle is on and a bridge exists.
+  try { autoCheckOnOpen(app, app.state); } catch (error) { console.warn('[DAYFLOW updates] auto-check skipped', error); }
   app.subscribe(() => {
     render();
     if (app.state.toast) {

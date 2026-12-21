@@ -4,6 +4,7 @@ import { Surface, PageHeader, Button, Chip, Alert, TextField, NumberField, TimeF
 import { humanDuration, hoursText, formatClock } from '../core/time.js';
 import { GOALS, STUDY_FOCUS, normalizeIntent, effortLabel } from '../core/intent.js';
 import { renderOnboarding, ROLE_OPTIONS, roleLabel } from './onboarding.js';
+import { renderUpdatesCard } from './updates.js';
 
 const THEMES = [
   { id: 'gold', name: 'Obsidian Gold', note: 'Warm and quiet' },
@@ -231,6 +232,8 @@ export function renderSettings(ctx) {
   const privacy = Surface(T('settings.privacy'));
   privacy.append(h('p', { class: 'small muted', text: T('settings.privacyText') }));
   side.append(privacy);
+
+  side.append(renderUpdatesCard(ctx));
 
   // diagnostics: there when something is wrong, out of the way otherwise
   const diag = Surface(T('settings.diagnostics'));

@@ -1,6 +1,7 @@
 package example.dayflow
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
 import android.webkit.WebChromeClient
@@ -36,6 +37,7 @@ class MainActivity : Activity() {
 
     private lateinit var page: WebView
     private lateinit var loader: WebViewAssetLoader
+    private lateinit var updates: UpdateBridge
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -57,6 +59,11 @@ class MainActivity : Activity() {
             // No INTERNET permission is declared, so the app cannot reach the
             // network; the asset loader is the only content source.
         }
+        // Screen time: four read-only usage methods, gated on the usage-access app-op.
+        page.addJavascriptInterface(UsageBridge(this), "DayflowNative")
+        // Updates: check, download, install. Results arrive as window.__dayflowUpdate().
+        updates = UpdateBridge(this, page)
+        page.addJavascriptInterface(updates, "DayflowUpdate")
         page.webChromeClient = WebChromeClient()
         page.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
@@ -122,6 +129,14 @@ class MainActivity : Activity() {
             return true
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    @Deprecated("Required to receive the folder picker result")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 4711 && ::updates.isInitialized) {
+            updates.onFolderPicked(if (resultCode == RESULT_OK) data?.data else null)
+        }
     }
 
     override fun onDestroy() {
