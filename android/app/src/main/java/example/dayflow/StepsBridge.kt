@@ -2,13 +2,17 @@ package example.dayflow
 
 import android.Manifest
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -105,6 +109,52 @@ class StepsBridge(
     }
 
     /**
+     * Opens the phone maker's own screen for autostart and background limits.
+     *
+     * There is no public API for this, and the screen differs by maker, so the
+     * known entry points are tried in order and the app's own settings page is
+     * the last resort. Returns false when nothing could be opened, which the
+     * Settings screen can show as "khol nahi paye" instead of doing nothing.
+     */
+    @JavascriptInterface
+    fun openBatterySettings(): Boolean {
+        val candidates = listOf(
+            ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+            ComponentName("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"),
+            ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+            ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"),
+            ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+            ComponentName("com.samsung.android.lool", "com.samsung.android.sm.ui.battery.BatteryActivity"),
+            ComponentName("com.asus.mobilemanager", "com.asus.mobilemanager.autostart.AutoStartActivity"),
+        )
+        for (component in candidates) {
+            try {
+                activity.startActivity(Intent().setComponent(component))
+                Log.i(StepsStore.TAG, "opened battery screen " + component.flattenToString())
+                return true
+            } catch (error: Exception) {
+                // This phone does not have that screen; try the next one.
+            }
+        }
+        val fallbacks = listOf(
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(Uri.parse("package:" + activity.packageName)),
+        )
+        for (intent in fallbacks) {
+            try {
+                activity.startActivity(intent)
+                return true
+            } catch (error: Exception) {
+                // Nothing on this phone accepts it either.
+            }
+        }
+        Log.i(StepsStore.TAG, "no battery screen could be opened")
+        return false
+    }
+
+    /**
      * The words the background notification uses, in the app's language:
      * {"title":"DAYFLOW","body":"Aaj {steps} steps","idle":"Steps chal rahe hain"}.
      * Called again on every language change.
@@ -131,6 +181,9 @@ class StepsBridge(
         }
         StepsStore.setEnabled(activity, true)
         StepsService.start(activity)
+        // A half-hourly read keeps the count right even if the phone kills the
+        // service, and gives the steps milestone a chance to fire.
+        StepsCatchupJob.schedule(activity)
         Log.i(StepsStore.TAG, "all-day counting on")
         emit("watching", JSONObject(todaySteps()))
     }
@@ -139,6 +192,7 @@ class StepsBridge(
     fun stopWatching() {
         StepsStore.setEnabled(activity, false)
         StepsService.stop(activity)
+        StepsCatchupJob.cancel(activity)
         Log.i(StepsStore.TAG, "all-day counting off")
         emit("watching", JSONObject(todaySteps()))
     }
