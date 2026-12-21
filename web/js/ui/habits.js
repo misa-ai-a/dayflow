@@ -19,75 +19,60 @@ export function renderHabits(ctx) {
   const yours = Surface('');
   wide.append(PageHeader(T('nav.habits'), { aside: String(habits.length) }));
   if (!habits.length) {
-    yours.append(EmptyState(T('habits.library'), Button('Load the starter library', async () => { await app.ensureHabits(); app.emit(); }, { small: true, kind: 'primary' })));
+    yours.append(EmptyState(T('habits.library'), Button(T('ui.loadLibrary'), async () => { await app.ensureHabits(); app.emit(); }, { small: true, kind: 'primary' })));
   }
   for (const habit of habits) {
     const decision = decisions.find((d) => d.habitId === habit.id);
     const logged = app.habitHistory(habit.id).find((e) => e.date === today);
     const card = h('article', { class: 'habit' });
-    const head = h('div', { class: 'spread' });
+    const head = h('div', { class: 'spread habit-head' });
     head.append(h('h3', { text: habit.label }));
-    head.append(h('span', { class: 'tag', text: habit.unit }));
+    head.append(h('div', { class: 'habit-head-side' },
+      h('span', { class: 'tag', text: habit.unit }),
+      RowMenu(habit, [
+        [T('habits.partial'), () => app.logHabit(habit.id, 'partial', Math.round(Math.max(1, Number(habit.target || 1)) / 2))],
+        [T('habits.skipped'), () => app.logHabit(habit.id, 'skipped')],
+        [T('habits.unknown'), () => app.logHabit(habit.id, 'unknown')],
+      ], { more: T('common.more') })));
     card.append(head);
+
+    const targetValue = Math.max(1, Number(habit.target || 1));
+    const step = Number(habit.step || 1);
+    const doneValue = logged && logged.value != null ? Number(logged.value) : null;
     const progress = habit.direction === 'decrease'
       ? Math.max(0, Math.min(1, habit.target / Math.max(1, habit.current)))
-      : Math.max(0, Math.min(1, habit.current / Math.max(1, habit.target)));
-    card.append(h('p', { class: 'small muted', text: T('habits.current', { value: habit.current, unit: habit.unit }) + ' · ' + T('habits.target', { value: habit.target, unit: habit.unit }) + ' · ' + Math.round(progress * 100) + '%' }));
+      : Math.max(0, Math.min(1, (doneValue == null ? 0 : doneValue) / targetValue));
 
-    // One row per habit: the state it is in, one check, and the rest behind a menu.
-    // Four identical segmented controls down the screen was noise, not choice.
-    const stateLabel = logged
-      ? ({ done: T('habits.done'), partial: T('habits.partial'), skipped: T('habits.skipped'), unknown: T('habits.unknown') }[logged.status] || T('habits.unknown'))
-      : 'Not logged yet';
-    const logRow = h('div', { class: 'habit-log' });
-    logRow.append(h('span', { class: 'habit-state' + (logged ? ' is-set' : ''), text: stateLabel }));
-    const controls = h('div', { class: 'row-flex' });
-    const check = h('button', {
-      class: 'habit-check' + (logged && logged.status === 'done' ? ' is-on' : ''),
-      type: 'button',
-      'aria-label': T('habits.done') + ': ' + habit.label,
-      'aria-pressed': logged && logged.status === 'done' ? 'true' : 'false',
-    });
-    check.innerHTML = icon('check');
-    // Done is progress, not a tick: a counted habit moves up by one step and
-    // stops at its target.
-    check.addEventListener('click', () => {
-      const from = logged && logged.value != null ? Number(logged.value) : Number(habit.current || 0);
-      const step = Number(habit.step || 1);
-      const target = Math.max(1, Number(habit.target || 1));
-      const value = Math.max(1, Math.min(target, from + step));
-      app.logHabit(habit.id, 'done', value);
-    });
-    controls.append(check);
-    controls.append(RowMenu(habit, [
-      [T('habits.partial'), () => app.logHabit(habit.id, 'partial', Math.round(habit.current / 2))],
-      [T('habits.skipped'), () => app.logHabit(habit.id, 'skipped')],
-      [T('habits.unknown'), () => app.logHabit(habit.id, 'unknown')],
-    ], { more: T('common.more') }));
-    logRow.append(controls);
+    // The card answers one question first: what to do today, in the habit's own
+    // unit. Then the number, then one button that saves it.
+    card.append(h('p', { class: 'habit-today', text: T('ui.todayTarget', { value: targetValue, unit: habit.unit || '' }) }));
+    const statusText = logged
+      ? T('ui.loggedAs', {
+        status: ({ done: T('habits.done'), partial: T('habits.partial'), skipped: T('habits.skipped'), unknown: T('habits.unknown') }[logged.status] || T('habits.unknown')),
+        value: logged.value != null ? logged.value : '',
+        unit: logged.value != null ? (habit.unit || '') : '',
+      })
+      : T('ui.notLogged');
+    card.append(h('p', { class: 'habit-state' + (logged ? ' is-set' : ''), text: statusText }));
+    card.append(Meter({ value: progress, label: '', showValue: false, tone: 'quiet' }));
 
-    // The number itself is editable: minus, a typed amount, plus. A habit you
-    // cannot count is a checkbox, not a habit.
     const amountRow = h('div', { class: 'habit-amount' });
-    const step = Number(habit.step || 1);
-    const target = Math.max(1, Number(habit.target || 1));
-    const currentValue = logged && logged.value != null ? Number(logged.value) : Number(habit.current || 0);
     const amount = h('input', {
       class: 'habit-amount-input', type: 'number', inputmode: 'decimal',
-      min: '0', step: String(step), value: String(currentValue),
+      min: '0', step: String(step), value: String(doneValue == null ? targetValue : doneValue),
       'aria-label': habit.label + ' ' + (habit.unit || ''),
     });
     const commit = (value) => {
       const v = Math.max(0, Number(value) || 0);
-      app.logHabit(habit.id, v >= target ? 'done' : 'partial', v);
+      app.logHabit(habit.id, v >= targetValue ? 'done' : 'partial', v);
     };
-    const dec = h('button', { class: 'habit-step', type: 'button', 'aria-label': 'Less', text: '−' });
-    dec.addEventListener('click', () => commit(Math.max(0, currentValue - step)));
+    const dec = h('button', { class: 'habit-step', type: 'button', 'aria-label': 'Less', text: '\u2212' });
+    dec.addEventListener('click', () => { amount.value = String(Math.max(0, Number(amount.value || 0) - step)); });
     const inc = h('button', { class: 'habit-step', type: 'button', 'aria-label': 'More', text: '+' });
-    inc.addEventListener('click', () => commit(currentValue + step));
-    amount.addEventListener('change', () => commit(amount.value));
+    inc.addEventListener('click', () => { amount.value = String(Number(amount.value || 0) + step); });
     amountRow.append(dec, amount, h('span', { class: 'habit-unit', text: habit.unit || '' }), inc);
     card.append(amountRow);
+    card.append(Button(T('ui.logIt'), () => commit(amount.value), { kind: 'primary', small: true }));
 
     if (decision) {
       if (decision.decision === 'grow') {
@@ -97,14 +82,11 @@ export function renderHabits(ctx) {
       } else if (decision.decision === 'pause') {
         const why = decision.reason === 'illness' ? 'being unwell' : decision.reason === 'inadequate-sleep' ? 'short sleep' : decision.reason;
         card.append(Alert('info', T('habits.curvePause', { reason: why })));
-      } else if (decision.reason === 'insufficient-evidence') {
-        card.append(h('p', { class: 'small dim', text: T('habits.sparse') }));
       } else {
-        card.append(h('p', { class: 'small dim', text: T('habits.curveHold', { value: decision.next, unit: habit.unit }) }));
+        card.append(h('p', { class: 'small dim', text: T('ui.noChangeThisWeek') }));
       }
     }
-    // The log row closes the card: state, one check, the rest behind a menu.
-    card.append(logRow);
+
     yours.append(card);
   }
   wide.append(yours);
@@ -118,18 +100,18 @@ export function renderHabits(ctx) {
       onClick: async () => { await app.addHabit({ ...entry, label: entry.label }); app.toast(entry.label + ' added'); },
     }));
   }
-  library.append(chips.childElementCount ? chips : h('p', { class: 'muted', text: 'Everything in the library is already on your list.' }));
+  library.append(chips.childElementCount ? chips : h('p', { class: 'muted', text: T('ui.libAllOn') }));
   library.append(Button(T('habits.custom'), () => openHabitEditor(ctx), { small: true, kind: 'ghost' }));
   wide.append(library);
 
   const paused = state.habits.filter((habit) => habit.archivedAt);
   if (paused.length) {
-    const archived = Surface('Archived');
+    const archived = Surface(T('ui.archived'));
     for (const habit of paused) archived.append(h('p', { class: 'small muted', text: habit.label }));
     side.append(archived);
   }
 
-  const manage = Surface('Manage');
+  const manage = Surface(T('ui.manage'));
   for (const habit of habits) {
     const row = h('div', { class: 'row-flex' });
     row.append(h('span', { class: 'small', text: habit.label }));

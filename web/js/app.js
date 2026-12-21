@@ -15,6 +15,8 @@ import { renderSettings } from './ui/settings.js';
 import { renderOnboarding } from './ui/onboarding.js';
 import { renderJournal } from './ui/journal.js';
 import { animateCounts, transitionTheme } from './ui/motion.js';
+import { autoCheckOnOpen } from './ui/updates.js';
+import { available as notifyAvailable, sync as notifySync } from './core/notifications.js';
 
 const VIEWS = {
   home: { render: renderHome, key: 'nav.home' },
@@ -78,6 +80,7 @@ function renderTabs(state) {
 function render() {
   const state = app.state;
   applyTheme(state);
+  document.body.classList.toggle('has-toast', Boolean(state.toast));
   // Screens that take the chrome away put these back when they paint.
   document.body.classList.remove('journal-focus', 'ob-focus', 'intent-focus');
   const view = document.getElementById('view');
@@ -165,6 +168,8 @@ async function boot() {
   const requested = params.get('view') || location.hash.replace(/^#/, '');
   if (VIEWS[requested]) app.state.view = requested;
   window.dayflow = app;
+  try { autoCheckOnOpen(app, app.state); } catch (error) { console.warn('[DAYFLOW updates] auto-check skipped', error); }
+  try { if (notifyAvailable()) notifySync(app.state.prefs, app.state.profile); } catch (error) { console.warn('[DAYFLOW notify] re-arm skipped', error); }
   app.subscribe(() => {
     render();
     if (app.state.toast) {
@@ -202,7 +207,7 @@ async function boot() {
         if (!worker) return;
         worker.addEventListener('statechange', () => {
           if (worker.state === 'installed' && navigator.serviceWorker.controller) {
-            app.toast('A new version is ready.', {
+            app.toast(app.T('ui.newVersion'), {
               actionLabel: 'Reload',
               action: () => { worker.postMessage({ type: 'SKIP_WAITING' }); window.location.reload(); },
             });

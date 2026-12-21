@@ -535,7 +535,9 @@ dialog.sheet::backdrop { background: rgba(4, 6, 9, 0.55); backdrop-filter: blur(
 .sheet-body { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); overflow: auto; }
 
 .toast {
-  position: fixed; left: 50%; bottom: calc(112px + env(safe-area-inset-bottom, 0px)); z-index: 50;
+  /* Under the status bar, never over a row: the view makes room for it while
+     it is open (body.has-toast), so no line of content is ever hidden. */
+  position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 8px); bottom: auto; z-index: 50;
   display: flex; align-items: center; gap: var(--space-2);
   max-width: min(380px, calc(100vw - 48px));
   padding: 6px 6px 6px var(--space-4);
@@ -545,10 +547,12 @@ dialog.sheet::backdrop { background: rgba(4, 6, 9, 0.55); backdrop-filter: blur(
   color: var(--text); box-shadow: var(--shadow-lg);
   backdrop-filter: blur(var(--chrome-blur));
   -webkit-backdrop-filter: blur(var(--chrome-blur));
-  transform: translateX(-50%) translateY(150%); opacity: 0; pointer-events: none;
+  transform: translateX(-50%) translateY(-150%); opacity: 0; pointer-events: none;
   transition: transform var(--motion-slow) var(--ease), opacity var(--motion-slow) var(--ease);
 }
 .toast.is-open { transform: translateX(-50%) translateY(0); opacity: 1; pointer-events: auto; }
+body.has-toast #view { padding-top: 64px; transition: padding-top var(--motion-base) var(--ease); }
+body.has-toast .statusbar { opacity: 0; }
 .toast-text { font-size: var(--fs-2); }
 
 .alert {
@@ -1355,3 +1359,24 @@ html, body { overflow-x: clip; }
 /* the action bar owns a solid strip: nothing shows through it */
 .ob-actions { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; border-top: 1px solid var(--hairline); }
 .ob-body { padding-bottom: var(--space-3); }
+/* a habit card says what today is before it offers a number */
+.habit-today { font-size: 1rem; font-weight: 600; letter-spacing: -.01em; margin: 6px 0 2px; }
+.habit-state { font-size: .8125rem; color: var(--text-3); margin: 0 0 8px; }
+.habit-state.is-set { color: var(--accent); }
+.habit .meter-wrap { margin: 0 0 10px; }
+.habit .btn-primary { width: 100%; justify-content: center; margin-top: 10px; }
+.habit-more { display: flex; justify-content: flex-end; margin-top: 6px; }
+/* habit card: one header line, no dangling menu, no dead space */
+.habit-head { align-items: center; }
+.habit-head-side { display: flex; align-items: center; gap: 6px; flex: none; }
+.habit { padding-bottom: 14px; }
+.habit .habit-today { margin: 4px 0 2px; }
+.habit .btn-primary { margin-top: 8px; }
+.habit .small.dim { margin: 8px 0 0; }
+
+/* Screen time card: label left, duration right, one row per app. */
+.screen-apps { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.screen-apps li { display: flex; justify-content: space-between; gap: 12px; font-size: 0.9rem; }
+
+/* One inline error line, used instead of a toast plus a box. */
+.error-text { color: var(--danger, #e5484d); }

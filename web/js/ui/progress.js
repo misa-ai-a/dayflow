@@ -2,6 +2,7 @@
 import { h } from './dom.js';
 import { Surface, PageHeader, Button, Chip, Meter, EmptyState, ProgressRing } from './components.js';
 import { humanDuration } from '../core/time.js';
+import { renderScreenTimeCard } from './screentime.js';
 import { MetricsSection } from './metrics-view.js';
 
 const PERIODS = [
@@ -52,7 +53,7 @@ export function renderProgress(ctx) {
     grid.append(h('div', { class: 'pillar' }, h('strong', { text: pillar.label }), h('span', { text: T('progress.level', { name: pillar.level, count: pillar.successes }) })));
   }
   pillars.append(grid);
-  pillars.append(h('p', { class: 'small dim', text: 'Levels come from confirmed successes (0, 7, 21, 30). Unknown days never subtract and never count.' }));
+  pillars.append(h('p', { class: 'small dim', text: T('ui.levels') }));
   wide.append(pillars);
 
   const sleep = Surface(T('progress.sleep', { actual: period.sleep.averageMinutes ? humanDuration(period.sleep.averageMinutes) : '—', target: humanDuration(period.sleep.targetMinutes) }));
@@ -68,7 +69,7 @@ export function renderProgress(ctx) {
   const details = h('details');
   details.append(h('summary', { text: T('progress.table') }));
   const table = h('table', { class: 'data' });
-  const thead = h('thead', {}, h('tr', {}, h('th', { scope: 'col', text: 'Day' }), h('th', { scope: 'col', text: 'Done' }), h('th', { scope: 'col', text: 'Known' }), h('th', { scope: 'col', text: 'Coverage' })));
+  const thead = h('thead', {}, h('tr', {}, h('th', { scope: 'col', text: T('ui.day') }), h('th', { scope: 'col', text: T('ui.done') }), h('th', { scope: 'col', text: T('ui.known') }), h('th', { scope: 'col', text: T('ui.coverage') })));
   table.append(thead);
   const tbody = h('tbody');
   const days = Object.values(state.days).filter((d) => d.date >= period.from && d.date <= period.to).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 31);
@@ -98,6 +99,8 @@ export function renderProgress(ctx) {
     journal.append(archive);
   }
   wide.append(journal);
+
+  side.append(renderScreenTimeCard(ctx));
 
   const changes = Surface(T('progress.changes'));
   const rows = state.events.filter((e) => e.status).slice(-20).reverse();

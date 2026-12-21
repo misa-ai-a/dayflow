@@ -58,7 +58,8 @@ function streakText(summary) {
   return summary.hit + ' of 7 days on target';
 }
 
-function detailSheet(app, state, def, today) {
+function detailSheet(ctx, def, today) {
+  const { app, state, T } = ctx;
   const summary = metricSummary(state, def, today);
   const body = h('div', { class: 'stack' });
   body.append(h('p', { class: 'metric-detail-value', text: todayText(def, summary) }));
@@ -91,7 +92,7 @@ function detailSheet(app, state, def, today) {
     const level = row.value == null ? 0 : row.logged && row.target && row.value >= row.target ? 3 : row.value > 0 ? 2 : 1;
     heat.append(h('span', { class: 'heat-cell heat-' + level, title: row.date }));
   }
-  body.append(h('p', { class: 'surface-title', text: 'Last 30 days' }), heat, h('p', { class: 'heat-caption', text: 'Darker means the target was met. A pale square is a day with no entry.' }));
+  body.append(h('p', { class: 'surface-title', text: T('ui.last30') }), heat, h('p', { class: 'heat-caption', text: T('ui.heatCaption') }));
 
   const list = h('div', { class: 'metric-list' });
   for (const row of summary.week.slice().reverse()) {
@@ -102,17 +103,17 @@ function detailSheet(app, state, def, today) {
     );
     list.append(line);
   }
-  body.append(h('p', { class: 'surface-title', text: 'This week' }), list);
+  body.append(h('p', { class: 'surface-title', text: T('ui.thisWeek') }), list);
   Sheet(def.label, body);
 }
 
 export function MetricsSection(ctx) {
-  const { app, state } = ctx;
+  const { app, state, T } = ctx;
   const today = app.todayKey ? app.todayKey() : new Date().toISOString().slice(0, 10);
   const defs = metricDefs(state);
   const section = Surface('Each thing', { subtitle: defs.length ? 'Today against your target, and how the last week went.' : null });
   if (!defs.length) {
-    section.append(h('p', { class: 'small dim', text: 'Nothing tracked yet. Add a habit or plan a block and it shows up here.' }));
+    section.append(h('p', { class: 'small dim', text: T('ui.noMetrics') }));
     return section;
   }
   for (const def of defs) {
@@ -126,7 +127,7 @@ export function MetricsSection(ctx) {
       ),
       sparkline(summary),
     );
-    row.addEventListener('click', () => detailSheet(app, state, def, today));
+    row.addEventListener('click', () => detailSheet(ctx, def, today));
     section.append(row);
   }
   return section;

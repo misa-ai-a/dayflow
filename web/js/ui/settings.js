@@ -4,12 +4,34 @@ import { Surface, PageHeader, Button, Chip, Alert, TextField, NumberField, TimeF
 import { humanDuration, hoursText, formatClock } from '../core/time.js';
 import { GOALS, STUDY_FOCUS, normalizeIntent, effortLabel } from '../core/intent.js';
 import { renderOnboarding, ROLE_OPTIONS, roleLabel } from './onboarding.js';
+import { renderUpdatesCard } from './updates.js';
+import { available as notifyAvailable, state as notifyState, requestPermission as notifyRequestPermission, sync as notifySync, onNotifyEvent } from '../core/notifications.js';
 
 const THEMES = [
   { id: 'gold', name: 'Obsidian Gold', note: 'Warm and quiet' },
   { id: 'violet', name: 'Midnight Violet', note: 'Cool and luminous' },
   { id: 'monolith', name: 'Monolith', note: 'Black, white, ember' },
 ];
+
+let notifyInfo = null;
+let notifySubscribed = false;
+
+function subscribeNotify(app) {
+  if (notifySubscribed) return;
+  notifySubscribed = true;
+  onNotifyEvent((method, payload) => {
+    if (method === 'scheduled') {
+      const count = (payload.scheduled || []).length;
+      const skipped = (payload.skipped || []).length;
+      notifyInfo = { ...(notifyInfo || {}), message: count + ' reminder(s) scheduled' + (skipped ? ', ' + skipped + ' skipped by quiet hours' : '') + '.' };
+    } else if (method === 'permission') {
+      notifyInfo = { ...(notifyInfo || {}), ...payload, message: payload.permission === 'granted' ? 'Notifications allowed.' : 'Notifications are not allowed yet.' };
+    } else if (method === 'error') {
+      notifyInfo = { ...(notifyInfo || {}), message: payload.message || 'Reminder scheduling failed.' };
+    }
+    app.emit();
+  });
+}
 
 export function renderSettings(ctx) {
   const { app, state, T } = ctx;
@@ -19,7 +41,7 @@ export function renderSettings(ctx) {
   wrap.append(wide, side);
 
   // profile
-  wide.append(PageHeader(T('nav.settings'), { kicker: 'On this device', aside: '' }));
+  wide.append(PageHeader(T('nav.settings'), { kicker: T('ui.onThisDevice'), aside: '' }));
   const profile = Surface(T('settings.profile'));
   const roles = ['student', 'working', 'business', 'homemaker', 'mixed', 'custom'];
   const roleRow = h('div', { class: 'row-flex' });
@@ -36,29 +58,29 @@ export function renderSettings(ctx) {
   grid.append(TimeField(T('onboarding.wake'), state.profile.wake, (v) => app.saveProfile({ wake: v })));
   grid.append(TimeField(T('onboarding.bed'), state.profile.bed, (v) => app.saveProfile({ bed: v })));
   // Hours, never raw minutes: 9, or 8.5 for a half hour.
-  grid.append(NumberField('Sleep needed', Math.round((Number(state.profile.sleepNeed || 540) / 60) * 2) / 2,
+  grid.append(NumberField(T('ui.sleepNeeded'), Math.round((Number(state.profile.sleepNeed || 540) / 60) * 2) / 2,
     (v) => app.saveProfile({ sleepNeed: v == null ? 540 : Math.round(Number(v) * 60) }),
     { min: 4, max: 12, step: 0.5, inputmode: 'decimal', suffix: 'hrs' }));
-  grid.append(TimeField('Target wake', state.profile.aspiration || '05:00', (v) => app.saveProfile({ aspiration: v }), { hint: 'An aspiration, not a rule' }));
+  grid.append(TimeField(T('ui.targetWake'), state.profile.aspiration || '05:00', (v) => app.saveProfile({ aspiration: v }), { hint: T('ui.aspirationHint') }));
   // Effort is edited in Your setup answers, one place for the same answer.
   profile.append(grid);
   const consent = h('label', { class: 'switch-row' });
   const consentBox = h('input', { type: 'checkbox' });
   consentBox.checked = state.profile.wakeConsent === true;
   consentBox.addEventListener('change', () => app.saveProfile({ wakeConsent: consentBox.checked }));
-  consent.append(h('span', { text: 'I agree to try an earlier wake when sleep supports it.' }), consentBox);
+  consent.append(h('span', { text: T('ui.wakeConsent') }), consentBox);
   profile.append(consent);
   wide.append(profile);
 
   // every first-run answer stays editable here
   const intent = normalizeIntent(state.profile.intent);
-  const setup = Surface('Your setup answers', { aside: intent.goals.length ? '' : 'Not finished' });
+  const setup = Surface(T('ui.setupAnswers'), { aside: intent.goals.length ? '' : T('ui.notFinished') });
   let setupDialog = null;
   const editRow = (label, value, step, sheetTitle) => {
     const row = h('div', { class: 'field has-action' });
     row.append(h('span', { class: 'field-label', text: label }));
     row.append(h('span', { class: 'field-value', text: value }));
-    row.append(Button('Change', () => {
+    row.append(Button(T('ui.change'), () => {
       setupDialog = Sheet(sheetTitle, renderOnboarding(ctx, () => {
         if (setupDialog) setupDialog.close();
         app.emit();
@@ -69,15 +91,15 @@ export function renderSettings(ctx) {
   const goalText = intent.goals.length
     ? intent.goals.map((key) => (GOALS.find((goal) => goal.key === key) || { label: key }).label).join(', ')
     : 'Nothing picked yet';
-  setup.append(editRow('What you are here for', goalText, 'goals', 'What are you here for?'));
+  setup.append(editRow(T('ui.hereFor'), goalText, 'goals', 'What are you here for?'));
   if (intent.goals.includes('study')) {
     const focus = STUDY_FOCUS.find((f) => f.key === intent.studyFocus);
     setup.append(editRow('Studying for', focus ? focus.label : 'Not set', 'study', 'What are you studying for?'));
   }
   setup.append(editRow('Your day looks like', state.profile.roles && state.profile.roles[0] ? roleLabel(state.profile.roles[0]) : 'Not set', 'shape', 'What does your day look like?'));
-  setup.append(editRow('Sleep needed', hoursText(state.profile.sleepNeed), 'need', 'How much sleep do you need?'));
+  setup.append(editRow(T('ui.sleepNeeded'), hoursText(state.profile.sleepNeed), 'need', 'How much sleep do you need?'));
   setup.append(editRow('Effort', effortLabel(state.profile.effort), 'effort', 'How much effort do you want to put in?'));
-  setup.append(h('p', { class: 'field-hint', text: 'These decide which block leads Home, the habits you start with and how full your next plan is.' }));
+  setup.append(h('p', { class: 'field-hint', text: T('ui.setupHint') }));
   wide.append(setup);
 
   // goals
@@ -104,7 +126,7 @@ export function renderSettings(ctx) {
   }, { small: true, kind: 'primary' }));
   const allocation = app.goalAllocation(120);
   if (allocation.allocations.length) {
-    goals.append(h('p', { class: 'small muted', text: 'With 120 flexible minutes: ' + allocation.allocations.map((a) => a.title + ' ' + a.minutes + 'm').join(', ') }));
+    goals.append(h('p', { class: 'small muted', text: T('ui.flexMinutes', { n: 120, list: allocation.allocations.map((a) => a.title + ' ' + a.minutes + 'm').join(', ') }) }));
   }
   wide.append(goals);
 
@@ -146,7 +168,7 @@ export function renderSettings(ctx) {
     card.addEventListener('click', () => app.setSkin(skin.id));
     skinGrid.append(card);
   }
-  appearance.append(h('p', { class: 'field-label', text: 'Theme' }), skinGrid);
+  appearance.append(h('p', { class: 'field-label', text: T('ui.theme') }), skinGrid);
 
   const langRow = h('div', { class: 'row-flex' });
   for (const [code, label] of [['en', 'English'], ['hi-Latn', 'Hinglish']]) {
@@ -155,30 +177,72 @@ export function renderSettings(ctx) {
   appearance.append(h('p', { class: 'field-label', text: T('settings.language') }), langRow);
   wide.append(appearance);
 
-  // reminders
+  // reminders: real Android alarms in the app, an honest line in a browser
+  subscribeNotify(app);
   const reminders = Surface(T('settings.notifications'), { subtitle: T('settings.notificationsHint') });
   const due = app.currentDay().blocks.filter((b) => b.status === 'skipped' || (!b.status || b.status === 'unknown'));
-  reminders.append(h('p', { class: 'small muted', text: 'In-app due list: ' + (due.length ? due.slice(0, 3).map((b) => formatClock(b.start) + ' ' + b.label).join(', ') : 'nothing waiting') }));
-  const remindersOn = state.prefs.reminders.enabled === true;
-  if (remindersOn) {
-    // On means there is a way off, right here.
-    reminders.append(h('p', { class: 'small muted', text: T('settings.notificationsOn') }));
-    reminders.append(Button('Turn off reminders', async () => {
-      await app.savePrefs({ reminders: { ...state.prefs.reminders, enabled: false } });
-      app.toast('Reminders are off');
-    }, { small: true, kind: 'ghost' }));
+  if (!notifyAvailable()) {
+    reminders.append(h('p', { class: 'small muted', text: 'Reminders need the Android app: a browser cannot schedule notifications.' }));
   } else {
-    reminders.append(Button(T('settings.enableNotifications'), async () => {
-      if (!('Notification' in window)) { app.toast('This device does not support notifications.'); return; }
-      const result = await Notification.requestPermission();
-      if (result === 'granted') { app.toast(T('settings.notificationsOn')); await app.savePrefs({ reminders: { ...state.prefs.reminders, enabled: true } }); }
-      else app.toast(T('settings.notificationsDenied'), { kind: 'warn' });
-    }, { small: true, kind: 'ghost' }));
+    const info = notifyInfo || notifyState();
+    const granted = info.permission === 'granted';
+    reminders.append(h('div', { class: 'diag-row' }, h('span', { text: 'Notifications' }), h('span', { text: granted ? 'allowed' : 'not allowed yet' })));
+    if (!granted) {
+      reminders.append(Button('Allow notifications', () => { notifyRequestPermission(); }, { small: true }));
+    }
+    const onRow = h('label', { class: 'switch-row' });
+    const onBox = h('input', { type: 'checkbox' });
+    onBox.checked = state.prefs.reminders.enabled === true;
+    onBox.addEventListener('change', async () => {
+      await app.savePrefs({ reminders: { ...state.prefs.reminders, enabled: onBox.checked } });
+      notifySync(app.state.prefs, app.state.profile);
+      app.toast(onBox.checked ? T('settings.notificationsOn') : T('ui.remindersOff'));
+    });
+    onRow.append(h('span', { text: T('ui.remindersOn') || 'Reminders on' }), onBox);
+    reminders.append(onRow);
+
+    for (const [key, label] of [['checkin', 'Daily check-in'], ['evening', 'Evening check-in'], ['habit', 'Habit reminder']]) {
+      const row = h('label', { class: 'switch-row' });
+      const box = h('input', { type: 'checkbox' });
+      const categories = state.prefs.reminders.categories || {};
+      box.checked = key === 'habit' ? categories.habit === true : categories[key] !== false;
+      box.addEventListener('change', async () => {
+        await app.savePrefs({ reminders: { ...state.prefs.reminders, categories: { ...categories, [key]: box.checked } } });
+        notifySync(app.state.prefs, app.state.profile);
+      });
+      row.append(h('span', { text: label }), box);
+      reminders.append(row);
+    }
+
+    const times = h('div', { class: 'form-grid' });
+    times.append(TimeField('Check-in at', state.prefs.reminders.checkinAt || (state.profile && state.profile.wake) || '07:30', async (v) => {
+      await app.savePrefs({ reminders: { ...state.prefs.reminders, checkinAt: v } });
+      notifySync(app.state.prefs, app.state.profile);
+    }));
+    times.append(TimeField('Evening check-in at', state.prefs.reminders.eveningAt || '21:00', async (v) => {
+      await app.savePrefs({ reminders: { ...state.prefs.reminders, eveningAt: v } });
+      notifySync(app.state.prefs, app.state.profile);
+    }));
+    times.append(TimeField('Habit reminder at', state.prefs.reminders.habitAt || '20:00', async (v) => {
+      await app.savePrefs({ reminders: { ...state.prefs.reminders, habitAt: v } });
+      notifySync(app.state.prefs, app.state.profile);
+    }));
+    reminders.append(times);
+
+    const quiet = h('div', { class: 'form-grid' });
+    quiet.append(TimeField(T('ui.quietFrom'), state.prefs.reminders.quietFrom || '22:00', async (v) => {
+      await app.setQuietHours(v, state.prefs.reminders.quietTo || '07:00');
+      notifySync(app.state.prefs, app.state.profile);
+    }));
+    quiet.append(TimeField(T('ui.quietTo'), state.prefs.reminders.quietTo || '07:00', async (v) => {
+      await app.setQuietHours(state.prefs.reminders.quietFrom || '22:00', v);
+      notifySync(app.state.prefs, app.state.profile);
+    }));
+    reminders.append(quiet);
+
+    reminders.append(h('p', { class: 'small dim', text: (notifyInfo && notifyInfo.message) || (state.prefs.reminders.enabled ? 'Scheduled with Android alarms. Quiet hours are respected.' : 'Reminders are off.') }));
   }
-  const quiet = h('div', { class: 'form-grid' });
-  quiet.append(TimeField('Quiet hours from', state.prefs.reminders.quietFrom || '22:00', (v) => app.setQuietHours(v, state.prefs.reminders.quietTo || '07:00')));
-  quiet.append(TimeField('Quiet hours to', state.prefs.reminders.quietTo || '07:00', (v) => app.setQuietHours(state.prefs.reminders.quietFrom || '22:00', v)));
-  reminders.append(quiet);
+  reminders.append(h('p', { class: 'small muted', text: T('ui.dueList', { list: due.length ? due.slice(0, 3).map((b) => formatClock(b.start) + ' ' + b.label).join(', ') : T('ui.nothingWaiting') }) }));
   wide.append(reminders);
 
   // backup
@@ -195,14 +259,14 @@ export function renderSettings(ctx) {
     const text = await file.text();
     fileInput.value = '';
     // Nothing is overwritten until the person says how it should land.
-    const sheet = Sheet('Restore this backup?', h('div', { class: 'import-choice' },
-      h('p', { class: 'small muted', text: 'Merge keeps what is on this device and adds what the file has. Replace wipes this device first.' }),
+    const sheet = Sheet(T('ui.restoreQ'), h('div', { class: 'import-choice' },
+      h('p', { class: 'small muted', text: T('ui.mergeNote') }),
       h('div', { class: 'row-flex' },
-        Button('Merge into this device', async () => {
+        Button(T('ui.mergeDevice'), async () => {
           sheet.close();
           await runImport(text, 'merge');
         }, { kind: 'primary' }),
-        Button('Replace everything', async () => {
+        Button(T('ui.replaceAll'), async () => {
           sheet.close();
           if (window.confirm('Replace everything on this device with the backup?')) await runImport(text, 'replace');
         }, { kind: 'danger' }))));
@@ -218,7 +282,7 @@ export function renderSettings(ctx) {
   };
   // The browser's own file control never shows: a normal button opens it.
   backup.append(fileInput);
-  backup.append(Button('Restore from backup', () => fileInput.click(), { kind: 'ghost' }));
+  backup.append(Button(T('ui.restoreBackup'), () => fileInput.click(), { kind: 'ghost' }));
   const dangerRow = h('div', { class: 'backup-danger' });
   dangerRow.append(Button(T('settings.restore'), () => app.restoreSnapshot().then(() => app.toast(T('common.saved'))).catch((error) => app.toast(error.message, { kind: 'error' })), { small: true, kind: 'ghost' }));
   dangerRow.append(Button(T('settings.erase'), async () => {
@@ -231,6 +295,8 @@ export function renderSettings(ctx) {
   const privacy = Surface(T('settings.privacy'));
   privacy.append(h('p', { class: 'small muted', text: T('settings.privacyText') }));
   side.append(privacy);
+
+  side.append(renderUpdatesCard(ctx));
 
   // diagnostics: there when something is wrong, out of the way otherwise
   const diag = Surface(T('settings.diagnostics'));
@@ -245,7 +311,7 @@ export function renderSettings(ctx) {
     ['Habits', String(state.habits.length)],
   ];
   const details = h('details', { class: 'advanced' });
-  details.append(h('summary', { class: 'advanced-summary', text: 'Developer info' }));
+  details.append(h('summary', { class: 'advanced-summary', text: T('ui.devInfo') }));
   for (const [label, value] of rows) {
     details.append(h('div', { class: 'diag-row' }, h('span', { text: label }), h('span', { text: value })));
   }

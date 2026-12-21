@@ -90,7 +90,7 @@ function sleepText(minutes) {
 }
 
 export function renderOnboarding(ctx, onDone, options = {}) {
-  const { app, state } = ctx;
+  const { app, state, T } = ctx;
   const stored = normalizeIntent(state.profile.intent);
   const profile = state.profile || {};
   const detail = profile.goalDetail || {};
@@ -441,7 +441,7 @@ export function renderOnboarding(ctx, onDone, options = {}) {
       body.append(samplePanel());
       const summary = h('div', { class: 'setup-summary' }, ...answerRows({ fromPreview: true }));
       body.append(summary);
-      body.append(Button('Change my answers', () => openEditor(), { kind: 'ghost' }));
+      body.append(Button(T('ui.changeMyAnswers'), () => openEditor(), { kind: 'ghost' }));
     }
 
     // One line of feedback, never two: an unanswered screen gets a quiet helper,
@@ -456,21 +456,21 @@ export function renderOnboarding(ctx, onDone, options = {}) {
 
     // actions
     foot.classList.toggle('ob-actions-stack', key === 'sample' && !only);
-    if (!options.inline && draft.step > 0) foot.append(Button('Back', () => go(-1), { kind: 'ghost' }));
+    if (!options.inline && draft.step > 0) foot.append(Button(T('ui.back'), () => go(-1), { kind: 'ghost' }));
     if (key === 'sample') {
-      foot.append(Button('Change something', () => { draft.planEdited = true; sortBlocks(); render(); }, { kind: 'ghost' }));
+      foot.append(Button(T('ui.changeSomething'), () => { draft.planEdited = true; sortBlocks(); render(); }, { kind: 'ghost' }));
       const count = draft.planEdited ? currentBlocks().length : previewPlan().placed.length;
-      foot.append(Button(only ? 'Save' : 'Use this plan', finish, { kind: 'primary', disabled: count === 0 || count > 20 }));
+      foot.append(Button(only ? T('ui.save') : T('ui.useThisPlan'), finish, { kind: 'primary', disabled: count === 0 || count > 20 }));
     } else if (only) {
       foot.append(Button('Save', finish, { kind: 'primary' }));
     } else if ((key === 'goals' && draft.goals.size === 0) || (key === 'shape' && !draft.role)) {
-      foot.append(Button('Continue', () => go(1), { kind: 'primary', disabled: true }));
+      foot.append(Button(T('ui.continue'), () => go(1), { kind: 'primary', disabled: true }));
     } else {
       const advance = () => (draft.returnTo === 'sample' ? backToPreview() : go(1));
       if (key === 'study' || key === 'focus' || key === 'habits' || key === 'fitness' || key === 'sleepGoal') {
-        foot.append(Button('Skip', advance, { kind: 'ghost' }));
+        foot.append(Button(T('ui.skip'), advance, { kind: 'ghost' }));
       }
-      foot.append(Button(draft.returnTo === 'sample' ? 'Back to preview' : 'Continue', advance, { kind: 'primary' }));
+      foot.append(Button(draft.returnTo === 'sample' ? T('ui.backToPreview') : T('ui.continue'), advance, { kind: 'primary' }));
     }
   };
 
@@ -500,10 +500,10 @@ export function renderOnboarding(ctx, onDone, options = {}) {
     let dialog = null;
     const close = () => { if (dialog) { dialog.close(); dialog.remove(); } };
     for (const row of answerRows({ fromPreview: true, onPick: (step) => { close(); jump(step, { fromPreview: true }); } })) {
-      row.append(h('span', { class: 'setup-row-action', text: 'Change' }));
+      row.append(h('span', { class: 'setup-row-action', text: T('ui.change') }));
       list.append(row);
     }
-    dialog = Sheet('Change something', list);
+    dialog = Sheet(T('ui.changeSomething'), list);
     return dialog;
   };
 
@@ -582,10 +582,10 @@ export function renderOnboarding(ctx, onDone, options = {}) {
   const timeSheet = (index) => {
     const block = currentBlocks()[index];
     const input = h('input', { class: 'input', type: 'time', value: formatClock(block.start), 'aria-label': 'Start time for ' + block.label });
-    const body = h('div', { class: 'stack' }, h('label', { class: 'field-label', text: 'Start time' }), input,
-      h('p', { class: 'field-hint', text: 'Blocks after this one move to fit.' }));
+    const body = h('div', { class: 'stack' }, h('label', { class: 'field-label', text: T('ui.startTime') }), input,
+      h('p', { class: 'field-hint', text: T('ui.shiftHint') }));
     let dialog = null;
-    body.append(Button('Set time', () => {
+    body.append(Button(T('ui.setTime'), () => {
       const minutes = parseClock(input.value || formatClock(block.start));
       if (Number.isFinite(minutes)) {
         const length = block.end - block.start;
@@ -603,7 +603,7 @@ export function renderOnboarding(ctx, onDone, options = {}) {
 
   const lengthSheet = (index) => {
     const block = currentBlocks()[index];
-    const body = h('div', { class: 'stack' }, h('p', { class: 'small dim', text: 'How long is ' + block.label + '?' }));
+    const body = h('div', { class: 'stack' }, h('p', { class: 'small dim', text: T('ui.howLong', { name: block.label }) }));
     const row = h('div', { class: 'chip-row' });
     let dialog = null;
     for (const minutes of [15, 20, 30, 45, 60, 90]) {
@@ -619,7 +619,7 @@ export function renderOnboarding(ctx, onDone, options = {}) {
       }));
     }
     body.append(row);
-    dialog = Sheet('Length', body);
+    dialog = Sheet(T('ui.length'), body);
     return dialog;
   };
 
@@ -627,10 +627,10 @@ export function renderOnboarding(ctx, onDone, options = {}) {
     const name = h('input', { class: 'input', type: 'text', placeholder: 'What is it?', 'aria-label': 'Block name', maxlength: '60' });
     const mins = h('input', { class: 'input', type: 'number', value: '30', min: '5', max: '240', step: '5', 'aria-label': 'Minutes', inputmode: 'numeric' });
     const body = h('div', { class: 'stack' },
-      h('label', { class: 'field-label', text: 'Block name' }), name,
-      h('label', { class: 'field-label', text: 'Minutes' }), mins);
+      h('label', { class: 'field-label', text: T('ui.blockName') }), name,
+      h('label', { class: 'field-label', text: T('ui.minutesLabel') }), mins);
     let dialog = null;
-    body.append(Button('Add block', () => {
+    body.append(Button(T('ui.addBlockShort'), () => {
       const label = (name.value || '').trim();
       if (!label) { name.focus(); return; }
       const length = Math.max(5, Math.min(240, Number(mins.value) || 30));
@@ -642,7 +642,7 @@ export function renderOnboarding(ctx, onDone, options = {}) {
       if (dialog) { dialog.close(); dialog.remove(); }
       render();
     }, { kind: 'primary' }));
-    dialog = Sheet('Add a block', body);
+    dialog = Sheet(T('ui.addBlock'), body);
     name.focus();
     return dialog;
   };
@@ -660,12 +660,12 @@ export function renderOnboarding(ctx, onDone, options = {}) {
         h('div', { class: 'row-title', text: block.label })));
     if (!editable) return row;
     if (block.locked) {
-      row.append(h('span', { class: 'preview-lock', text: 'Locked' }));
+      row.append(h('span', { class: 'preview-lock', text: T('ui.locked') }));
       return row;
     }
     const up = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': 'Move ' + block.label + ' up', text: '\u2191' });
     const down = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': 'Move ' + block.label + ' down', text: '\u2193' });
-    const time = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': 'Change start time of ' + block.label, text: 'Time' });
+    const time = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': 'Change start time of ' + block.label, text: T('ui.timeButton') });
     const length = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': 'Change length of ' + block.label, text: (block.end - block.start) + 'm' });
     const remove = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': 'Remove ' + block.label, text: '\u2715' });
     up.addEventListener('click', () => reorder(index, -1));
@@ -683,23 +683,23 @@ export function renderOnboarding(ctx, onDone, options = {}) {
     const panel = h('div', { class: 'preview-panel' + (edited ? ' is-edited' : '') });
     if (edited) {
       panel.append(h('div', { class: 'preview-head' },
-        h('span', { class: 'preview-badge is-own', text: 'Your plan' }),
-        h('span', { class: 'preview-note', text: 'This is your plan now. Use this plan to save it.' })));
-      panel.append(Button('Add a block', () => addBlock(), { kind: 'ghost' }));
+        h('span', { class: 'preview-badge is-own', text: T('ui.yourPlan') }),
+        h('span', { class: 'preview-note', text: T('ui.yourPlanNote') })));
+      panel.append(Button(T('ui.addBlock'), () => addBlock(), { kind: 'ghost' }));
     } else {
       panel.append(h('div', { class: 'preview-head' },
-        h('span', { class: 'preview-badge', text: 'Sample' }),
-        h('span', { class: 'preview-note', text: 'Not saved as yours yet' })));
+        h('span', { class: 'preview-badge', text: T('ui.sample') }),
+        h('span', { class: 'preview-note', text: T('ui.sampleNote') })));
     }
     const shown = edited ? blocks : blocks.slice(0, 4);
     const list = h('div', { class: 'timeline preview-timeline' });
-    if (!shown.length) list.append(h('p', { class: 'ob-hint', text: 'No blocks here yet. Add one, or go back and widen the day.' }));
+    if (!shown.length) list.append(h('p', { class: 'ob-hint', text: T('ui.noBlocks') }));
     shown.forEach((block, index) => list.append(previewRow(block, index, edited)));
     panel.append(list);
     if (edited) {
       const clash = overlapOf(blocks);
-      if (clash) panel.append(h('p', { class: 'field-hint is-warn', text: 'Two blocks overlap at ' + clash + '. Move one of them.' }));
-      if (blocks.length > 20) panel.append(h('p', { class: 'field-hint is-warn', text: 'More than 20 blocks is a list, not a day. Keep it under 20.' }));
+      if (clash) panel.append(h('p', { class: 'field-hint is-warn', text: T('ui.overlap', { name: clash }) }));
+      if (blocks.length > 20) panel.append(h('p', { class: 'field-hint is-warn', text: T('ui.tooMany') }));
     } else if (blocks.length > shown.length) {
       const more = blocks.length - shown.length;
       panel.append(h('p', { class: 'preview-more', text: '+' + more + ' more ' + (more === 1 ? 'block' : 'blocks') + ', at your real times' }));

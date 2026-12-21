@@ -21,8 +21,8 @@ android {
         applicationId = "example.dayflow" // change before any distribution
         minSdk = 21
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.5.4"
+        versionCode = 10
+        versionName = "1.5.5"
     }
 
     signingConfigs {
@@ -67,4 +67,6 @@ android {
 dependencies {
     // WebViewAssetLoader only. No network libraries, no analytics.
     implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.core:core:1.13.1")
+    implementation("androidx.documentfile:documentfile:1.0.1")
 }

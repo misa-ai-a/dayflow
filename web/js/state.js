@@ -45,6 +45,7 @@ const DEFAULT_PREFS = {
   tracking: { energy: true, journal: true, mood: true, movement: true, food: false, water: false, screen: false },
   reminders: { enabled: false, categories: {checkin: true, evening: true, habit: false}, quietFrom: '22:00', quietTo: '07:00' },
   widgetVisibility: { priorities: true, energy: true, insights: true },
+  updates: { repo: 'misa-ai-a/dayflow', apkUrl: '', autoCheck: true, includePrerelease: true },
 };
 
 function blankDay(date) {
@@ -1037,6 +1038,21 @@ export function createApp(env) {
     return upcoming[0] || pending[0];
   }
 
+  /** Screen-time snapshots come from the Android bridge; they live in samples so no schema change is needed. */
+  async function saveScreenTime(snapshots) {
+    const list = (snapshots || []).filter((s) => s && s.id);
+    if (!list.length) return 0;
+    const ids = new Set(list.map((s) => s.id));
+    state.samples = state.samples.filter((s) => !ids.has(s.id)).concat(list);
+    await store.putSamples(list);
+    emit();
+    return list.length;
+  }
+
+  function screenTimeFor(date) {
+    return state.samples.find((s) => s.id === 'screentime-' + date) || null;
+  }
+
   return {
     state,
     subscribe,
@@ -1059,6 +1075,7 @@ export function createApp(env) {
     goalReviews,
     activity,
     activeMode,
+    screenTimeFor,
     wakeReview,
     // actions
     setView: (view) => {
@@ -1097,6 +1114,7 @@ export function createApp(env) {
     parkGoal,
     saveJournal,
     addSample,
+    saveScreenTime,
     decideSuggestion,
     fillGaps,
     exportBackup,

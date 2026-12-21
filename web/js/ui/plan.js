@@ -58,7 +58,7 @@ export function renderPlan(ctx) {
     for (const c of day.conflicts) {
       conflictCard.append(Alert('warn', T('plan.conflictLine', { a: c.aLabel, b: c.bLabel, minutes: c.overlapMinutes })));
     }
-    conflictCard.append(h('p', { class: 'small dim', text: 'Nothing was moved automatically. Pick one to change.' }));
+    conflictCard.append(h('p', { class: 'small dim', text: T('ui.nothingMoved') }));
     wide.append(conflictCard);
   }
 
@@ -96,7 +96,7 @@ export function renderPlan(ctx) {
       line.append(h('p', { class: 'small muted', text: (REASON_TEXT[item.reason] || item.reason) + (item.detail ? ' (' + item.detail + ')' : '') }));
       un.append(line);
     }
-    un.append(h('p', { class: 'small dim', text: 'Nothing here was compressed into a smaller window than it needs. Move something, or open a second window.' }));
+    un.append(h('p', { class: 'small dim', text: T('ui.nothingCompressed') }));
     wide.append(un);
   }
 
@@ -122,7 +122,7 @@ export function renderPlan(ctx) {
   }
   mode.append(chips);
   const untilRow = h('div', { class: 'row-flex' });
-  untilRow.append(h('span', { class: 'small muted', text: 'Temporary mode ends:' }));
+  untilRow.append(h('span', { class: 'small muted', text: T('ui.modeEnds') }));
   for (const [label, hours] of [['tonight', 8], ['tomorrow', 24], ['never', null]]) {
     untilRow.append(Chip(label, {
       onClick: () => {
@@ -134,7 +134,7 @@ export function renderPlan(ctx) {
     }));
   }
   mode.append(untilRow);
-  mode.append(h('p', { class: 'small dim', text: 'Active mode: ' + app.activeMode() + (state.mode.until ? ' until ' + state.mode.until.slice(0, 16).replace('T', ' ') : '') }));
+  mode.append(h('p', { class: 'small dim', text: T('ui.activeMode', { mode: app.activeMode() }) + (state.mode.until ? ' until ' + state.mode.until.slice(0, 16).replace('T', ' ') : '') }));
   side.append(mode);
 
   if (day.changes && day.changes.length) {
@@ -147,7 +147,7 @@ export function renderPlan(ctx) {
 
   const diag = Surface(T('settings.diagnostics'));
   diag.append(h('p', { class: 'small muted', text: T('settings.rules') + ': ' + (day.ruleVersion || '—') }));
-  diag.append(h('p', { class: 'small muted', text: 'Revision: ' + (day.revision || 0) }));
+  diag.append(h('p', { class: 'small muted', text: T('ui.revision', { n: day.revision || 0 }) }));
   if (state.undo) diag.append(Button(T('home.undo'), () => app.undo(), { small: true, kind: 'ghost' }));
   side.append(diag);
 
@@ -159,7 +159,7 @@ function openMoveSheet(ctx, block) {
   const body = h('div', { class: 'stack' });
   let value = formatClock(block.start);
   body.append(TimeField(T('plan.move') + ' · ' + block.label, value, (v) => { value = v; }));
-  body.append(h('p', { class: 'small dim', text: 'Moving keeps the same length. Fixed commitments stay put unless you unlock them first.' }));
+  body.append(h('p', { class: 'small dim', text: T('ui.moveHint') }));
   body.append(Button(T('common.save'), async () => {
     try {
       const [hh, mm] = value.split(':').map(Number);
@@ -178,7 +178,7 @@ function openSplitSheet(ctx, block) {
   const mid = block.start + Math.round((block.end - block.start) / 2);
   let value = formatClock(mid);
   body.append(TimeField(T('plan.split'), value, (v) => { value = v; }));
-  body.append(h('p', { class: 'small dim', text: 'Splitting keeps the total time and both halves keep their own status.' }));
+  body.append(h('p', { class: 'small dim', text: T('ui.splitHint') }));
   body.append(Button(T('common.save'), async () => {
     try {
       const [hh, mm] = value.split(':').map(Number);

@@ -71,11 +71,11 @@ export function renderHome(ctx) {
   if (draft && !day.input) {
     const restore = Alert('info', 'A check-in draft was saved on this device. Restore it?');
     const row = h('div', { class: 'row-flex' });
-    row.append(Button('Restore draft', async () => {
+    row.append(Button(T('ui.restoreDraft'), async () => {
       await app.runCheckin({ date, ...draft }, { now: minutesOfDay(new Date()) });
       await app.clearDraft(date);
     }, { small: true, kind: 'primary' }));
-    row.append(Button('Discard', async () => { await app.clearDraft(date); }, { small: true, kind: 'ghost' }));
+    row.append(Button(T('ui.discard'), async () => { await app.clearDraft(date); }, { small: true, kind: 'ghost' }));
     restore.append(row);
     colWide.append(restore);
   }
@@ -92,7 +92,7 @@ export function renderHome(ctx) {
     const when = Number.isInteger(next.start) ? formatClock(next.start) + ' – ' + formatClock(next.end) : T('common.unknown');
     hero.append(h('p', { class: 'hero-time', text: when + ' · ' + humanDuration(next.end - next.start) }));
     if (next.timer && next.timer.startedAt) {
-      hero.append(h('p', { class: 'small dim', text: 'Running since ' + next.timer.startedAt.slice(11, 16) }));
+      hero.append(h('p', { class: 'small dim', text: T('ui.runningSince', { time: next.timer.startedAt.slice(11, 16) }) }));
     }
   } else {
     hero.append(h('h1', { class: 'hero-title', text: day.blocks.length ? T('home.nothingPending') : T('checkin.build') }));
@@ -113,7 +113,7 @@ export function renderHome(ctx) {
       else await app.markBlock(next.id, 'done');
     }, { kind: 'primary' }));
     if (!running && !next.locked) {
-      actions.append(Button('Start timer', () => app.startTimer(next.id), { kind: 'ghost' }));
+      actions.append(Button(T('ui.startTimer'), () => app.startTimer(next.id), { kind: 'ghost' }));
     }
     actions.append(RowMenu(next, [
       [T('home.markPartial'), () => app.markBlock(next.id, 'partial')],
@@ -188,7 +188,7 @@ export function renderHome(ctx) {
   if (wake.change || wake.held) {
     const card = Surface(T('settings.recovery'));
     if (wake.change) {
-      card.append(h('p', { text: 'Wake step available: ' + wake.change.from + ' → ' + wake.change.to + ' on the next review.' }));
+      card.append(h('p', { text: T('ui.wakeStep', { from: wake.change.from, to: wake.change.to }) }));
       card.append(Button(T('habits.accept'), () => app.acceptWakeStep(), { small: true, kind: 'primary' }));
     } else {
       const map = {
@@ -253,7 +253,7 @@ const minutesOf = (block) => Math.max(0, (block.end || 0) - (block.start || 0));
  * the answer to "what are you here for?"; the numbers come from the real day.
  */
 function renderGoalLead(ctx, day, next) {
-  const { app, state } = ctx;
+  const { app, state, T } = ctx;
   const primary = primaryGoal(state.profile.intent);
   if (!primary) return null;
   const section = Surface(LEAD_LABEL[primary] || 'Today');
@@ -276,7 +276,7 @@ function renderGoalLead(ctx, day, next) {
       const days = Math.round((new Date(examDate + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000);
       section.append(h('p', { class: 'lead-meta', text: days >= 0 ? days + ' days to the exam' : 'Exam date has passed' }));
     }
-    section.append(Button('Open the plan', () => app.setView('plan'), { small: true, kind: 'ghost' }));
+    section.append(Button(T('ui.openPlan'), () => app.setView('plan'), { small: true, kind: 'ghost' }));
     return section;
   }
 
@@ -308,7 +308,7 @@ function renderGoalLead(ctx, day, next) {
       list.append(row);
     }
     section.append(list);
-    section.append(Button('All habits', () => app.setView('habits'), { small: true, kind: 'ghost' }));
+    section.append(Button(T('ui.allHabits'), () => app.setView('habits'), { small: true, kind: 'ghost' }));
     return section;
   }
 
@@ -338,7 +338,7 @@ function renderGoalLead(ctx, day, next) {
     const last = nights[0];
     section.append(h('p', { class: 'lead-figure', text: last ? humanDuration(last.value) : 'No night logged' }));
     section.append(h('p', { class: 'lead-meta', text: last ? 'last night, ' + last.date + ' \u00b7 bed ' + (state.profile.bed || '22:00') : 'Bed target ' + (state.profile.bed || '22:00') }));
-    section.append(Button('Open progress', () => app.setView('progress'), { small: true, kind: 'ghost' }));
+    section.append(Button(T('ui.openProgress'), () => app.setView('progress'), { small: true, kind: 'ghost' }));
     return section;
   }
 
@@ -347,7 +347,7 @@ function renderGoalLead(ctx, day, next) {
 
 /** Journal on Home: a door to the screen, not a form in a box. */
 function renderJournalEntry(ctx, date) {
-  const { app } = ctx;
+  const { app, T } = ctx;
   const entries = app.journalEntries();
   const entry = app.journalFor(date);
   const section = Surface('Journal', { aside: entries.length ? String(entries.length) : '' });
@@ -355,13 +355,13 @@ function renderJournalEntry(ctx, date) {
   if (fields && (fields.best || fields.improve || fields.tomorrow || fields.mood)) {
     if (fields.best) section.append(h('p', { class: 'lead-line', text: fields.best }));
     const row = h('div', { class: 'row-flex' });
-    row.append(Button('Open journal', () => app.setView('journal'), { small: true, kind: 'ghost' }));
-    row.append(Button('Edit today', () => app.setView('journal'), { small: true, kind: 'ghost' }));
+    row.append(Button(T('ui.openJournal'), () => app.setView('journal'), { small: true, kind: 'ghost' }));
+    row.append(Button(T('ui.editToday'), () => app.setView('journal'), { small: true, kind: 'ghost' }));
     section.append(row);
     return section;
   }
-  section.append(h('p', { class: 'lead-line', text: 'One minute. Three questions: best moment, one improvement, tomorrow\u2019s first thing.' }));
-  section.append(Button('Write today\u2019s entry', () => app.setView('journal'), { small: true, kind: 'primary' }));
+  section.append(h('p', { class: 'lead-line', text: T('ui.checkinLead') }));
+  section.append(Button(T('ui.writeEntry'), () => app.setView('journal'), { small: true, kind: 'primary' }));
   return section;
 }
 
@@ -435,7 +435,7 @@ function renderCheckinForm(ctx, date) {
       // Stay where they are: the day is ready, and Home shows it.
       const built = app.currentDay(date);
       const placed = (built && built.blocks ? built.blocks.length : 0);
-      app.toast('Plan ready: ' + placed + ' ' + (placed === 1 ? 'block' : 'blocks'));
+      app.toast(T('ui.planReady', { n: placed }));
       app.setView('home');
     } catch (error) {
       app.toast(error.message, { kind: 'error' });
@@ -463,9 +463,9 @@ function openWhySheet(ctx, block) {
   const day = app.currentDay();
   const body = h('div', { class: 'stack' });
   body.append(h('p', { text: block.label + ' · ' + formatClock(block.start) + ' – ' + formatClock(block.end) }));
-  body.append(h('p', { class: 'muted', text: 'Placed by rule version ' + day.ruleVersion + '. ' + (block.reason ? (REASON_TEXT[block.reason] || block.reason) : 'It was the next thing in the sequence and a window fit.') }));
-  if (day.unplaced.length) body.append(h('p', { class: 'small muted', text: 'Not scheduled today: ' + day.unplaced.map((u) => u.label + ' (' + (REASON_TEXT[u.reason] || u.reason) + ')').join(', ') }));
-  body.append(h('p', { class: 'small dim', text: 'Precedence: safety and recovery, then sleep and meals, then fixed commitments, then essential work and recall, then movement, then optional things.' }));
+  body.append(h('p', { class: 'muted', text: T('ui.placedBy', { v: day.ruleVersion }) + ' ' + (block.reason ? (REASON_TEXT[block.reason] || block.reason) : T('ui.reasonNext')) }));
+  if (day.unplaced.length) body.append(h('p', { class: 'small muted', text: T('ui.notScheduled', { list: day.unplaced.map((u) => u.label + ' (' + (REASON_TEXT[u.reason] || u.reason) + ')').join(', ') }) }));
+  body.append(h('p', { class: 'small dim', text: T('ui.precedence') }));
   Sheet(T('home.why'), body);
 }
 
@@ -498,7 +498,7 @@ export function openChecklistSheet(ctx, block) {
   const body = h('div', { class: 'stack' });
   const current = app.currentDay(date).blocks.find((b) => b.id === block.id);
   const items = (current && current.checklist) || [];
-  if (!items.length) body.append(h('p', { class: 'muted', text: 'No items yet. Add the steps inside this block.' }));
+  if (!items.length) body.append(h('p', { class: 'muted', text: T('ui.noItems') }));
   for (const item of items) {
     const label = h('label', { class: 'row-flex small' });
     const box = h('input', { type: 'checkbox' });
@@ -509,14 +509,14 @@ export function openChecklistSheet(ctx, block) {
   }
   let value = '';
   body.append(TextField('Add an item', '', (v) => { value = v; }));
-  body.append(Button('Add', async () => {
+  body.append(Button(T('ui.add'), async () => {
     try {
       await app.addChecklistItem(block.id, value);
       document.querySelector('dialog.sheet')?.close();
       openChecklistSheet(ctx, block);
     } catch (error) { app.toast(error.message, { kind: 'error' }); }
   }, { kind: 'primary' }));
-  Sheet('Checklist · ' + block.label, body);
+  Sheet(T('ui.checklist') + ' · ' + block.label, body);
 }
 
 function renderEveningCard(ctx, date) {
@@ -527,12 +527,12 @@ function renderEveningCard(ctx, date) {
     card.append(h('p', { text: existing.fields.best || existing.fields.emoji || '—' }));
     if (existing.fields.improve) card.append(h('p', { class: 'small muted', text: existing.fields.improve }));
     const row = h('div', { class: 'row-flex' });
-    row.append(Button('Edit', () => openJournalSheet(ctx, date), { small: true, kind: 'ghost' }));
+    row.append(Button(T('ui.edit'), () => openJournalSheet(ctx, date), { small: true, kind: 'ghost' }));
     row.append(Button(T('common.delete'), async () => { await app.deleteJournal(date); }, { small: true, kind: 'ghost' }));
     card.append(row);
     return card;
   }
-  card.append(Button('Open', () => openJournalSheet(ctx, date), { small: true, kind: 'primary' }));
+  card.append(Button(T('ui.open'), () => openJournalSheet(ctx, date), { small: true, kind: 'primary' }));
   card.append(h('p', { class: 'small dim', text: T('journal.private') }));
   return card;
 }
@@ -553,7 +553,7 @@ export function openJournalSheet(ctx, date) {
   for (const symbol of EMOJI) {
     emojiRow.append(Chip(symbol, { selected: draft.emoji === symbol, onClick: () => { draft.emoji = draft.emoji === symbol ? '' : symbol; } }));
   }
-  body.append(h('p', { class: 'field-label', text: 'How did today feel?' }), emojiRow);
+  body.append(h('p', { class: 'field-label', text: T('ui.howFeel') }), emojiRow);
   body.append(TextField(T('journal.best'), draft.best, (v) => { draft.best = v; }, { multiline: true }));
   body.append(TextField(T('journal.improve'), draft.improve, (v) => { draft.improve = v; }, { multiline: true }));
   body.append(TextField(T('journal.tomorrow'), draft.tomorrow, (v) => { draft.tomorrow = v; }));
