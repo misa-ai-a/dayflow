@@ -353,5 +353,5 @@ export async function openStore(env = {}) {
   }
   const store = createStore(createMemoryBackend());
   await store.init();
-  return { store, kind: 'memory', warning: warnings.concat(['Changes will be lost when this tab closes. Export a backup.']).join(' ') };
+  return { store, kind: 'memory', warning: warnings.concat(['This device could not save to storage, so nothing will survive a restart. Export a backup before you close the app.']).join(' ') };
 }

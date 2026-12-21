@@ -178,7 +178,7 @@ export function renderSettings(ctx) {
     downloadJson(doc);
     app.toast(T('settings.exported'));
   }, { kind: 'primary' }));
-  const fileInput = h('input', { type: 'file', accept: 'application/json,.json', class: 'input' });
+  const fileInput = h('input', { type: 'file', accept: 'application/json,.json', class: 'visually-hidden', tabindex: '-1', 'aria-hidden': 'true' });
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files && fileInput.files[0];
     if (!file) return;
@@ -191,11 +191,15 @@ export function renderSettings(ctx) {
       app.toast(T('settings.importFailed', { error: error.message }), { kind: 'error' });
     }
   });
-  backup.append(h('p', { class: 'field-label', text: T('settings.import') }), fileInput);
-  backup.append(Button(T('settings.restore'), () => app.restoreSnapshot().then(() => app.toast(T('common.saved'))).catch((error) => app.toast(error.message, { kind: 'error' })), { small: true, kind: 'ghost' }));
-  backup.append(Button(T('settings.erase'), async () => {
+  // The browser's own file control never shows: a normal button opens it.
+  backup.append(fileInput);
+  backup.append(Button('Restore from backup', () => fileInput.click(), { kind: 'ghost' }));
+  const dangerRow = h('div', { class: 'backup-danger' });
+  dangerRow.append(Button(T('settings.restore'), () => app.restoreSnapshot().then(() => app.toast(T('common.saved'))).catch((error) => app.toast(error.message, { kind: 'error' })), { small: true, kind: 'ghost' }));
+  dangerRow.append(Button(T('settings.erase'), async () => {
     if (window.confirm(T('settings.eraseConfirm'))) await app.eraseAll();
   }, { kind: 'danger' }));
+  backup.append(dangerRow);
   wide.append(backup);
 
   // privacy
@@ -203,7 +207,7 @@ export function renderSettings(ctx) {
   privacy.append(h('p', { class: 'small muted', text: T('settings.privacyText') }));
   side.append(privacy);
 
-  // diagnostics
+  // diagnostics: there when something is wrong, out of the way otherwise
   const diag = Surface(T('settings.diagnostics'));
   const rows = [
     ['Storage', state.storageKind],
@@ -215,9 +219,12 @@ export function renderSettings(ctx) {
     ['Events', String(state.events.length)],
     ['Habits', String(state.habits.length)],
   ];
+  const details = h('details', { class: 'advanced' });
+  details.append(h('summary', { class: 'advanced-summary', text: 'Developer info' }));
   for (const [label, value] of rows) {
-    diag.append(h('div', { class: 'diag-row' }, h('span', { text: label }), h('span', { text: value })));
+    details.append(h('div', { class: 'diag-row' }, h('span', { text: label }), h('span', { text: value })));
   }
+  diag.append(details);
   if (state.storageWarning) diag.append(Alert('warn', state.storageWarning));
   if (state.error) diag.append(Alert('error', String(state.error.message || state.error)));
   side.append(diag);

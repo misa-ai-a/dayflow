@@ -26,12 +26,18 @@ async function makeApp() {
   return app;
 }
 
-test('case 1: no classes -> optional revision only', () => {
+test('case 1: no classes -> a self-study day, and no invented subjects', () => {
   const built = buildStudentDay({ date: '2026-12-22', classCount: 0 });
-  assert.deepEqual(built.tasks.map((t) => t.kind), ['optional']);
+  const kinds = built.tasks.map((t) => t.kind);
+  // A first day must not be empty, and it must not name a class the person
+  // never gave, so the template is study, reading and movement.
+  assert.ok(built.tasks.length >= 5, 'a day with no classes still has a day in it');
+  assert.ok(kinds.includes('study'));
+  assert.ok(kinds.includes('recall'));
+  assert.ok(!kinds.includes('class'), 'no class blocks without recorded classes');
+  assert.ok(!built.tasks.some((t) => /Physics|Chemistry|Maths|Biology/.test(t.label)), 'no invented subject');
   const result = planDay({ ...BASE, tasks: built.tasks });
-  assert.equal(result.placed.length, 1);
-  assert.equal(result.placed[0].kind, 'optional');
+  assert.ok(result.placed.length >= 4, 'the self-study day places real blocks');
 });
 
 test('case 2: five classes -> overflow is reported, not compressed', () => {

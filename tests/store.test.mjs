@@ -70,7 +70,7 @@ test('store: openStore falls back when IndexedDB is blocked', async () => {
   assert.match(opened.warning, /Local database unavailable/);
   const memoryOnly = await openStore({});
   assert.equal(memoryOnly.kind, 'memory');
-  assert.match(memoryOnly.warning, /lost when this tab closes/);
+  assert.match(memoryOnly.warning, /nothing will survive a restart/);
 });
 
 test('store: export and replace keep every collection', async () => {
