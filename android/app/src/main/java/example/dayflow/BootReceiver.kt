@@ -14,6 +14,12 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
         if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        replayReminders(context, action)
+        restartSteps(context, action)
+        replayAlerts(context, action)
+    }
+
+    private fun replayReminders(context: Context, action: String) {
         val prefs = context.getSharedPreferences(NotificationsBridge.PREFS, Context.MODE_PRIVATE)
         val config = prefs.getString(NotificationsBridge.KEY_CONFIG, null)
         if (config.isNullOrBlank()) return
@@ -25,5 +31,28 @@ class BootReceiver : BroadcastReceiver() {
         } catch (error: Exception) {
             Log.e(NotificationsBridge.TAG, "reschedule after boot failed", error)
         }
+    }
+
+    /** Alarms do not survive a reboot either; the stored plan is re-armed. */
+    private fun replayAlerts(context: Context, action: String) {
+        try {
+            val armed = AlertScheduler.rescheduleAll(context)
+            if (armed > 0) Log.i(AlertStore.TAG, "re-armed $armed alerts after $action")
+        } catch (error: Exception) {
+            Log.e(AlertStore.TAG, "re-arming alerts after boot failed", error)
+        }
+    }
+
+    /**
+     * All-day step counting is a foreground service, and a reboot ends it. The
+     * counter restarts from zero at boot too, which the store treats as a
+     * reset, so the day keeps what it already counted.
+     */
+    private fun restartSteps(context: Context, action: String) {
+        if (!StepsStore.isEnabled(context)) return
+        if (!StepsStore.hasPermission(context)) return
+        if (StepsStore.sensor(context) == null) return
+        StepsService.start(context)
+        Log.i(StepsStore.TAG, "steps service restarted after $action")
     }
 }

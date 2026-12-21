@@ -39,9 +39,15 @@ class MainActivity : Activity() {
     private lateinit var loader: WebViewAssetLoader
     private lateinit var updates: UpdateBridge
     private lateinit var notifications: NotificationsBridge
+    private lateinit var steps: StepsBridge
+    private lateinit var alerts: AlertsBridge
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+
+        // Opening the app ends any backoff and re-plans from now: whatever was
+        // missed while it was closed is not queued up.
+        AlertStore.noteOpen(this)
 
         loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", assetHandler())
@@ -70,6 +76,19 @@ class MainActivity : Activity() {
         notifications = NotificationsBridge(this, page)
         page.addJavascriptInterface(notifications, "DayflowNotify")
         notifications.ensureChannel()
+        // Steps: the phone's own step-counter sensor, stored per day on the device.
+        steps = StepsBridge(this, page)
+        page.addJavascriptInterface(steps, "DayflowSteps")
+        // All-day counting lives in a foreground service, so opening the app is
+        // also where a service killed by the system gets put back.
+        if (StepsStore.isEnabled(this) && StepsStore.hasPermission(this)) StepsService.start(this)
+        // Proactive notifications: the page sends the plan, native keeps the
+        // alarms. Nothing here writes notification text.
+        alerts = AlertsBridge(this, page)
+        page.addJavascriptInterface(alerts, "DayflowAlerts")
+        // Stale alarms are dropped here; the page sends a fresh plan as soon as
+        // it has loaded its data.
+        AlertScheduler.rescheduleAll(this)
         page.webChromeClient = WebChromeClient()
         page.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
@@ -145,6 +164,12 @@ class MainActivity : Activity() {
         if (requestCode == NotificationsBridge.PERMISSION_REQUEST && ::notifications.isInitialized) {
             notifications.onPermissionResult()
         }
+        if (requestCode == StepsBridge.PERMISSION_REQUEST && ::steps.isInitialized) {
+            steps.onPermissionResult()
+        }
+        if (requestCode == AlertsBridge.PERMISSION_REQUEST && ::alerts.isInitialized) {
+            alerts.onPermissionResult()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -165,6 +190,9 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        // Only this page's listener goes; the service keeps counting if it is on.
+        if (::steps.isInitialized) steps.detach()
+        if (::alerts.isInitialized) alerts.detach()
         page.destroy()
         super.onDestroy()
     }

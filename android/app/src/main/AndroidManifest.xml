@@ -35,6 +35,27 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!--
+      Step counting. Android 10+ treats the activity sensor as a runtime
+      permission; without it the step counter cannot be read at all.
+    -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+
+    <!--
+      All-day step counting runs in a foreground service so the sensor keeps
+      being read while the app is closed. Type `health`: Android 14 requires the
+      matching permission above and rejects the start without it.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
+
+    <!--
+      Proactive notifications. SCHEDULE_EXACT_ALARM is the user-grantable one:
+      without it every alarm falls back to setAndAllowWhileIdle, which is late by
+      minutes rather than missing. USE_EXACT_ALARM is deliberately not declared.
+    -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
+    <!--
       Package visibility (Android 11+): lets us resolve the label of an app that
       usage stats reported, without asking for QUERY_ALL_PACKAGES.
     -->
@@ -64,6 +85,20 @@
         <receiver
             android:name=".ReminderReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".AlertReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".AlertActionReceiver"
+            android:exported="false" />
+
+        <!-- All-day step counting; started by the app or by BootReceiver. -->
+        <service
+            android:name=".StepsService"
+            android:exported="false"
+            android:foregroundServiceType="health" />
 
         <receiver
             android:name=".BootReceiver"
