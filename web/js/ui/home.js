@@ -2,6 +2,7 @@
 import { h } from './dom.js';
 import { Surface, PageHeader, Button, Chip, Meter, Alert, ProgressRing, TimeField, NumberField, SelectField, TextField, EmptyState, TimelineRow, Sheet, RowMenu } from './components.js';
 import { formatClock, minutesOfDay, humanDuration, addDays } from '../core/time.js';
+import { flowFrame, flowHead, flowQuestion, flowStep, flowChips } from './flow.js';
 import { REASON_TEXT } from '../core/rules.js';
 import { icon } from './icons.js';
 import { homeOrder, primaryGoal } from '../core/intent.js';
@@ -374,85 +375,107 @@ function renderJournalEntry(ctx, date) {
   return section;
 }
 
-function renderCheckinForm(ctx, date) {
+/**
+ * Build plan, one question at a time, in the same step shell as first-run setup.
+ * Every answer is prefilled, so Next alone walks the whole flow and finishes
+ * with a plan; Back returns to the one before.
+ */
+function checkinSteps(ctx, date, draft, repaint, advance) {
+  const { app, state, T } = ctx;
+  const save = () => { app.saveDraft(date, draft); };
+  // A tapped answer is a finished answer: show it, then move on by itself.
+  const chips = (items, isOn, pick, label) => flowChips(items, isOn, (item) => {
+    pick(item);
+    save();
+    repaint();
+    if (advance) advance();
+  }, label);
+  const at = (list) => list.map((value) => ({ key: value, label: String(value) }));
+  const steps = [];
+
+  steps.push({ key: 'wake', title: T('checkin.wake'), hint: 'Theek karna ho to karo, warna Aage dabao.',
+    control: () => TimeField('', draft.wake, (v) => { draft.wake = v; save(); }) });
+  steps.push({ key: 'bed', title: T('checkin.bed'),
+    control: () => TimeField('', draft.bed, (v) => { draft.bed = v; save(); }) });
+  steps.push({ key: 'from', title: T('checkin.from'),
+    control: () => TimeField('', draft.from, (v) => { draft.from = v; save(); }) });
+  steps.push({ key: 'until', title: T('checkin.until'),
+    control: () => TimeField('', draft.until, (v) => { draft.until = v; save(); }) });
+  steps.push({ key: 'mode', title: T('checkin.mode'),
+    control: () => chips([
+      { key: 'normal', label: 'Normal' }, { key: 'recovery', label: 'Recovery' },
+      { key: 'low-energy', label: 'Kam energy' }, { key: 'no-motivation', label: 'Mann nahi' },
+      { key: 'travel', label: 'Safar me' }, { key: 'off', label: 'Chhutti' },
+    ], (item) => draft.mode === item.key, (item) => { draft.mode = item.key; }, T('checkin.mode')) });
+  steps.push({ key: 'condition', title: T('checkin.condition'),
+    control: () => chips([
+      { key: 'fine', label: 'Theek' }, { key: 'tired', label: 'Thaki hui' },
+      { key: 'unwell', label: 'Tabiyat kharab' }, { key: 'unknown', label: 'Pata nahi' },
+    ], (item) => draft.condition === item.key, (item) => { draft.condition = item.key; }, T('checkin.condition')) });
+  steps.push({ key: 'context', title: T('checkin.context'),
+    control: () => chips([
+      { key: 'home', label: 'Ghar' }, { key: 'college', label: 'College' }, { key: 'office', label: 'Office' },
+      { key: 'commute', label: 'Raaste me' }, { key: 'other', label: 'Kahin aur' },
+    ], (item) => draft.context === item.key, (item) => { draft.context = item.key; }, T('checkin.context')) });
+
+  if ((state.profile.roles || []).includes('student')) {
+    steps.push({ key: 'classes', title: 'Aaj kitni classes hui?',
+      control: () => chips([0, 1, 2, 3, 4, 5].map((n) => ({ key: n, label: n === 5 ? '5+' : String(n) })),
+        (item) => Number(draft.classes) === item.key, (item) => { draft.classes = item.key; }, T('checkin.classes')) });
+  } else {
+    steps.push({ key: 'focusMinutes', title: 'Aaj focus ke liye kitne minute?',
+      control: () => chips(at([0, 30, 60, 90, 120, 180]), (item) => Number(draft.focusMinutes) === item.key,
+        (item) => { draft.focusMinutes = item.key; }, 'Focus minutes') });
+    steps.push({ key: 'commuteMinutes', title: 'Aane-jaane me kitne minute?',
+      control: () => chips(at([0, 15, 30, 45, 60, 90]), (item) => Number(draft.commuteMinutes) === item.key,
+        (item) => { draft.commuteMinutes = item.key; }, 'Commute minutes') });
+  }
+
+  steps.push({ key: 'energy', title: 'Energy kitni hai?',
+    control: () => chips([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({ key: n, label: String(n) }))
+      .concat([{ key: 'unknown', label: 'Pata nahi' }]),
+      (item) => (draft.energy == null ? 'unknown' : Number(draft.energy)) === item.key,
+      (item) => { draft.energy = item.key === 'unknown' ? null : item.key; }, 'Energy') });
+  steps.push({ key: 'quality', title: 'Neend kaisi thi?',
+    control: () => chips([
+      { key: 'unknown', label: 'Pata nahi' }, { key: 1, label: '1' }, { key: 2, label: '2' },
+      { key: 3, label: '3' }, { key: 4, label: '4' }, { key: 5, label: '5' },
+    ], (item) => (draft.quality == null ? 'unknown' : draft.quality) === item.key,
+    (item) => { draft.quality = item.key === 'unknown' ? null : item.key; }, T('checkin.quality')) });
+  steps.push({ key: 'mood', title: 'Mood (marzi ho to)', hint: 'Ek shabd kaafi hai.',
+    control: () => TextField('', draft.mood || '', (v) => { draft.mood = v; save(); }, { placeholder: 'theek / ghabrahat / acha' }) });
+  return steps;
+}
+
+function submitCheckin(ctx, date) {
   const { app, state, T } = ctx;
   const draft = checkinDraft(state, date, () => new Date());
-  const form = h('div', { class: 'stack' });
-  const grid = h('div', { class: 'form-grid' });
-  const set = (key) => (value) => { draft[key] = value; app.saveDraft(date, draft); };
-
-  grid.append(TimeField(T('checkin.wake'), draft.wake, set('wake'), { hint: 'Estimate from this device' }));
-  grid.append(TimeField(T('checkin.bed'), draft.bed, set('bed')));
-  grid.append(TimeField(T('checkin.from'), draft.from, set('from')));
-  grid.append(TimeField(T('checkin.until'), draft.until, set('until')));
-  grid.append(SelectField(T('checkin.mode'), draft.mode, [
-    { value: 'normal', label: 'Normal' },
-    { value: 'recovery', label: 'Recovery' },
-    { value: 'low-energy', label: 'Low energy' },
-    { value: 'no-motivation', label: 'No motivation' },
-    { value: 'travel', label: 'Travelling' },
-    { value: 'off', label: 'Day off' },
-  ], set('mode')));
-  grid.append(SelectField(T('checkin.condition'), draft.condition, [
-    { value: 'fine', label: 'Fine' }, { value: 'tired', label: 'Tired' },
-    { value: 'unwell', label: 'Unwell' }, { value: 'unknown', label: T('common.unknown') },
-  ], set('condition')));
-  grid.append(SelectField(T('checkin.context'), draft.context, [
-    { value: 'home', label: 'Home' }, { value: 'college', label: 'College' },
-    { value: 'office', label: 'Office' }, { value: 'commute', label: 'Commuting' }, { value: 'other', label: 'Somewhere else' },
-  ], set('context')));
-  if ((state.profile.roles || []).includes('student')) {
-    grid.append(SelectField(T('checkin.classes'), String(draft.classes), [
-      { value: '0', label: '0' }, { value: '1', label: '1' }, { value: '2', label: '2' },
-      { value: '3', label: '3' }, { value: '4', label: '4' }, { value: '5', label: '5+' },
-    ], (value) => { draft.classes = Number(value); app.saveDraft(date, draft); }));
-  } else {
-    grid.append(NumberField('Focus minutes available', draft.focusMinutes, set('focusMinutes'), { min: 0, max: 600, step: 15 }));
-    grid.append(NumberField('Commute minutes', draft.commuteMinutes, set('commuteMinutes'), { min: 0, max: 180, step: 5 }));
-  }
-  grid.append(NumberField(T('checkin.energy'), draft.energy, set('energy'), { min: 1, max: 10, hint: T('common.unknown') + ' = leave blank' }));
-  grid.append(SelectField(T('checkin.quality'), draft.quality == null ? 'unknown' : String(draft.quality), [
-    { value: 'unknown', label: T('common.unknown') },
-    { value: '1', label: '1 · very poor' }, { value: '2', label: '2' }, { value: '3', label: '3' },
-    { value: '4', label: '4' }, { value: '5', label: '5 · very good' },
-  ], (value) => { draft.quality = value === 'unknown' ? null : Number(value); app.saveDraft(date, draft); }));
-  grid.append(TextField(T('checkin.mood'), draft.mood || '', set('mood'), { placeholder: 'steady / anxious / good' }));
-
-  form.append(grid);
-  const row = h('div', { class: 'row-flex' });
-  row.append(Button(dayHasPlan(app, date) ? T('checkin.rebuild') : T('checkin.build'), async () => {
-    try {
-      await app.runCheckin({
-        date,
-        wake: draft.wake,
-        bed: draft.bed,
-        from: draft.from,
-        until: draft.until,
-        classes: (state.profile.roles || []).includes('student') ? draft.classes : null,
-        focusMinutes: draft.focusMinutes,
-        commuteMinutes: draft.commuteMinutes,
-        mode: draft.mode,
-        energy: draft.energy,
-        quality: draft.quality,
-        mood: draft.mood,
-        condition: draft.condition,
-        context: draft.context,
-      }, { now: date === state.today ? minutesOfDay(new Date()) : 0 });
-      clearDraft(date);
-      await app.clearDraft(date);
-      document.querySelector('dialog.sheet')?.close();
-      // Stay where they are: the day is ready, and Home shows it.
-      const built = app.currentDay(date);
-      const placed = (built && built.blocks ? built.blocks.length : 0);
-      app.toast(T('ui.planReady', { n: placed }));
-      app.setView('home');
-    } catch (error) {
-      app.toast(error.message, { kind: 'error' });
-    }
-  }, { kind: 'primary' }));
-  row.append(Button(T('common.cancel'), () => { document.querySelector('dialog.sheet')?.close(); }, { kind: 'ghost' }));
-  form.append(row);
-  return form;
+  return app.runCheckin({
+    date,
+    wake: draft.wake,
+    bed: draft.bed,
+    from: draft.from,
+    until: draft.until,
+    classes: (state.profile.roles || []).includes('student') ? draft.classes : null,
+    focusMinutes: draft.focusMinutes,
+    commuteMinutes: draft.commuteMinutes,
+    mode: draft.mode,
+    energy: draft.energy,
+    quality: draft.quality,
+    mood: draft.mood,
+    condition: draft.condition,
+    context: draft.context,
+  }, { now: date === state.today ? minutesOfDay(new Date()) : 0 }).then(async () => {
+    clearDraft(date);
+    await app.clearDraft(date);
+    const dialog = document.querySelector('dialog.sheet');
+    if (dialog) { dialog.close(); dialog.remove(); }
+    const built = app.currentDay(date);
+    app.toast(T('ui.planReady', { n: built && built.blocks ? built.blocks.length : 0 }));
+    app.setView('home');
+  }).catch((error) => {
+    app.toast(error.message, { kind: 'error' });
+  });
 }
 
 function dayHasPlan(app, date) {
@@ -462,9 +485,46 @@ function dayHasPlan(app, date) {
 function openCheckinSheet(ctx) {
   const { app, state, T } = ctx;
   const date = state.selectedDate;
-  const body = h('div', { class: 'stack' });
-  body.append(renderCheckinForm(ctx, date));
-  Sheet(T('checkin.title'), body);
+  const draft = checkinDraft(state, date, () => new Date());
+  const frame = flowFrame({ inline: true });
+  // The setup flow is full screen, so building a plan is full screen too: same
+  // kicker, same rule, same Back / Next, and no sheet chrome over it.
+  const dialog = Sheet(T('checkin.title'), frame.host);
+  dialog.classList.add('flow-screen');
+  const steps = checkinSteps(ctx, date, draft, () => paint(), () => go(1));
+  const view = { step: 0 };
+  const last = () => view.step === steps.length - 1;
+
+  const paint = () => {
+    delete frame.host.dataset.leave;
+    const step = steps[view.step];
+    flowHead(frame.head, { label: 'Plan', step: view.step, total: steps.length });
+    frame.body.replaceChildren();
+    frame.foot.replaceChildren();
+    frame.body.append(h('h1', { class: 'ob-title', text: step.title }));
+    if (step.hint) frame.body.append(flowQuestion(step.hint));
+    frame.body.append(step.control());
+    if (view.step > 0) {
+      frame.foot.append(Button(T('ui.back'), () => go(-1), { kind: 'ghost' }));
+    } else {
+      // The first step has no Back, so it carries the way out.
+      frame.foot.append(Button(T('common.cancel'), () => { dialog.close(); dialog.remove(); }, { kind: 'ghost' }));
+    }
+    frame.foot.append(h('span', { class: 'spacer' }));
+    frame.foot.append(Button(last() ? 'Plan banao' : T('ui.continue'), () => {
+      if (last()) submitCheckin(ctx, date);
+      else go(1);
+    }, { kind: 'primary' }));
+  };
+
+  const go = (delta) => {
+    const next = Math.max(0, Math.min(view.step + delta, steps.length - 1));
+    if (next === view.step) return;
+    flowStep(frame.host, delta > 0 ? 'fwd' : 'back', () => { view.step = next; paint(); });
+  };
+
+  paint();
+  return dialog;
 }
 
 function openWhySheet(ctx, block) {

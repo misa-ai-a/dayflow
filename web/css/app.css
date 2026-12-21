@@ -118,7 +118,7 @@ body:not([data-view="home"]) .brand img { width: 20px; height: 20px; opacity: 0.
 main#view {
   max-width: 720px;
   margin: 0 auto;
-  padding: var(--space-5) var(--gutter) calc(152px + env(safe-area-inset-bottom, 0px));
+  padding: var(--space-5) var(--gutter) calc(196px + env(safe-area-inset-bottom, 0px));
   outline: none;
   animation: view-in var(--motion-base) var(--ease) both;
 }
@@ -1815,3 +1815,60 @@ dialog.sheet:focus, dialog.sheet:focus-visible { outline: none; }
 
 /* a note that belongs to the surface above it, not a card of its own */
 .surface-note { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+
+/* an empty field label inside a step: the question above already says it */
+.ob-body .field-label:empty { display: none; }
+.ob-body .field { margin-top: 0; }
+.flow-q { margin: 0; }
+
+/* ---- the plan flow is the setup flow: full screen, no sheet chrome ---- */
+dialog.sheet.flow-screen {
+  width: 100%; max-width: none; height: 100%; max-height: none;
+  margin: 0; inset: 0; border-radius: 0; border: 0;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) var(--gutter) calc(env(safe-area-inset-bottom, 0px) + 14px);
+  background: var(--bg);
+}
+dialog.sheet.flow-screen .sheet-head { display: none; }
+dialog.sheet.flow-screen .sheet-body { padding: 0; height: 100%; }
+dialog.sheet.flow-screen .ob-inline { display: flex; flex-direction: column; min-height: 100%; }
+dialog.sheet.flow-screen .ob-body { flex: 0 1 auto; }
+dialog.sheet.flow-screen .ob-actions { margin-top: auto; padding-top: var(--space-4); }
+dialog.sheet.flow-screen .ob-title { font-size: 28px; }
+.chart-range { margin: -4px 0 0; font-size: var(--fs-1); color: var(--text-dim); font-variant-numeric: tabular-nums; }
+/* flow screen: the question sits in the middle of the screen, the actions stay
+   reachable, and no control is ever squeezed to nothing */
+dialog.sheet.flow-screen .ob-body { flex: 1 1 auto; justify-content: flex-start; }
+dialog.sheet.flow-screen .ob-actions .btn-ghost { flex: 0 0 auto; }
+dialog.sheet.flow-screen .ob-body .field,
+dialog.sheet.flow-screen .ob-body .input { width: 100%; max-width: 100%; }
+dialog.sheet.flow-screen .ob-body input[type="time"] { min-width: 9ch; font-variant-numeric: tabular-nums; }
+
+/* the step flow: the question sits in the middle of the screen, actions at the
+   bottom edge, so a short step never leaves a dead half-screen */
+.onboarding.flow { display: flex; flex-direction: column; min-height: calc(100vh - 132px); }
+.onboarding.flow .ob-body { flex: 1 1 auto; justify-content: center; }
+.journal-mood { min-height: 46px; height: 46px; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }
+
+/* a tall sheet scrolls: the last section is never half cut */
+dialog.sheet.sheet-tall { max-height: 92vh; }
+dialog.sheet.sheet-tall .sheet-body { overflow-y: auto; overscroll-behavior: contain; }
+.field.has-action .field-value { min-width: 0; flex: 1 1 auto; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* same centering inside the full-screen plan flow (overrides the older flex-start) */
+dialog.sheet.flow-screen .ob-body { justify-content: center; }
+
+/* the plan flow: content scrolls, the actions never leave the safe area */
+dialog.sheet.flow-screen { overflow: hidden; padding-bottom: 0; }
+dialog.sheet.flow-screen .sheet-body { height: 100%; overflow: hidden; padding: 0; }
+dialog.sheet.flow-screen .ob-inline { min-height: 100%; max-height: 100%; }
+dialog.sheet.flow-screen .ob-body { overflow-y: auto; overscroll-behavior: contain; padding-bottom: var(--space-3); }
+dialog.sheet.flow-screen .ob-actions {
+  flex: 0 0 auto;
+  padding: 12px 0 calc(env(safe-area-inset-bottom, 0px) + 14px);
+  background: var(--bg);
+}
+dialog.sheet.flow-screen .ob-actions .btn { min-height: 52px; }
+dialog.sheet.flow-screen .ob-body .field { width: 100%; }
+dialog.sheet.flow-screen .ob-body input[type="time"] { width: 100%; min-width: 12ch; padding-right: 8px; }
+dialog.sheet.flow-screen .ob-actions { width: 100%; gap: var(--space-2); }
+dialog.sheet.flow-screen .ob-actions .spacer { flex: 1 1 auto; }
+dialog.sheet.flow-screen .ob-actions .btn-primary { flex: 0 1 auto; min-width: 55%; }

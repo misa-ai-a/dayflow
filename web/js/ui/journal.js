@@ -11,7 +11,7 @@ export const JOURNAL_PROMPTS = [
     key: 'best',
     label: 'Best moment',
     chip: 'Best moment',
-    question: 'What was the best moment today?',
+    question: 'Aaj ka best moment?',
     hint: 'Din ka ek minute jo rakhna chaho.',
     placeholder: 'Aaj ka best part tha…',
   },
@@ -19,7 +19,7 @@ export const JOURNAL_PROMPTS = [
     key: 'improve',
     label: 'One improvement',
     chip: 'Ek improvement',
-    question: 'One thing you would change?',
+    question: 'Kaunsi ek cheez badalte?',
     hint: 'Ek cheez. List nahi.',
     placeholder: 'Aaj dobara hota to main…',
   },
@@ -27,14 +27,14 @@ export const JOURNAL_PROMPTS = [
     key: 'tomorrow',
     label: 'Tomorrow',
     chip: 'Kal ki pehli cheez',
-    question: 'Tomorrow’s first thing?',
+    question: 'Kal ki pehli cheez?',
     hint: 'Pehla kaam, din shuru hone se pehle.',
     placeholder: 'Kal shuru hota hai…',
   },
 ];
 
 /** Words, not emoji: they render the same on every device and read calmer. */
-export const JOURNAL_MOODS = ['Rough', 'Low', 'Okay', 'Good', 'Great'];
+export const JOURNAL_MOODS = ['Bura', 'Low', 'Theek', 'Acha', 'Badhiya'];
 
 const STEPS = JOURNAL_PROMPTS.length + 1; // mood, then the three prompts
 
@@ -187,7 +187,8 @@ function renderWrite(ctx, view, repaint, onExit, onSaved) {
   if (view.step > 0) foot.append(Button(T('ui.back'), () => { view.step -= 1; repaint(); }, { kind: 'ghost' }));
   else foot.append(Button(T('ui.close'), onExit, { kind: 'ghost' }));
   foot.append(h('span', { class: 'spacer' }));
-  if (view.step > 0 && !last) foot.append(Button(T('ui.skip'), () => { view.step += 1; repaint(); }, { kind: 'ghost', small: true }));
+  // Every step is skippable, mood included: it is a tap, not a requirement.
+  if (!last) foot.append(Button(T('ui.skip'), () => { view.step += 1; repaint(); }, { kind: 'ghost', small: true }));
   foot.append(Button(last ? 'Entry save karo' : 'Aage', () => {
     if (last) save();
     else { view.step += 1; repaint(); }

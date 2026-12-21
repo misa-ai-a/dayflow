@@ -10,6 +10,7 @@
  */
 import { h } from './dom.js';
 import { Button, Chip, Sheet } from './components.js';
+import { flowFrame, flowHead, flowStep } from './flow.js';
 import { formatClock, parseClock } from '../core/time.js';
 import {
   GOALS, STUDY_FOCUS, EFFORT, normalizeIntent, normalizeEffort, filterByEffort,
@@ -20,10 +21,11 @@ import { planDay } from '../core/rules.js';
 
 export const ROLE_OPTIONS = [
   { key: 'student', label: 'Student' },
-  { key: 'working', label: 'Working' },
+  { key: 'working', label: 'Job' },
   { key: 'business', label: 'Business' },
-  { key: 'homemaker', label: 'Homemaker' },
+  { key: 'homemaker', label: 'Ghar' },
   { key: 'mixed', label: 'Mixed' },
+  { key: 'custom', label: 'Custom' },
 ];
 
 const HOUR_CHOICES = [
@@ -116,11 +118,7 @@ export function renderOnboarding(ctx, onDone, options = {}) {
     planEdited: false,
   };
 
-  const host = h('div', { class: 'onboarding flow' + (options.inline ? ' ob-inline' : '') });
-  const head = h('div', { class: 'ob-head' });
-  const body = h('div', { class: 'ob-body' });
-  const foot = h('div', { class: 'ob-actions' });
-  host.append(head, body, foot);
+  const { host, head, body, foot } = flowFrame({ inline: options.inline });
   if (!options.inline) document.body.classList.add('ob-focus');
 
   const goalScreen = () => {
@@ -149,13 +147,7 @@ export function renderOnboarding(ctx, onDone, options = {}) {
       render();
       return;
     }
-    host.dataset.leave = dir;
-    window.setTimeout(() => {
-      draft.step = next;
-      render();
-      host.dataset.enter = dir;
-      window.setTimeout(() => { delete host.dataset.enter; }, 260);
-    }, 150);
+    flowStep(host, dir, () => { draft.step = next; render(); });
   };
   const jump = (key, jumpOptions = {}) => {
     const at = sequence().indexOf(key);
@@ -349,15 +341,9 @@ export function renderOnboarding(ctx, onDone, options = {}) {
       const answered = Math.min(draft.step, steps.length - 1);
       // The total must not move under the person mid-flow: it is fixed as soon
       // as the goals are known, and hidden before that.
-      const total = draft.goals.size ? steps.length : null;
-      const kicker = h('div', { class: 'ob-kicker' },
-        h('span', { text: only ? 'Your setup' : 'Setup' }),
-        h('span', { class: 'ob-kicker-step', text: total ? (answered + 1) + ' of ' + total : '' }));
-      const rule = h('div', { class: 'flow-bar' });
-      const fill = h('div', { class: 'flow-bar-fill' });
-      fill.style.width = total ? Math.round(((answered + 1) / total) * 100) + '%' : '0%';
-      rule.append(fill);
-      head.append(kicker, rule);
+      flowHead(head, { step: answered, total: draft.goals.size ? steps.length : null, only });
+    } else {
+      head.replaceChildren();
     }
 
     if (key === 'goals') {

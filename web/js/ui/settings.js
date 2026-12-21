@@ -71,15 +71,15 @@ export function renderSettings(ctx) {
   };
   const goalText = intent.goals.length
     ? intent.goals.map((key) => (GOALS.find((goal) => goal.key === key) || { label: key }).label).join(', ')
-    : 'Nothing picked yet';
+    : 'Kuch nahi';
   setup.append(editRow(T('ui.hereFor'), goalText, 'goals', 'What are you here for?'));
   if (intent.goals.includes('study')) {
     const focus = STUDY_FOCUS.find((f) => f.key === intent.studyFocus);
-    setup.append(editRow('Studying for', focus ? focus.label : 'Not set', 'study', 'What are you studying for?'));
+    setup.append(editRow('Kis cheez ki study', focus ? focus.label : 'Not set', 'study', 'What are you studying for?'));
   }
-  setup.append(editRow('Your day looks like', state.profile.roles && state.profile.roles[0] ? roleLabel(state.profile.roles[0]) : 'Not set', 'shape', 'What does your day look like?'));
+  setup.append(editRow('Din kaisa hota hai', state.profile.roles && state.profile.roles[0] ? roleLabel(state.profile.roles[0]) : 'Not set', 'shape', 'What does your day look like?'));
   setup.append(editRow(T('ui.sleepNeeded'), hoursText(state.profile.sleepNeed), 'need', 'How much sleep do you need?'));
-  setup.append(editRow('Effort', effortLabel(state.profile.effort), 'effort', 'How much effort do you want to put in?'));
+  setup.append(editRow('Mehnat', effortLabel(state.profile.effort), 'effort', 'How much effort do you want to put in?'));
   setup.append(h('p', { class: 'field-hint', text: T('ui.setupHint') }));
   wide.append(setup);
 

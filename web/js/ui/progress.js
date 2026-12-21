@@ -153,6 +153,12 @@ function detailSheet(ctx, defs, index, options = {}) {
       label: def.label + ' chart',
     }));
     readoutEl.textContent = readout(series, target, def.unit, null);
+    // The bars alone don't say which day is which: name the window under them.
+    const firstDate = series.length ? series[0].date : null;
+    const lastDate = series.length ? series[series.length - 1].date : null;
+    if (firstDate && lastDate) {
+      body.append(h('p', { class: 'chart-range', text: shortSpan(firstDate, lastDate) }));
+    }
     body.append(statGrid([
       { label: 'target pe kitne din', value: consistency == null ? '—' : consistency + '%' },
       { label: 'abhi ka streak', value: stat.current + ' din' },
@@ -383,4 +389,16 @@ export function renderProgress(ctx) {
   page.append(screen);
 
   return page;
+}
+
+/** "16 - 22 Dec", the window the bars cover, said once. */
+function shortSpan(from, to) {
+  try {
+    const day = (key) => String(Number(String(key).slice(8, 10)));
+    const month = (key) => new Date(key + 'T12:00:00').toLocaleDateString(undefined, { month: 'short' });
+    const sameMonth = String(from).slice(0, 7) === String(to).slice(0, 7);
+    return (sameMonth ? day(from) : day(from) + ' ' + month(from)) + ' – ' + day(to) + ' ' + month(to);
+  } catch (error) {
+    return from + ' – ' + to;
+  }
 }
