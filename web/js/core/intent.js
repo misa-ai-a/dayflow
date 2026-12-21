@@ -126,9 +126,9 @@ export function describeIntent(intent) {
 
 /** How much the person wants in a day. It changes how many blocks are placed. */
 export const EFFORT = [
-  { key: 'light', label: 'Light', line: 'Two or three blocks. Wide margins.' },
-  { key: 'balanced', label: 'Balanced', line: 'A normal day, with breaks kept.' },
-  { key: 'intense', label: 'Intense', line: 'Everything the template has, packed.' },
+  { key: 'light', label: 'Halka', line: 'Do-teen block. Khuli jagah zyada.' },
+  { key: 'balanced', label: 'Santulit', line: 'Normal din, breaks ke saath.' },
+  { key: 'intense', label: 'Tez', line: 'Template ka sab kuch, theek se bhara.' },
 ];
 
 const EFFORT_KEYS = EFFORT.map((e) => e.key);

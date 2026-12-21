@@ -14,7 +14,7 @@ export const TRACKERS = Object.freeze([
   { key: 'mood', label: 'Mood', mode: 'manual', note: 'Check-in' },
   { key: 'energy', label: 'Energy', mode: 'manual', note: 'Check-in' },
   { key: 'water', offNote: 'Optional hai, jab chahiye tab on karo', label: 'Water', mode: 'manual', note: 'Jab yaad rahe' },
-  { key: 'weight', offNote: 'Optional hai, jab chahiye tab on karo', label: 'Weight', mode: 'manual', note: 'Hafte me ek baar' },
+  { key: 'weight', offNote: 'Optional hai, jab chahiye tab on karo', label: 'Vajan', mode: 'manual', note: 'Hafte me ek baar' },
   { key: 'food', offNote: 'Optional hai, jab chahiye tab on karo', label: 'Food', mode: 'manual', note: 'Khaane ke baad' },
 ]);
 

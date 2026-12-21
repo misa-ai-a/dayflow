@@ -140,6 +140,27 @@ export function SelectField(label, value, options, onChange) {
   return h('div', { class: 'field' }, h('label', { for: id, class: 'field-label', text: label }), select);
 }
 
+/**
+ * A yes/no question asked inside the app. The WebView shell does not always
+ * answer window.confirm, and a silent "no" would make Replace and Erase look
+ * broken, so the question lives in a sheet with its own buttons.
+ */
+export function confirmSheet(title, body, confirmLabel, onConfirm, options = {}) {
+  const sheet = Sheet(title, h('div', {},
+    h('p', { class: 'small muted', text: body }),
+    h('div', { class: 'row-flex' },
+      Button(confirmLabel, async () => {
+        sheet.close();
+        sheet.remove();
+        await onConfirm();
+      }, { kind: options.kind || 'danger' }),
+      Button(options.cancelLabel || 'Nahi, wapas', () => {
+        sheet.close();
+        sheet.remove();
+      }, { kind: 'ghost' }))));
+  return sheet;
+}
+
 export function Sheet(title, body, options = {}) {
   const dialog = h('dialog', { class: 'sheet', 'aria-label': title, tabindex: '-1' });
   const head = h('div', { class: 'sheet-head' }, h('h2', { class: 'sheet-title', text: title }));

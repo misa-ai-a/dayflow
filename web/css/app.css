@@ -349,6 +349,14 @@ input[type="time"].input, input[type="number"].input { font-variant-numeric: tab
   padding: 10px 12px;
 }
 .field select.input { text-align: right; padding-right: 30px; }
+/* a number is a value you type, so it gets the same box as a text field
+   instead of a bare patch of background with no edge */
+.field .input[type="number"] {
+  min-height: var(--tap); padding: 10px 12px; text-align: right;
+  border: 1px solid var(--line); border-radius: var(--radius-1);
+  background: color-mix(in srgb, var(--bg-deep) 45%, transparent);
+  color: var(--text); width: 100%; max-width: 100%;
+}
 
 /* a labelled row with a switch on the right */
 .switch-row {
@@ -1872,3 +1880,18 @@ dialog.sheet.flow-screen .ob-body input[type="time"] { width: 100%; min-width: 1
 dialog.sheet.flow-screen .ob-actions { width: 100%; gap: var(--space-2); }
 dialog.sheet.flow-screen .ob-actions .spacer { flex: 1 1 auto; }
 dialog.sheet.flow-screen .ob-actions .btn-primary { flex: 0 1 auto; min-width: 55%; }
+
+/* Aaj ka record: the manual trackers, one row each */
+.record-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--line); }
+.record-row:first-of-type { border-top: 0; }
+.record-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.record-name { font-size: var(--fs-3); font-weight: var(--fw-medium); }
+.record-value { font-size: var(--fs-2); color: var(--text-dim); }
+.record-row .input { max-width: 130px; }
+.record-row { flex-wrap: wrap; }
+.record-value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+@media (max-width: 360px) {
+  .record-row .row-flex { flex: 1 1 100%; flex-wrap: nowrap; }
+  .record-row .input { max-width: none; flex: 1 1 auto; min-width: 0; }
+  .record-row .row-flex .btn { flex: 0 0 auto; }
+}

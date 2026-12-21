@@ -1,7 +1,7 @@
 /** Habits: chosen cards, library, custom editor, unit-aware log, curve decisions. */
 import { h } from './dom.js';
 import { Surface, PageHeader, Button, Chip, Meter, TextField, NumberField, SelectField, Sheet, EmptyState, Alert, RowMenu } from './components.js';
-import { humanDuration } from '../core/time.js';
+import { humanDuration, formatClock } from '../core/time.js';
 import { createLibraryHabits, validateHabitDraft } from '../core/habits.js';
 import { icon } from './icons.js';
 import { trackerOn } from '../core/trackers.js';
@@ -57,11 +57,61 @@ export function renderHabits(ctx) {
     }
     wide.append(card);
   }
+  // The two manual trackers that used to have a switch and no input: water in
+  // glasses, food as one line with a time. Both appear only when switched on.
+  if (trackerOn(state.prefs, 'water') || trackerOn(state.prefs, 'food')) {
+    const record = Surface("Today's record");
+    if (trackerOn(state.prefs, 'water')) {
+      const glasses = (state.events || []).filter((e) => e.kind === 'water' && e.date === today)
+        .reduce((sum, e) => sum + (Number(e.value) || 0), 0);
+      const water = h('div', { class: 'record-row' });
+      water.append(h('div', { class: 'record-main' },
+        h('span', { class: 'record-name', text: 'Paani' }),
+        h('span', { class: 'record-value num', text: glasses + ' glass' })));
+      const row = h('div', { class: 'row-flex' });
+      row.append(Button('\u2212', () => app.logWater(-1, today), { small: true, kind: 'ghost', ariaLabel: 'Ek glass kam' }));
+      row.append(Button('+', () => app.logWater(1, today), { small: true, kind: 'primary', ariaLabel: 'Ek glass zyada' }));
+      water.append(row);
+      record.append(water);
+    }
+    if (trackerOn(state.prefs, 'food')) {
+      const entries = (state.events || []).filter((e) => e.kind === 'food' && e.date === today);
+      const last = entries.length ? entries[entries.length - 1] : null;
+      const field = h('input', { class: 'input', type: 'text', placeholder: 'kya khaya', 'aria-label': 'Kya khaya' });
+      const food = h('div', { class: 'record-row' });
+      food.append(h('div', { class: 'record-main' },
+        h('span', { class: 'record-name', text: 'Khana' }),
+        h('span', { class: 'record-value', text: last ? last.label + (last.occurredAt != null ? ' \u00b7 ' + formatClock(last.occurredAt) : '') : 'abhi kuch nahi' })));
+      const row = h('div', { class: 'row-flex' });
+      row.append(field);
+      row.append(Button('Add karo', async () => {
+        const value = field.value;
+        if (!value || !value.trim()) return;
+        await app.logFood(value, today);
+        field.value = '';
+      }, { small: true, kind: 'primary' }));
+      food.append(row);
+      record.append(food);
+    }
+    record.append(h('p', { class: 'small dim', text: 'Ye dono Progress me bhi dikhte hain.' }));
+    wide.append(record);
+  }
+
   if (!habits.length) {
     yours.append(EmptyState(T('habits.library'), Button(T('ui.loadLibrary'), async () => { await app.ensureHabits(); app.emit(); }, { small: true, kind: 'primary' })));
   }
   const walkHabit = linkedMovementHabit(state);
   for (const habit of habits) {
+    if (habit.pausedAt) {
+      const paused = h('article', { class: 'habit is-paused' });
+      paused.append(h('div', { class: 'spread habit-head' },
+        h('h3', { text: habit.label }),
+        h('span', { class: 'tag', text: 'Paused' })));
+      paused.append(h('p', { class: 'habit-state', text: 'Abhi pause hai. Wapas chalu karo to roz ka hisaab phir shuru ho jayega.' }));
+      paused.append(Button('Wapas chalu karo', () => app.pauseHabit(habit.id, false), { small: true, kind: 'primary' }));
+      yours.append(paused);
+      continue;
+    }
     const decision = decisions.find((d) => d.habitId === habit.id);
     const logged = app.habitHistory(habit.id).find((e) => e.date === today);
     // Movement owns the walk number. When a walk block already covers today,

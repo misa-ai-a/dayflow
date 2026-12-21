@@ -31,19 +31,23 @@ function blockMinutes(state, date, matcher, kinds) {
  * event list once per day per metric is what made the tab take a second on a
  * phone: 90 days x 6 metrics x every event.
  */
-let eventIdx = { state: null, rev: null, sleep: new Map(), habitDone: new Map(), habitStatus: new Map(), habitValue: new Map(), activeHabits: 0 };
+let eventIdx = { state: null, rev: null, sleep: new Map(), water: new Map(), food: new Map(), habitDone: new Map(), habitStatus: new Map(), habitValue: new Map(), activeHabits: 0 };
 
 function eventIndex(state) {
   if (eventIdx.state === state && eventIdx.rev === state.rev) return eventIdx;
   const active = (state.habits || []).filter((habit) => !habit.pausedAt && !habit.archivedAt);
   const activeIds = new Set(active.map((habit) => habit.id));
   const sleep = new Map();
+  const water = new Map();
+  const food = new Map();
   const habitDone = new Map();
   const habitStatus = new Map();
   const habitValue = new Map();
   for (const event of state.events || []) {
     if (!event || !event.date) continue;
     if (event.kind === 'sleep' && Number.isFinite(event.value)) sleep.set(event.date, Number(event.value));
+    if (event.kind === 'water') water.set(event.date, Number(event.value) || 0);
+    if (event.kind === 'food') food.set(event.date, (food.get(event.date) || 0) + 1);
     if (event.habitId && activeIds.has(event.habitId)) {
       if (event.status === 'done') habitDone.set(event.date, (habitDone.get(event.date) || 0) + 1);
       if (!habitStatus.has(event.date)) habitStatus.set(event.date, new Map());
@@ -54,7 +58,7 @@ function eventIndex(state) {
       }
     }
   }
-  eventIdx = { state, rev: state.rev, sleep, habitDone, habitStatus, habitValue, activeHabits: active.length };
+  eventIdx = { state, rev: state.rev, sleep, water, food, habitDone, habitStatus, habitValue, activeHabits: active.length };
   return eventIdx;
 }
 
@@ -188,6 +192,37 @@ function buildMetricDefs(state) {
       format: (value, date) => {
         const info = habitsDone(state, date);
         return info ? value + ' of ' + info.total : 'not logged';
+      },
+    });
+  }
+  const tracking = (state.prefs && state.prefs.tracking) || {};
+  const waterTarget = Number(detail.waterGlasses) || 8;
+  if (tracking.water) {
+    defs.push({
+      key: 'water',
+      label: 'Paani',
+      unit: 'glass',
+      target: waterTarget,
+      read: (date) => { const value = eventIndex(state).water.get(date); return value == null ? null : value; },
+      planned: () => waterTarget,
+      logged: (date) => eventIndex(state).water.has(date),
+      format: (value) => value + ' glass',
+    });
+  }
+  if (tracking.food) {
+    const foodTarget = Number(detail.meals) || 3;
+    defs.push({
+      key: 'food',
+      label: 'Khana',
+      unit: 'count',
+      target: foodTarget,
+      read: (date) => { const value = eventIndex(state).food.get(date); return value == null ? null : value; },
+      planned: () => foodTarget,
+      logged: (date) => eventIndex(state).food.has(date),
+      format: (value, date) => {
+        const entries = (state.events || []).filter((e) => e.kind === 'food' && e.date === date);
+        const last = entries.length ? entries[entries.length - 1].label : '';
+        return value + ' baar' + (last ? ' · ' + last : '');
       },
     });
   }

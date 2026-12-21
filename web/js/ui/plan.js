@@ -5,6 +5,7 @@ import { openChecklistSheet } from './home.js';
 import { formatClock, addDays, dayKey, weekdayOf, humanDuration, fromDayKey } from '../core/time.js';
 import { REASON_TEXT } from '../core/rules.js';
 import { icon } from './icons.js';
+import { changeWords } from '../core/changes.js';
 
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -151,13 +152,17 @@ export function renderPlan(ctx) {
   // mode
   const mode = Surface(T('plan.mode'));
   const chips = h('div', { class: 'row-flex' });
-  for (const [value, label] of [['normal', 'Normal'], ['recovery', 'Recovery'], ['travel', 'Travel'], ['off', 'Off'], ['low-energy', 'Low energy'], ['no-motivation', 'No motivation']]) {
+  const MODE_LABELS = {
+    normal: 'Normal', recovery: 'Recovery', travel: 'Safar me',
+    off: 'Chhutti', 'low-energy': 'Kam energy', 'no-motivation': 'Mann nahi',
+  };
+  for (const [value, label] of Object.entries(MODE_LABELS)) {
     chips.append(Chip(label, { selected: state.mode.type === value, onClick: () => { app.setMode(value); app.toast(label + ' mode'); } }));
   }
   mode.append(chips);
   const untilRow = h('div', { class: 'row-flex' });
   untilRow.append(h('span', { class: 'small muted', text: T('ui.modeEnds') }));
-  for (const [label, hours] of [['tonight', 8], ['tomorrow', 24], ['never', null]]) {
+  for (const [label, hours] of [['Aaj raat', 8], ['Kal', 24], ['Kabhi nahi', null]]) {
     untilRow.append(Chip(label, {
       onClick: () => {
         const until = hours == null ? null : new Date(Date.now() + hours * 3600000).toISOString();
@@ -168,13 +173,13 @@ export function renderPlan(ctx) {
     }));
   }
   mode.append(untilRow);
-  mode.append(h('p', { class: 'small dim', text: T('ui.activeMode', { mode: app.activeMode() }) + (state.mode.until ? ' until ' + state.mode.until.slice(0, 16).replace('T', ' ') : '') }));
+  mode.append(h('p', { class: 'small dim', text: T('ui.activeMode', { mode: MODE_LABELS[app.activeMode()] || 'Normal' }) + (state.mode.until ? ' · ' + state.mode.until.slice(0, 16).replace('T', ' ') + ' tak' : '') }));
   side.append(mode);
 
   if (day.changes && day.changes.length) {
     const changes = Surface(T('progress.changes'));
     for (const change of day.changes) {
-      changes.append(h('p', { class: 'small muted', text: change.id + ' · ' + change.type + ' · ' + change.reason + (change.before != null ? ' (' + change.before + ' → ' + change.after + ')' : '') }));
+      changes.append(h('p', { class: 'small muted', text: changeWords(change) }));
     }
     side.append(changes);
   }

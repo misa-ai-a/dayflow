@@ -2,7 +2,7 @@
 import { h } from './dom.js';
 import { trackerList, trackerOn } from '../core/trackers.js';
 import { ALERT_CAP, applyNotifications, notificationSpec, alertBridge, alertPermission, alertPlan, reminderTimes } from '../core/notify.js';
-import { Surface, PageHeader, Button, Chip, Alert, TextField, NumberField, TimeField, SelectField, Sheet, EmptyState } from './components.js';
+import { Surface, PageHeader, Button, Chip, Alert, TextField, NumberField, TimeField, SelectField, Sheet, EmptyState, confirmSheet } from './components.js';
 import { humanDuration, hoursText, formatClock } from '../core/time.js';
 import { stepsState } from '../core/steps.js';
 import { GOALS, STUDY_FOCUS, normalizeIntent, effortLabel } from '../core/intent.js';
@@ -77,8 +77,23 @@ export function renderSettings(ctx) {
     const focus = STUDY_FOCUS.find((f) => f.key === intent.studyFocus);
     setup.append(editRow('Kis cheez ki study', focus ? focus.label : 'Not set', 'study', 'What are you studying for?'));
   }
-  setup.append(editRow('Din kaisa hota hai', state.profile.roles && state.profile.roles[0] ? roleLabel(state.profile.roles[0]) : 'Not set', 'shape', 'What does your day look like?'));
-  setup.append(editRow(T('ui.sleepNeeded'), hoursText(state.profile.sleepNeed), 'need', 'How much sleep do you need?'));
+  setup.append(editRow('Aapka din kaisa dikhta hai', state.profile.roles && state.profile.roles[0] ? roleLabel(state.profile.roles[0]) : 'Not set', 'shape', 'What does your day look like?'));
+  const sleepRow = h('div', { class: 'field has-action' });
+  sleepRow.append(h('span', { class: 'field-label', text: T('ui.sleepNeeded') }));
+  sleepRow.append(h('span', { class: 'field-value', text: hoursText(state.profile.sleepNeed) }));
+  sleepRow.append(Button(T('ui.change'), () => {
+    const body = h('div', { class: 'stack' });
+    let hours = Math.round((Number(state.profile.sleepNeed || 540) / 60) * 2) / 2;
+    body.append(NumberField('Ghante neend', hours, (v) => { hours = Number(v); }, { min: 4, max: 12, step: 0.5 }));
+    body.append(Button(T('common.save'), async () => {
+      await app.saveProfile({ sleepNeed: Math.round(hours * 60) });
+      const dialog = document.querySelector('dialog.sheet');
+      if (dialog) { dialog.close(); dialog.remove(); }
+      app.toast('Neend ka target set');
+    }, { kind: 'primary' }));
+    Sheet(T('ui.sleepNeeded'), body);
+  }, { small: true, kind: 'ghost' }));
+  setup.append(sleepRow);
   setup.append(editRow('Mehnat', effortLabel(state.profile.effort), 'effort', 'How much effort do you want to put in?'));
   setup.append(h('p', { class: 'field-hint', text: T('ui.setupHint') }));
   wide.append(setup);
@@ -89,19 +104,19 @@ export function renderSettings(ctx) {
     const row = h('div', { class: 'goal-row' });
     row.append(h('div', { class: 'goal-main' },
       h('span', { class: 'goal-title', text: goal.title }),
-      h('span', { class: 'goal-meta', text: goal.state === 'parked' ? 'Parked' : 'Active' })));
+      h('span', { class: 'goal-meta', text: goal.state === 'parked' ? 'Park' : 'Chalu' })));
     const weight = h('input', {
       class: 'goal-weight', type: 'number', min: '0', max: '100', value: String(goal.weight),
-      'aria-label': 'Weight for ' + goal.title,
+      'aria-label': 'Mahatva: ' + goal.title,
     });
     weight.addEventListener('change', async () => { await app.setGoalWeight(goal.id, Number(weight.value)); });
     row.append(weight);
-    row.append(Button(goal.state === 'parked' ? 'Unpark' : 'Park', () => app.parkGoal(goal.id), { small: true, kind: 'ghost' }));
+    row.append(Button(goal.state === 'parked' ? 'Wapas chalu karo' : 'Park karo', () => app.parkGoal(goal.id), { small: true, kind: 'ghost' }));
     goals.append(row);
   }
   const draft = { title: '', weight: 70 };
-  goals.append(TextField('New goal', '', (v) => { draft.title = v; }));
-  goals.append(NumberField('Weight', 70, (v) => { draft.weight = v; }, { min: 0, max: 100 }));
+  goals.append(TextField('Naya goal', '', (v) => { draft.title = v; }));
+  goals.append(NumberField('Mahatva', 70, (v) => { draft.weight = v; }, { min: 0, max: 100 }));
   goals.append(Button(T('habits.add'), async () => {
     try { await app.addGoal(draft.title, draft.weight); } catch (error) { app.toast(error.message, { kind: 'error' }); }
   }, { small: true, kind: 'primary' }));
@@ -313,9 +328,10 @@ export function renderSettings(ctx) {
           sheet.close();
           await runImport(text, 'merge');
         }, { kind: 'primary' }),
-        Button(T('ui.replaceAll'), async () => {
+        Button(T('ui.replaceAll'), () => {
           sheet.close();
-          if (window.confirm('Replace everything on this device with the backup?')) await runImport(text, 'replace');
+          sheet.remove();
+          confirmSheet(T('ui.replaceQ'), T('ui.replaceConfirm'), T('ui.replaceGo'), () => runImport(text, 'replace'));
         }, { kind: 'danger' }))));
   });
   const runImport = async (text, mode) => {
@@ -332,8 +348,8 @@ export function renderSettings(ctx) {
   backup.append(Button(T('ui.restoreBackup'), () => fileInput.click(), { kind: 'ghost' }));
   const dangerRow = h('div', { class: 'backup-danger' });
   dangerRow.append(Button(T('settings.restore'), () => app.restoreSnapshot().then(() => app.toast(T('common.saved'))).catch((error) => app.toast(error.message, { kind: 'error' })), { small: true, kind: 'ghost' }));
-  dangerRow.append(Button(T('settings.erase'), async () => {
-    if (window.confirm(T('settings.eraseConfirm'))) await app.eraseAll();
+  dangerRow.append(Button(T('settings.erase'), () => {
+    confirmSheet(T('settings.erase'), T('settings.eraseConfirm'), T('settings.eraseGo'), () => app.eraseAll());
   }, { kind: 'danger' }));
   backup.append(dangerRow);
   wide.append(backup);

@@ -259,7 +259,7 @@ export function renderProgress(ctx) {
       series: overall,
       target: 100,
       width: widthOf(chartHost),
-      height: 136,
+      height: widthOf(chartHost) < 330 ? 92 : 136,
       unit: 'pct',
       label: 'Daily completion, last 14 days',
       onScrub: (row) => { heroReadout.textContent = row ? readout(overall, 100, 'pct', row) : defaultText; },

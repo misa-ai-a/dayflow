@@ -104,7 +104,9 @@ export function renderHome(ctx) {
     hero.append(h('p', { class: 'hero-time', text: T('home.startHere') }));
   }
   // One measured line for the day, not a ring and a bar saying different things.
-  const planned = day.blocks.length || 0;
+  // A locked block is a class or a shift: it counts as time, not as a task the
+  // person can tick, so it stays out of the score on both sides.
+  const planned = (day.blocks || []).filter((b) => !b.locked && b.source !== 'lock').length;
   const progress = h('div', { class: 'hero-progress' });
   progress.append(Meter({ value: planned ? summary.done / planned : 0 }));
   progress.append(h('span', { text: T('home.heroProgress', { done: summary.done, total: planned }) }));
@@ -397,9 +399,9 @@ function checkinSteps(ctx, date, draft, repaint, advance) {
     control: () => TimeField('', draft.wake, (v) => { draft.wake = v; save(); }) });
   steps.push({ key: 'bed', title: T('checkin.bed'),
     control: () => TimeField('', draft.bed, (v) => { draft.bed = v; save(); }) });
-  steps.push({ key: 'from', title: T('checkin.from'),
+  steps.push({ key: 'from', title: 'Kab se free ho?',
     control: () => TimeField('', draft.from, (v) => { draft.from = v; save(); }) });
-  steps.push({ key: 'until', title: T('checkin.until'),
+  steps.push({ key: 'until', title: 'Kab tak free ho?',
     control: () => TimeField('', draft.until, (v) => { draft.until = v; save(); }) });
   steps.push({ key: 'mode', title: T('checkin.mode'),
     control: () => chips([
@@ -450,6 +452,15 @@ function checkinSteps(ctx, date, draft, repaint, advance) {
 function submitCheckin(ctx, date) {
   const { app, state, T } = ctx;
   const draft = checkinDraft(state, date, () => new Date());
+  // A window that ends before it starts builds a broken day: say so and stay.
+  const minutes = (clock) => {
+    const [h, m] = String(clock || '00:00').split(':').map(Number);
+    return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
+  };
+  if (minutes(draft.until) <= minutes(draft.from)) {
+    app.toast('Free window ulta hai: "kab tak" ko "kab se" ke baad hona chahiye.', { kind: 'error' });
+    return Promise.resolve(false);
+  }
   return app.runCheckin({
     date,
     wake: draft.wake,

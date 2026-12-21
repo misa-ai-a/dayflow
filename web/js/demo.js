@@ -42,6 +42,18 @@ function dayDoc(date, classCount, statuses) {
   };
 }
 
+/** Journal history for the preview: eight days, each with its own words. */
+const DEMO_JOURNAL = [
+  { offset: -1, mood: 'Theek', best: 'Physics ka DPP bina phone khole khatam kiya.', improve: 'Doosri class 10 minute late shuru ki.', tomorrow: 'Recall lunch se pehle, baad me nahi.' },
+  { offset: -2, mood: 'Acha', best: 'Recall lunch se pehle ho gaya, shaam me nahi.', improve: 'Raat ko phone 11 baje tak chalaya.', tomorrow: 'Phone dusre kamre me rakhna.' },
+  { offset: -3, mood: 'Badhiya', best: 'Subah walk pe phone ghar chhoda.', improve: 'Break lamba khinch gaya.', tomorrow: 'Break 15 minute pe timer lagana.' },
+  { offset: -4, mood: 'Theek', best: 'Maths ke 12 sawal pehli baar me sahi hue.', improve: 'Revision ka time kam pad gaya.', tomorrow: 'Revision school se pehle.' },
+  { offset: -5, mood: 'Udaas', best: 'CET ka mock diya aur time me poora kiya.', improve: 'Sir dard tha, shaam barbaad gayi.', tomorrow: 'Mock subah dena, shaam me nahi.' },
+  { offset: -6, mood: 'Acha', best: 'Class ke notes usi din likh liye.', improve: 'Neend 6 ghante hi hui.', tomorrow: '11:30 baje lights off.' },
+  { offset: -7, mood: 'Badhiya', best: 'Chemistry ka chapter revise kiya.', improve: 'Subah uthne me 40 minute lag gaye.', tomorrow: 'Alarm table pe rakhna.' },
+  { offset: -8, mood: 'Bura', best: 'School ke baad seedha padhne baith gaya.', improve: 'Poora din phone chalaya.', tomorrow: 'Screen time 2 ghante ke andar.' },
+];
+
 function statusesFor(total, done, partial, skipped) {
   const out = [];
   for (let i = 0; i < total; i += 1) {
@@ -164,11 +176,11 @@ export async function seedDemo(app, options = {}) {
       days,
       events,
       habits,
-      journal: [{
-        date: addDays(today, -1),
-        fields: { best: 'Finished the physics DPP without opening the phone.', improve: 'Started the second class 10 minutes late.', tomorrow: 'Recall before lunch, not after.', mood: 'steady' },
+      journal: DEMO_JOURNAL.map((entry) => ({
+        date: addDays(today, entry.offset),
+        fields: { best: entry.best, improve: entry.improve, tomorrow: entry.tomorrow, mood: entry.mood },
         updatedAt: new Date().toISOString(),
-      }],
+      })),
       samples,
     },
   };

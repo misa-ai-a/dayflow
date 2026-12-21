@@ -316,7 +316,8 @@ export function createApp(env) {
     const day = currentDay(date);
     const built = tasksFor({ ...input, date });
     const locks = (built.locks || []).concat(input.locks || []).map((l, i) => ({ ...l, id: l.id || 'lock-' + i }));
-    const doneBlocks = day.blocks.filter((b) => b.status === 'done' || b.status === 'partial' || b.source === 'manual');
+    // A skip is a real answer about the day: rebuilding must not quietly undo it.
+    const doneBlocks = day.blocks.filter((b) => b.status === 'done' || b.status === 'partial' || b.status === 'skipped' || b.source === 'manual');
     const completed = doneBlocks.filter((b) => Number.isInteger(b.start) && Number.isInteger(b.end))
       .map((b) => ({ id: b.id, label: b.label, start: b.start, end: b.end }));
 
@@ -727,7 +728,8 @@ export function createApp(env) {
   }
 
   function habitDecisions() {
-    const illness = state.mode.type === 'illness' || state.mode.type === 'recovery';
+    // Recovery is a chosen easy day, not being unwell: habits must not all pause for it.
+    const illness = state.mode.type === 'illness';
     const nights = state.events
       .filter((e) => e.kind === 'sleep' && Number.isFinite(e.value))
       .sort((a, b) => (a.date < b.date ? -1 : 1))
@@ -863,6 +865,38 @@ export function createApp(env) {
   }
 
   // ---- energy samples & insights -------------------------------------------
+  /** One glass at a time: the day's total is the sum of its entries. */
+  async function logWater(delta, date = state.selectedDate) {
+    const before = (state.events || []).filter((e) => e.kind === 'water' && e.date === date)
+      .reduce((sum, e) => sum + (Number(e.value) || 0), 0);
+    const next = Math.max(0, before + Number(delta || 0));
+    const event = {
+      id: 'water:' + date, date, kind: 'water', label: 'Paani', pillar: 'body',
+      status: next > 0 ? 'done' : 'unknown', value: next,
+      recordedAt: clock().toISOString(),
+    };
+    state.events = state.events.filter((e) => e.id !== event.id).concat([event]);
+    await store.putEvents([event]);
+    emit();
+    return next;
+  }
+
+  /** What was eaten, when. One line is enough; the time comes from the clock. */
+  async function logFood(text, date = state.selectedDate) {
+    const label = String(text || '').trim();
+    if (!label) return null;
+    const now = clock();
+    const event = {
+      id: 'food:' + date + ':' + now.getTime().toString(36),
+      date, kind: 'food', label, pillar: 'body', status: 'done',
+      occurredAt: minutesOfDay(now), recordedAt: now.toISOString(),
+    };
+    state.events = state.events.filter((e) => e.id !== event.id).concat([event]);
+    await store.putEvents([event]);
+    emit();
+    return event;
+  }
+
   async function addSample(energy) {
     const value = Number(energy);
     if (!(value >= 1 && value <= 10)) throw new Error('Energy is 1 to 10');
@@ -1120,6 +1154,8 @@ export function createApp(env) {
     ensureHabits,
     logHabit,
     logHabitOn,
+    logWater,
+    logFood,
     addSampleOn,
     storeEvents: (events) => store.putEvents(events),
     acceptHabitDecision,
