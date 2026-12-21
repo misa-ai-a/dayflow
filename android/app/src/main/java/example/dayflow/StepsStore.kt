@@ -9,6 +9,7 @@ import android.util.Log
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import org.json.JSONObject
 
 /**
  * Step totals, kept on the phone.
@@ -45,10 +46,33 @@ object StepsStore {
     private const val KEY_LAST_RAW = "lastRaw"
     private const val KEY_ENABLED = "enabled"
     private const val KEY_DAY_PREFIX = "day-"
+    private const val KEY_STRINGS = "strings"
 
     fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun dayKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    // SharedPreferences throws when a stored value has another type, which is
+    // what a half-written or hand-edited file looks like. Every read goes
+    // through these, so bad data costs one default instead of a crash.
+    private fun intOf(context: Context, key: String, fallback: Int): Int = try {
+        prefs(context).getInt(key, fallback)
+    } catch (error: Exception) {
+        fallback
+    }
+
+    private fun longOf(context: Context, key: String, fallback: Long): Long = try {
+        prefs(context).getLong(key, fallback)
+    } catch (error: Exception) {
+        fallback
+    }
+
+    private fun stringOf(context: Context, key: String, fallback: String): String = try {
+        prefs(context).getString(key, fallback) ?: fallback
+    } catch (error: Exception) {
+        fallback
+    }
+
+    fun dayKey(at: Long = System.currentTimeMillis()): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(at))
 
     /** The hardware step counter, or null on a phone that has none. */
     fun sensor(context: Context): Sensor? = try {
@@ -65,21 +89,44 @@ object StepsStore {
             PackageManager.PERMISSION_GRANTED
     }
 
-    fun isEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ENABLED, false)
+    /**
+     * The service notification's words, pushed by the page so it speaks the
+     * app's selected language: { title, body, idle }. body may contain {steps}.
+     */
+    fun notificationStrings(context: Context): JSONObject = try {
+        JSONObject(stringOf(context, KEY_STRINGS, "{}"))
+    } catch (error: Exception) {
+        JSONObject()
+    }
+
+    fun setNotificationStrings(context: Context, json: String) {
+        try {
+            JSONObject(json)
+        } catch (error: Exception) {
+            Log.e(TAG, "ignoring unreadable notification strings", error)
+            return
+        }
+        prefs(context).edit().putString(KEY_STRINGS, json).apply()
+    }
+
+    fun isEnabled(context: Context): Boolean = try {
+        prefs(context).getBoolean(KEY_ENABLED, false)
+    } catch (error: Exception) {
+        false
+    }
 
     fun setEnabled(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(KEY_ENABLED, on).apply()
     }
 
     fun stepsToday(context: Context): Int {
-        val stored = prefs(context)
-        if (stored.getString(KEY_DAY, "") != dayKey()) return 0
-        return stored.getInt(KEY_TODAY, 0)
+        if (stringOf(context, KEY_DAY, "") != dayKey()) return 0
+        return intOf(context, KEY_TODAY, 0)
     }
 
     fun stepsFor(context: Context, date: String): Int {
         if (date == dayKey()) return stepsToday(context)
-        return prefs(context).getInt(KEY_DAY_PREFIX + date, 0)
+        return intOf(context, KEY_DAY_PREFIX + date, 0)
     }
 
     /**
@@ -90,7 +137,7 @@ object StepsStore {
     fun record(context: Context, raw: Long): Int {
         val stored = prefs(context)
         val day = dayKey()
-        val storedDay = stored.getString(KEY_DAY, "") ?: ""
+        val storedDay = stringOf(context, KEY_DAY, "")
         var steps: Int
 
         if (storedDay != day) {
@@ -98,16 +145,17 @@ object StepsStore {
             // raw reading is left alone, so the first difference of the new day
             // is the walking done since the last reading.
             if (storedDay.isNotEmpty()) {
-                stored.edit().putInt(KEY_DAY_PREFIX + storedDay, stored.getInt(KEY_TODAY, 0)).apply()
+                stored.edit().putInt(KEY_DAY_PREFIX + storedDay, intOf(context, KEY_TODAY, 0)).apply()
                 Log.i(TAG, "day rolled over to $day")
             }
             steps = 0
             stored.edit().putString(KEY_DAY, day).putInt(KEY_TODAY, 0).apply()
+            prune(context)
         } else {
-            steps = stored.getInt(KEY_TODAY, 0)
+            steps = intOf(context, KEY_TODAY, 0)
         }
 
-        val lastRaw = stored.getLong(KEY_LAST_RAW, -1L)
+        val lastRaw = longOf(context, KEY_LAST_RAW, -1L)
         when {
             lastRaw < 0L -> {
                 // First reading ever: this is the baseline, not the day's start.
@@ -127,6 +175,26 @@ object StepsStore {
             .putInt(KEY_DAY_PREFIX + day, steps)
             .apply()
         return steps
+    }
+
+    /**
+     * Keeps the per-day history bounded: about four months of days, so a year of
+     * use cannot grow the file without limit. ISO dates compare as strings.
+     */
+    private fun prune(context: Context) {
+        val cutoff = dayKey(System.currentTimeMillis() - 120L * 24L * 60L * 60L * 1000L)
+        val stored = prefs(context)
+        val removable = ArrayList<String>()
+        for (key in stored.all.keys) {
+            if (!key.startsWith(KEY_DAY_PREFIX)) continue
+            val day = key.removePrefix(KEY_DAY_PREFIX)
+            if (day.length == 10 && day < cutoff) removable.add(key)
+        }
+        if (removable.isEmpty()) return
+        val editor = stored.edit()
+        for (key in removable) editor.remove(key)
+        editor.apply()
+        Log.i(TAG, "pruned " + removable.size + " old days")
     }
 
     /** Manual entry, only for phones without a step counter. */

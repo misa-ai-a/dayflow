@@ -111,6 +111,9 @@ class StepsService : Service(), SensorEventListener {
     override fun onSensorChanged(event: SensorEvent) {
         if (event.sensor.type != Sensor.TYPE_STEP_COUNTER) return
         val steps = StepsStore.record(this, event.values[0].toLong())
+        // A milestone can only be noticed here: only the sensor knows when the
+        // day reaches 7,000 steps.
+        AlertScheduler.checkSteps(this, steps)
         val now = System.currentTimeMillis()
         if (now - lastNotificationAt < 20000L) return
         lastNotificationAt = now
@@ -159,14 +162,21 @@ class StepsService : Service(), SensorEventListener {
                 .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        // Words come from the page (StepsBridge.setNotificationText), so this
+        // follows the app's selected language; the fallbacks only cover the
+        // seconds before the page has spoken.
+        val strings = StepsStore.notificationStrings(this)
+        val title = strings.optString("title", "DAYFLOW")
+        val template = strings.optString("body", "Aaj {steps} steps")
+        val idle = strings.optString("idle", "Steps chal rahe hain")
         val text = if (steps > 0) {
-            "Aaj " + String.format(Locale.US, "%,d", steps) + " steps"
+            template.replace("{steps}", String.format(Locale.US, "%,d", steps))
         } else {
-            "Steps chal rahe hain"
+            idle
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("DAYFLOW")
+            .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)

@@ -104,6 +104,17 @@ class StepsBridge(
             .toString()
     }
 
+    /**
+     * The words the background notification uses, in the app's language:
+     * {"title":"DAYFLOW","body":"Aaj {steps} steps","idle":"Steps chal rahe hain"}.
+     * Called again on every language change.
+     */
+    @JavascriptInterface
+    fun setNotificationText(json: String) {
+        StepsStore.setNotificationStrings(activity, json)
+        if (StepsStore.isEnabled(activity)) StepsService.start(activity)
+    }
+
     /** Steps stored for one day, for the UI's history. */
     @JavascriptInterface
     fun stepsFor(date: String): Int = StepsStore.stepsFor(activity, date)

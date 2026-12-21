@@ -16,6 +16,7 @@ class BootReceiver : BroadcastReceiver() {
         if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         replayReminders(context, action)
         restartSteps(context, action)
+        replayAlerts(context, action)
     }
 
     private fun replayReminders(context: Context, action: String) {
@@ -29,6 +30,16 @@ class BootReceiver : BroadcastReceiver() {
             Log.i(NotificationsBridge.TAG, "rescheduled after $action")
         } catch (error: Exception) {
             Log.e(NotificationsBridge.TAG, "reschedule after boot failed", error)
+        }
+    }
+
+    /** Alarms do not survive a reboot either; the stored plan is re-armed. */
+    private fun replayAlerts(context: Context, action: String) {
+        try {
+            val armed = AlertScheduler.rescheduleAll(context)
+            if (armed > 0) Log.i(AlertStore.TAG, "re-armed $armed alerts after $action")
+        } catch (error: Exception) {
+            Log.e(AlertStore.TAG, "re-arming alerts after boot failed", error)
         }
     }
 
