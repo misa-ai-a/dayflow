@@ -198,7 +198,7 @@ export function renderSettings(ctx) {
       notifySync(app.state.prefs, app.state.profile);
       app.toast(onBox.checked ? T('settings.notificationsOn') : T('ui.remindersOff'));
     });
-    onRow.append(h('span', { text: T('ui.remindersOn') || 'Reminders on' }), onBox);
+    onRow.append(h('span', { text: T('ui.remindersOn') }), onBox);
     reminders.append(onRow);
 
     for (const [key, label] of [['checkin', 'Daily check-in'], ['evening', 'Evening check-in'], ['habit', 'Habit reminder']]) {
