@@ -106,7 +106,7 @@ export function renderHabits(ctx) {
       const paused = h('article', { class: 'habit is-paused' });
       paused.append(h('div', { class: 'spread habit-head' },
         h('h3', { text: habit.name || habit.label }),
-        h('span', { class: 'tag', text: 'Paused' })));
+        h('span', { class: 'tag', text: 'Ruka hua' })));
       paused.append(h('p', { class: 'habit-state', text: 'Abhi pause hai. Wapas chalu karo to roz ka hisaab phir shuru ho jayega.' }));
       paused.append(Button('Wapas chalu karo', () => app.pauseHabit(habit.id, false), { small: true, kind: 'primary' }));
       yours.append(paused);

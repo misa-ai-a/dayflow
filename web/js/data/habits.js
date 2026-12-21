@@ -46,7 +46,8 @@ export const HABIT_LIBRARY = [
     "target": 45,
     "direction": "increase",
     "step": 5,
-    "id": "habit-focus"
+    "id": "habit-focus",
+    "name": "Gehra kaam"
   },
   {
     "label": "Journal",
