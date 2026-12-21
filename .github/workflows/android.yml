@@ -48,15 +48,31 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
+      - name: Decode release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.DAYFLOW_KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/dayflow-release.jks"
+          echo "DAYFLOW_KEYSTORE=$RUNNER_TEMP/dayflow-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
         working-directory: android
-        run: gradle assembleDebug --stacktrace --no-daemon
+        env:
+          DAYFLOW_STORE_PASSWORD: ${{ secrets.DAYFLOW_STORE_PASSWORD }}
+          DAYFLOW_KEY_ALIAS: ${{ secrets.DAYFLOW_KEY_ALIAS }}
+          DAYFLOW_KEY_PASSWORD: ${{ secrets.DAYFLOW_KEY_PASSWORD }}
+        run: gradle assembleRelease --stacktrace --no-daemon
+
+      - name: Verify signature schemes on the built APK
+        run: |
+          APK=$(ls android/app/build/outputs/apk/release/*.apk)
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs -v "$APK"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: dayflow-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: dayflow-release-apk
+          path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
       - name: Attach APK to a GitHub Release
@@ -64,6 +80,8 @@ jobs:
         with:
           tag_name: v${{ steps.version.outputs.version }}-build${{ github.run_number }}
           name: DAYFLOW ${{ steps.version.outputs.version }} (build ${{ github.run_number }})
-          body: Debug APK built from commit ${{ github.sha }}.
-          files: android/app/build/outputs/apk/debug/*.apk
+          body: |
+            Signed release build from commit ${{ github.sha }}.
+            Signed with the DAYFLOW release key, so it installs over any earlier release build of this app.
+          files: android/app/build/outputs/apk/release/*.apk
           prerelease: true

@@ -9,6 +9,8 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
+import java.io.IOException
+import java.util.Locale
 
 /**
  * DAYFLOW Android shell.
@@ -39,7 +41,7 @@ class MainActivity : Activity() {
         super.onCreate(state)
 
         loader = WebViewAssetLoader.Builder()
-            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/assets/", assetHandler())
             .build()
 
         page = WebView(this)
@@ -81,6 +83,33 @@ class MainActivity : Activity() {
             page.loadUrl("https://appassets.androidplatform.net/assets/index.html")
         }
     }
+
+    /**
+     * AssetsPathHandler guesses MIME types through Android's MimeTypeMap, which
+     * has no entry for woff2 (it maps woff to application/font-woff) and falls
+     * back to text/plain. Fonts are served with their real type here so the
+     * bundled Inter face loads instead of silently falling back to a system
+     * font. Everything else goes to the stock handler.
+     */
+    private fun assetHandler(): WebViewAssetLoader.PathHandler =
+        object : WebViewAssetLoader.PathHandler {
+            private val inner = WebViewAssetLoader.AssetsPathHandler(this@MainActivity)
+
+            override fun handle(path: String): WebResourceResponse? {
+                val mime = when (path.substringAfterLast('.', "").lowercase(Locale.ROOT)) {
+                    "woff2" -> "font/woff2"
+                    "woff" -> "font/woff"
+                    "ttf" -> "font/ttf"
+                    "otf" -> "font/otf"
+                    else -> return inner.handle(path)
+                }
+                return try {
+                    WebResourceResponse(mime, null, 200, "OK", mapOf("Cache-Control" to "no-cache"), assets.open(path))
+                } catch (error: IOException) {
+                    null
+                }
+            }
+        }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)

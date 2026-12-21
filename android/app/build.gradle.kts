@@ -1,7 +1,17 @@
+import java.io.File
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+// Release signing reads key material from the environment so no key is ever
+// committed. CI fills these from repository secrets; see README.md.
+val releaseStorePath: String? = System.getenv("DAYFLOW_KEYSTORE")
+val releaseStorePassword: String? = System.getenv("DAYFLOW_STORE_PASSWORD")
+val releaseKeyAlias: String? = System.getenv("DAYFLOW_KEY_ALIAS")
+val releaseKeyPassword: String? = System.getenv("DAYFLOW_KEY_PASSWORD")
+val canSignRelease: Boolean = releaseStorePath != null && File(releaseStorePath).exists()
 
 android {
     namespace = "example.dayflow"
@@ -11,15 +21,33 @@ android {
         applicationId = "example.dayflow" // change before any distribution
         minSdk = 21
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.5.0"
+        versionCode = 6
+        versionName = "1.5.1"
+    }
+
+    signingConfigs {
+        if (canSignRelease) {
+            create("release") {
+                storeFile = File(releaseStorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                // v1 for API 21-23, v2 for API 24+, v3 for key rotation on API 28+.
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Signing material is never committed. Configure it in the owner's
-            // environment only; see docs/RELEASE.md.
+            if (canSignRelease) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+            // No signing material in the repository; the release key lives in
+            // repository secrets only. See README.md.
         }
     }
 
