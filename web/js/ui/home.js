@@ -1,7 +1,7 @@
 /** Home: one hero (next action + progress), then check-in, priorities, side cards. */
 import { h } from './dom.js';
 import { Surface, PageHeader, Button, Chip, Meter, Alert, ProgressRing, TimeField, NumberField, SelectField, TextField, EmptyState, TimelineRow, Sheet, RowMenu } from './components.js';
-import { formatClock, minutesOfDay, humanDuration } from '../core/time.js';
+import { formatClock, minutesOfDay, humanDuration, addDays } from '../core/time.js';
 import { REASON_TEXT } from '../core/rules.js';
 import { icon } from './icons.js';
 import { homeOrder, primaryGoal } from '../core/intent.js';
@@ -271,6 +271,11 @@ function renderGoalLead(ctx, day, next) {
     section.append(h('p', { class: 'lead-meta', text: study.length
       ? 'study blocks today \u00b7 ' + doneCount + ' done \u00b7 ' + humanDuration(totalMinutes) + ' planned'
       : 'No study block in today\u2019s plan yet' }));
+    const examDate = (state.profile.goalDetail || {}).examDate;
+    if (examDate) {
+      const days = Math.round((new Date(examDate + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000);
+      section.append(h('p', { class: 'lead-meta', text: days >= 0 ? days + ' days to the exam' : 'Exam date has passed' }));
+    }
     section.append(Button('Open the plan', () => app.setView('plan'), { small: true, kind: 'ghost' }));
     return section;
   }
@@ -313,6 +318,13 @@ function renderGoalLead(ctx, day, next) {
     const totalMinutes = move.reduce((sum, b) => sum + minutesOf(b), 0);
     section.append(h('p', { class: 'lead-figure', text: humanDuration(doneMinutes) }));
     section.append(h('p', { class: 'lead-meta', text: totalMinutes ? 'moved of ' + humanDuration(totalMinutes) + ' planned' : 'Nothing planned to move today' }));
+    const goalDays = Number((state.profile.goalDetail || {}).fitnessDays) || 0;
+    if (goalDays) {
+      const weekStart = addDays(today, -((new Date(today + 'T00:00:00').getDay() + 6) % 7));
+      const moved = Object.keys(state.days).filter((date) => date >= weekStart && date <= today
+        && (state.days[date].blocks || []).some((b) => b.status === 'done' && (b.kind === 'movement' || /walk|run|train|gym|move|yoga|stretch/i.test(b.label || '')))).length;
+      section.append(h('p', { class: 'lead-meta', text: moved + ' of ' + goalDays + ' days moved this week' }));
+    }
     const walk = state.habits.find((habit) => /walk|move/i.test(habit.label));
     if (walk) {
       const entry = logged(walk.id);
@@ -420,7 +432,11 @@ function renderCheckinForm(ctx, date) {
       clearDraft(date);
       await app.clearDraft(date);
       document.querySelector('dialog.sheet')?.close();
-      app.setView('plan');
+      // Stay where they are: the day is ready, and Home shows it.
+      const built = app.currentDay(date);
+      const placed = (built && built.blocks ? built.blocks.length : 0);
+      app.toast('Plan ready: ' + placed + ' ' + (placed === 1 ? 'block' : 'blocks'));
+      app.setView('home');
     } catch (error) {
       app.toast(error.message, { kind: 'error' });
     }

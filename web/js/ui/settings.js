@@ -159,12 +159,22 @@ export function renderSettings(ctx) {
   const reminders = Surface(T('settings.notifications'), { subtitle: T('settings.notificationsHint') });
   const due = app.currentDay().blocks.filter((b) => b.status === 'skipped' || (!b.status || b.status === 'unknown'));
   reminders.append(h('p', { class: 'small muted', text: 'In-app due list: ' + (due.length ? due.slice(0, 3).map((b) => formatClock(b.start) + ' ' + b.label).join(', ') : 'nothing waiting') }));
-  reminders.append(Button(T('settings.enableNotifications'), async () => {
-    if (!('Notification' in window)) { app.toast('This browser has no notification support.'); return; }
-    const result = await Notification.requestPermission();
-    if (result === 'granted') { app.toast(T('settings.notificationsOn')); await app.savePrefs({ reminders: { ...state.prefs.reminders, enabled: true } }); }
-    else app.toast(T('settings.notificationsDenied'), { kind: 'warn' });
-  }, { small: true, kind: 'ghost' }));
+  const remindersOn = state.prefs.reminders.enabled === true;
+  if (remindersOn) {
+    // On means there is a way off, right here.
+    reminders.append(h('p', { class: 'small muted', text: T('settings.notificationsOn') }));
+    reminders.append(Button('Turn off reminders', async () => {
+      await app.savePrefs({ reminders: { ...state.prefs.reminders, enabled: false } });
+      app.toast('Reminders are off');
+    }, { small: true, kind: 'ghost' }));
+  } else {
+    reminders.append(Button(T('settings.enableNotifications'), async () => {
+      if (!('Notification' in window)) { app.toast('This device does not support notifications.'); return; }
+      const result = await Notification.requestPermission();
+      if (result === 'granted') { app.toast(T('settings.notificationsOn')); await app.savePrefs({ reminders: { ...state.prefs.reminders, enabled: true } }); }
+      else app.toast(T('settings.notificationsDenied'), { kind: 'warn' });
+    }, { small: true, kind: 'ghost' }));
+  }
   const quiet = h('div', { class: 'form-grid' });
   quiet.append(TimeField('Quiet hours from', state.prefs.reminders.quietFrom || '22:00', (v) => app.setQuietHours(v, state.prefs.reminders.quietTo || '07:00')));
   quiet.append(TimeField('Quiet hours to', state.prefs.reminders.quietTo || '07:00', (v) => app.setQuietHours(state.prefs.reminders.quietFrom || '22:00', v)));
@@ -183,14 +193,29 @@ export function renderSettings(ctx) {
     const file = fileInput.files && fileInput.files[0];
     if (!file) return;
     const text = await file.text();
+    fileInput.value = '';
+    // Nothing is overwritten until the person says how it should land.
+    const sheet = Sheet('Restore this backup?', h('div', { class: 'import-choice' },
+      h('p', { class: 'small muted', text: 'Merge keeps what is on this device and adds what the file has. Replace wipes this device first.' }),
+      h('div', { class: 'row-flex' },
+        Button('Merge into this device', async () => {
+          sheet.close();
+          await runImport(text, 'merge');
+        }, { kind: 'primary' }),
+        Button('Replace everything', async () => {
+          sheet.close();
+          if (window.confirm('Replace everything on this device with the backup?')) await runImport(text, 'replace');
+        }, { kind: 'danger' }))));
+  });
+  const runImport = async (text, mode) => {
     try {
-      const result = await app.importBackup(text, 'replace');
+      const result = await app.importBackup(text, mode);
       app.toast(T('settings.imported', { days: result.days, events: result.events }));
       if (result.warnings.length) app.toast(result.warnings.join(' '), { kind: 'warn' });
     } catch (error) {
       app.toast(T('settings.importFailed', { error: error.message }), { kind: 'error' });
     }
-  });
+  };
   // The browser's own file control never shows: a normal button opens it.
   backup.append(fileInput);
   backup.append(Button('Restore from backup', () => fileInput.click(), { kind: 'ghost' }));

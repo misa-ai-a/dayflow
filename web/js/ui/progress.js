@@ -2,6 +2,7 @@
 import { h } from './dom.js';
 import { Surface, PageHeader, Button, Chip, Meter, EmptyState, ProgressRing } from './components.js';
 import { humanDuration } from '../core/time.js';
+import { MetricsSection } from './metrics-view.js';
 
 const PERIODS = [
   ['day', 'progress.day'],
@@ -43,6 +44,7 @@ export function renderProgress(ctx) {
     kpis.append(h('p', { class: 'small dim', text: T('progress.grace', { used: period.grace.used }) }));
   }
   wide.append(kpis);
+  wide.append(MetricsSection(ctx));
 
   const pillars = Surface(T('progress.pillars'));
   const grid = h('div', { class: 'pillars' });

@@ -40,7 +40,10 @@ export function pillarForKind(kind) {
  * @param {{date:string, blocks:Array<{id:string,kind:string,status?:string}>, events?:Array}} day
  */
 export function daySummary(day) {
-  const blocks = (day && day.blocks) || [];
+  const all = (day && day.blocks) || [];
+  // A locked block (a class, a shift) cannot be checked off, so it never sits in
+  // the denominator: a day with two classes could otherwise never reach 100%.
+  const blocks = all.filter((b) => !b.locked && b.source !== 'lock');
   const known = blocks.filter((b) => b.status === 'done' || b.status === 'partial' || b.status === 'skipped');
   const done = blocks.filter((b) => b.status === 'done').length;
   const partial = blocks.filter((b) => b.status === 'partial').length;
@@ -49,6 +52,7 @@ export function daySummary(day) {
   return {
     date: day && day.date,
     eligible: blocks.length,
+    locked: all.length - blocks.length,
     known: known.length,
     done,
     partial,

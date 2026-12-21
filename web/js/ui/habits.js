@@ -49,7 +49,15 @@ export function renderHabits(ctx) {
       'aria-pressed': logged && logged.status === 'done' ? 'true' : 'false',
     });
     check.innerHTML = icon('check');
-    check.addEventListener('click', () => app.logHabit(habit.id, 'done', habit.current));
+    // Done is progress, not a tick: a counted habit moves up by one step and
+    // stops at its target.
+    check.addEventListener('click', () => {
+      const from = logged && logged.value != null ? Number(logged.value) : Number(habit.current || 0);
+      const step = Number(habit.step || 1);
+      const target = Math.max(1, Number(habit.target || 1));
+      const value = Math.max(1, Math.min(target, from + step));
+      app.logHabit(habit.id, 'done', value);
+    });
     controls.append(check);
     controls.append(RowMenu(habit, [
       [T('habits.partial'), () => app.logHabit(habit.id, 'partial', Math.round(habit.current / 2))],
@@ -57,6 +65,29 @@ export function renderHabits(ctx) {
       [T('habits.unknown'), () => app.logHabit(habit.id, 'unknown')],
     ], { more: T('common.more') }));
     logRow.append(controls);
+
+    // The number itself is editable: minus, a typed amount, plus. A habit you
+    // cannot count is a checkbox, not a habit.
+    const amountRow = h('div', { class: 'habit-amount' });
+    const step = Number(habit.step || 1);
+    const target = Math.max(1, Number(habit.target || 1));
+    const currentValue = logged && logged.value != null ? Number(logged.value) : Number(habit.current || 0);
+    const amount = h('input', {
+      class: 'habit-amount-input', type: 'number', inputmode: 'decimal',
+      min: '0', step: String(step), value: String(currentValue),
+      'aria-label': habit.label + ' ' + (habit.unit || ''),
+    });
+    const commit = (value) => {
+      const v = Math.max(0, Number(value) || 0);
+      app.logHabit(habit.id, v >= target ? 'done' : 'partial', v);
+    };
+    const dec = h('button', { class: 'habit-step', type: 'button', 'aria-label': 'Less', text: '−' });
+    dec.addEventListener('click', () => commit(Math.max(0, currentValue - step)));
+    const inc = h('button', { class: 'habit-step', type: 'button', 'aria-label': 'More', text: '+' });
+    inc.addEventListener('click', () => commit(currentValue + step));
+    amount.addEventListener('change', () => commit(amount.value));
+    amountRow.append(dec, amount, h('span', { class: 'habit-unit', text: habit.unit || '' }), inc);
+    card.append(amountRow);
 
     if (decision) {
       if (decision.decision === 'grow') {

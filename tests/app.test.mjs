@@ -85,6 +85,7 @@ test('app: moving a block keeps its length and marks the reason', async () => {
 test('app: gaps are offered for backfill and unknown stays unknown', async () => {
   const app = await makeApp();
   await app.runCheckin({ date: '2026-12-19', classes: 1, wake: '07:00', bed: '22:00' }, { now: 0 });
+  await app.saveProfile({ startDate: '2026-12-19' });
   const gaps = app.gaps();
   assert.ok(gaps.includes('2026-12-20'), 'a day with no plan is a gap');
   assert.equal(app.summaryFor('2026-12-20').known, 0);

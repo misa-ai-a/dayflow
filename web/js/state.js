@@ -183,7 +183,8 @@ export function createApp(env) {
     if (!state.habits.length) await ensureHabits();
     for (const title of intentGoalTitles(intent)) {
       if (state.goals.some((goal) => goal.title.toLowerCase() === title.toLowerCase())) continue;
-      try { await addGoal(title, 70); } catch (error) { /* the goal limit is reported in Settings */ }
+      // First run has no cap: every goal they picked becomes an active goal.
+      try { await addGoal(title, 70, { unlimited: true }); } catch (error) { /* reported in Settings */ }
     }
     return intent;
   }
@@ -203,6 +204,51 @@ export function createApp(env) {
    * One builder per role (student, working, business, homemaker, mixed,
    * custom). The builder supplies the task sequence and any fixed locks.
    */
+  /**
+   * The goal answers are not decoration: study hours set how long the study
+   * blocks are, focus length sets the deep-work block, wind-down becomes a real
+   * block at the end of the evening, and the sleep target sets bedtime.
+   */
+  function applyGoalDetail(tasks, detail, bed) {
+    const out = tasks.map((task) => ({ ...task }));
+    const d = detail || {};
+    const studyHours = Number(d.studyHours) || 0;
+    if (studyHours > 0) {
+      const study = out.filter((t) => t.kind === 'study');
+      if (study.length) {
+        const per = Math.max(15, Math.round(((studyHours * 60) / study.length) / 5) * 5);
+        for (const task of study) {
+          task.minutes = per;
+          task.microMinutes = Math.max(10, Math.round(per / 2));
+          task.minChunk = Math.min(Number(task.minChunk) || 25, per);
+        }
+      }
+    }
+    const focusLength = Number(d.focusLength) || 0;
+    if (focusLength > 0) {
+      for (const task of out) {
+        if (task.kind === 'focus' || /focus|deep work/i.test(task.label || '')) {
+          task.minutes = focusLength;
+          task.minChunk = Math.min(Number(task.minChunk) || 25, focusLength);
+        }
+      }
+    }
+    const windDown = Number(d.windDown) || 0;
+    if (windDown > 0 && !out.some((t) => t.kind === 'wind-down')) {
+      out.push({
+        id: 'goal-winddown',
+        label: 'Wind-down',
+        kind: 'wind-down',
+        minutes: windDown,
+        microMinutes: 10,
+        order: 2000,
+        notBefore: Math.max(0, parseClock(bed) - windDown),
+        tags: [],
+      });
+    }
+    return out;
+  }
+
   function tasksFor(input) {
     const built = buildDayForRoles(state.profile.roles || [], {
       date: input.date,
@@ -218,8 +264,9 @@ export function createApp(env) {
       tasks: input.customTasks,
       intent: state.profile.intent,
     });
+    const bed = input.bed || (state.profile.goalDetail && state.profile.goalDetail.sleepTarget) || state.profile.bed;
     return {
-      tasks: built.tasks,
+      tasks: applyGoalDetail(built.tasks, state.profile.goalDetail, bed),
       locks: built.locks || [],
       heavy: built.heavy,
       breaks: built.breaks || [],
@@ -246,7 +293,7 @@ export function createApp(env) {
     const result = planDay({
       now: options.now != null ? options.now : Math.max(0, minutesOfDay(clock())),
       wake: input.wake || state.profile.wake,
-      bed: input.bed || state.profile.bed,
+      bed: input.bed || (state.profile.goalDetail && state.profile.goalDetail.sleepTarget) || state.profile.bed,
       windows: input.from && input.until ? [{ start: input.from, end: input.until }] : undefined,
       locks,
       completed,
@@ -315,6 +362,28 @@ export function createApp(env) {
     await store.putDay(next);
     state.days[date] = next;
     state.lastPlan = result;
+
+    // The check-in already knows when the person woke and went to bed, so the
+    // night is recorded here; Progress reads kind 'sleep' events.
+    if (input.wake && input.bed) {
+      const minutes = ((parseClock(input.wake) - parseClock(input.bed) + 1440) % 1440) || 1440;
+      if (minutes > 0 && minutes <= 16 * 60) {
+        const existing = state.events.find((e) => e.kind === 'sleep' && e.date === date);
+        const event = {
+          id: existing ? existing.id : 'sleep-' + date,
+          kind: 'sleep',
+          date,
+          status: 'done',
+          value: minutes,
+          unit: 'min',
+          source: 'checkin',
+          occurredAt: isoAt(date, parseClock(input.wake)),
+          recordedAt: clock().toISOString(),
+        };
+        state.events = state.events.filter((e) => !(e.kind === 'sleep' && e.date === date)).concat([event]);
+        await store.putEvents([event]);
+      }
+    }
     // A silent rebuild is used when the screen that follows already shows the
     // result, so no toast lands on top of it.
     if (!options.silent) {
@@ -599,8 +668,22 @@ export function createApp(env) {
   async function ensureHabits() {
     if (!state.habits.length) {
       const all = createLibraryHabits();
-      const suggested = intentHabits(state.profile.intent);
-      state.habits = all.filter((habit) => suggested.includes(habit.label));
+      const detail = state.profile.goalDetail || {};
+      // What they picked on the habits screen wins over anything suggested.
+      const picked = Array.isArray(detail.habits) ? detail.habits.filter(Boolean) : [];
+      const wanted = picked.length ? picked : intentHabits(state.profile.intent);
+      const fromLibrary = all.filter((habit) => wanted.includes(habit.label));
+      const missing = wanted.filter((label) => !fromLibrary.some((habit) => habit.label === label));
+      state.habits = fromLibrary.concat(missing.map((label, i) => ({
+        id: 'habit-pick-' + i,
+        label,
+        unit: 'times',
+        target: 1,
+        start: 1,
+        step: 1,
+        direction: 'increase',
+        createdAt: new Date().toISOString(),
+      })));
       await store.putHabits(state.habits);
     }
     return state.habits;
@@ -699,9 +782,9 @@ export function createApp(env) {
   }
 
   // ---- goals ----------------------------------------------------------------
-  async function addGoal(title, weight) {
+  async function addGoal(title, weight, options = {}) {
     if (!title || !title.trim()) throw new Error('Give the goal a title');
-    if (state.goals.filter((g) => g.state !== 'parked').length >= 3) throw new Error('Three active goals is the limit. Park one first.');
+    if (!options.unlimited && state.goals.filter((g) => g.state !== 'parked').length >= 3) throw new Error('Three active goals is the limit. Park one first.');
     const goal = { id: 'goal-' + Date.now().toString(36), title: title.trim(), weight: Number(weight) || 0, state: 'active', createdAt: new Date().toISOString() };
     state.goals = state.goals.concat([goal]);
     await store.putGoals(state.goals);
@@ -808,9 +891,11 @@ export function createApp(env) {
 
   function gaps() {
     const today = state.today;
+    const start = state.profile.startDate || today;
     const out = [];
     for (let i = 1; i <= 7; i += 1) {
       const date = addDays(today, -i);
+      if (date < start) break;
       if (!state.days[date] || state.days[date].blocks.length === 0) out.push(date);
     }
     return out.reverse();
@@ -989,6 +1074,7 @@ export function createApp(env) {
     setTracking,
     saveProfile,
     savePrefs,
+    updateDay,
     applyIntent,
     runCheckin,
     markBlock,

@@ -3,16 +3,18 @@
  * never cached (they live in IndexedDB, not in the HTTP cache).
  * Updates are staged: a new worker waits until the page asks for it.
  */
-const VERSION = 'dayflow-v6-2026-12-21';
+const VERSION = 'dayflow-v8-2026-12-21';
 const PRECACHE = [
   './', './index.html', './css/tokens.css', './css/app.css', './css/skins.css',
   './js/app.js', './js/state.js', './js/boot-guard.js', './js/demo.js',
   './js/core/time.js', './js/core/rules.js', './js/core/student.js', './js/core/days.js', './js/core/contrast.js', './js/core/habits.js',
   './js/core/goals.js', './js/core/sleep.js', './js/core/insights.js', './js/core/progress.js',
-  './js/core/backup.js', './js/core/store.js', './js/core/i18n.js', './js/core/intent.js',
+  './js/core/backup.js', './js/core/store.js',
+  './js/core/metrics.js', './js/core/i18n.js', './js/core/intent.js',
   './js/data/habits.js', './js/data/calendar.js', './js/data/student.js', './js/data/tokens.js', './js/gallery.js', './gallery.html',
   './js/ui/dom.js', './js/ui/icons.js', './js/ui/motion.js',
   './js/ui/journal.js',
+  './js/ui/metrics-view.js',
   './js/ui/components.js', './js/ui/home.js', './js/ui/plan.js',
   './js/ui/habits.js', './js/ui/progress.js', './js/ui/settings.js', './js/ui/onboarding.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png',

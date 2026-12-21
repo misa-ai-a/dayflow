@@ -127,7 +127,9 @@ export function renderPlan(ctx) {
     untilRow.append(Chip(label, {
       onClick: () => {
         const until = hours == null ? null : new Date(Date.now() + hours * 3600000).toISOString();
-        app.setMode(state.mode.type === 'normal' ? 'recovery' : state.mode.type, until);
+        // "never" clears the expiry on whatever mode is active; it must not
+        // quietly switch the day into recovery.
+        app.setMode(state.mode.type, until);
       },
     }));
   }

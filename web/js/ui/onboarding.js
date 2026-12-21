@@ -9,7 +9,7 @@
  * half-built profile. A fresh install always starts at the first screen.
  */
 import { h } from './dom.js';
-import { Button, Chip } from './components.js';
+import { Button, Chip, Sheet } from './components.js';
 import { formatClock, parseClock } from '../core/time.js';
 import {
   GOALS, STUDY_FOCUS, EFFORT, normalizeIntent, normalizeEffort, filterByEffort,
@@ -112,6 +112,8 @@ export function renderOnboarding(ctx, onDone, options = {}) {
     sleepTarget: detail.sleepTarget || profile.bed || '22:30',
     windDown: detail.windDown || 30,
     step: 0,
+    blocks: null,
+    planEdited: false,
   };
 
   const host = h('div', { class: 'onboarding flow' + (options.inline ? ' ob-inline' : '') });
@@ -155,12 +157,16 @@ export function renderOnboarding(ctx, onDone, options = {}) {
       window.setTimeout(() => { delete host.dataset.enter; }, 260);
     }, 150);
   };
-  const jump = (key) => {
+  const jump = (key, jumpOptions = {}) => {
     const at = sequence().indexOf(key);
-    if (at >= 0) {
-      draft.step = at;
-      render();
-    }
+    if (at < 0) return;
+    if (jumpOptions.fromPreview) draft.returnTo = 'sample';
+    draft.step = at;
+    render();
+  };
+  const backToPreview = () => {
+    draft.returnTo = null;
+    jump('sample');
   };
 
   const save = async () => {
@@ -189,6 +195,29 @@ export function renderOnboarding(ctx, onDone, options = {}) {
 
   const finish = async () => {
     await save();
+    if (draft.planEdited && Array.isArray(draft.blocks)) {
+      // Edited means accepted: write these blocks and never let the engine
+      // place its own version over them.
+      await app.updateDay(state.today, (day) => {
+        day.blocks = draft.blocks.map((block, index) => ({
+          id: block.id || 'ob-' + index,
+          label: block.label,
+          kind: block.kind || 'task',
+          minutes: block.end - block.start,
+          start: block.start,
+          end: block.end,
+          startLabel: formatClock(block.start),
+          endLabel: formatClock(block.end),
+          status: 'unknown',
+          source: 'manual',
+          date: state.today,
+        }));
+      }, { undoLabel: 'Plan from setup' });
+      await app.saveProfile({ onboardingDone: true, startDate: state.today });
+      if (onDone) onDone();
+      else app.emit();
+      return;
+    }
     if (!only) {
       await app.runCheckin({
         date: state.today,
@@ -407,15 +436,12 @@ export function renderOnboarding(ctx, onDone, options = {}) {
     }
 
     if (key === 'sample') {
-      body.append(h('p', { class: 'ob-eyebrow', text: 'Preview' }));
-      body.append(h('p', { class: 'ob-lead', text: STEP_TITLE.sample }));
+      body.append(h('p', { class: 'ob-eyebrow', text: draft.planEdited ? 'Your plan' : 'Preview' }));
+      if (!draft.planEdited) body.append(h('p', { class: 'ob-lead', text: STEP_TITLE.sample }));
       body.append(samplePanel());
-      const summary = h('div', { class: 'setup-summary' },
-        summaryRow('Here for', Array.from(draft.goals).map((g) => (GOALS.find((x) => x.key === g) || {}).label).join(', ') || 'Not set', 'goals'),
-        summaryRow('Day looks like', draft.role ? roleLabel(draft.role) : 'Not set', 'shape'),
-        summaryRow('Awake', draft.wake + ' - ' + draft.bed, 'times'),
-        summaryRow('Effort', (EFFORT.find((e) => e.key === draft.effort) || {}).label || 'Balanced', 'effort'));
+      const summary = h('div', { class: 'setup-summary' }, ...answerRows({ fromPreview: true }));
       body.append(summary);
+      body.append(Button('Change my answers', () => openEditor(), { kind: 'ghost' }));
     }
 
     // One line of feedback, never two: an unanswered screen gets a quiet helper,
@@ -429,47 +455,253 @@ export function renderOnboarding(ctx, onDone, options = {}) {
     }
 
     // actions
+    foot.classList.toggle('ob-actions-stack', key === 'sample' && !only);
     if (!options.inline && draft.step > 0) foot.append(Button('Back', () => go(-1), { kind: 'ghost' }));
     if (key === 'sample') {
-      foot.append(Button('Change something', () => jump('goals'), { kind: 'ghost' }));
-      foot.append(Button(only ? 'Save' : 'Use this plan', finish, { kind: 'primary' }));
+      foot.append(Button('Change something', () => { draft.planEdited = true; sortBlocks(); render(); }, { kind: 'ghost' }));
+      const count = draft.planEdited ? currentBlocks().length : previewPlan().placed.length;
+      foot.append(Button(only ? 'Save' : 'Use this plan', finish, { kind: 'primary', disabled: count === 0 || count > 20 }));
     } else if (only) {
       foot.append(Button('Save', finish, { kind: 'primary' }));
     } else if ((key === 'goals' && draft.goals.size === 0) || (key === 'shape' && !draft.role)) {
       foot.append(Button('Continue', () => go(1), { kind: 'primary', disabled: true }));
     } else {
+      const advance = () => (draft.returnTo === 'sample' ? backToPreview() : go(1));
       if (key === 'study' || key === 'focus' || key === 'habits' || key === 'fitness' || key === 'sleepGoal') {
-        foot.append(Button('Skip', () => go(1), { kind: 'ghost' }));
+        foot.append(Button('Skip', advance, { kind: 'ghost' }));
       }
-      foot.append(Button('Continue', () => go(1), { kind: 'primary' }));
+      foot.append(Button(draft.returnTo === 'sample' ? 'Back to preview' : 'Continue', advance, { kind: 'primary' }));
     }
   };
 
-  const summaryRow = (label, value, step) => {
+  // Every answer the flow collected, in the order it asked. A row for a step
+  // this run does not include is left out, so no edit points nowhere.
+  const answerRows = (rowOptions = {}) => {
+    const seq = sequence();
+    const rows = [];
+    const add = (label, value, step) => {
+      if (!seq.includes(step)) return;
+      rows.push(summaryRow(label, value || 'Not set', step, rowOptions));
+    };
+    add('Here for', Array.from(draft.goals).map((g) => (GOALS.find((x) => x.key === g) || {}).label).join(', '), 'goals');
+    add('Day looks like', draft.role ? roleLabel(draft.role) : '', 'shape');
+    add('Sleep & wake', draft.wake + ' - ' + draft.bed, 'times');
+    add('Study', draft.studyHours + ' hours a day' + (draft.examDate ? ' \u00b7 exam ' + draft.examDate : ''), 'study');
+    add('Focus', draft.focusLength + ' min \u00b7 ' + draft.focusWindow, 'focus');
+    add('Habits', draft.habitPicks.join(', '), 'habits');
+    add('Movement', draft.fitnessDays + ' days a week of ' + draft.fitnessKind, 'fitness');
+    add('Sleep goal', 'lights out ' + draft.sleepTarget + ' \u00b7 wind down ' + draft.windDown + ' min', 'sleepGoal');
+    add('Effort', (EFFORT.find((e) => e.key === draft.effort) || {}).label || 'Balanced', 'effort');
+    return rows;
+  };
+
+  const openEditor = () => {
+    const list = h('div', { class: 'setup-summary' });
+    let dialog = null;
+    const close = () => { if (dialog) { dialog.close(); dialog.remove(); } };
+    for (const row of answerRows({ fromPreview: true, onPick: (step) => { close(); jump(step, { fromPreview: true }); } })) {
+      row.append(h('span', { class: 'setup-row-action', text: 'Change' }));
+      list.append(row);
+    }
+    dialog = Sheet('Change something', list);
+    return dialog;
+  };
+
+  const summaryRow = (label, value, step, rowOptions = {}) => {
     const row = h('button', { class: 'setup-row', type: 'button' },
       h('span', { class: 'setup-row-label', text: label }),
       h('span', { class: 'setup-row-value', text: value }));
-    row.addEventListener('click', () => jump(step));
+    row.addEventListener('click', () => {
+      if (rowOptions.onPick) rowOptions.onPick(step);
+      else jump(step, rowOptions);
+    });
+    return row;
+  };
+
+  const currentBlocks = () => {
+    if (!Array.isArray(draft.blocks)) {
+      draft.blocks = previewPlan().placed.map((block, index) => ({
+        id: 'ob-' + index,
+        label: block.label,
+        kind: block.kind || 'task',
+        start: block.start,
+        end: block.end,
+        locked: Boolean(block.locked || block.kind === 'class' || block.source === 'lock'),
+      }));
+    }
+    return draft.blocks;
+  };
+
+  const sortBlocks = () => {
+    if (Array.isArray(draft.blocks)) draft.blocks = draft.blocks.slice().sort((a, b) => a.start - b.start);
+  };
+
+  const overlapOf = (blocks) => {
+    const sorted = blocks.slice().sort((a, b) => a.start - b.start);
+    for (let i = 1; i < sorted.length; i += 1) {
+      if (sorted[i].start < sorted[i - 1].end) return sorted[i].label;
+    }
+    return null;
+  };
+
+  // Order, start time and length all end the same way: everything after the
+  // change slides forward to fit. A locked block (a class, a fixed commitment)
+  // keeps its own time and is stepped around, never moved.
+  const shiftFrom = (index) => {
+    const blocks = currentBlocks();
+    let cursor = blocks[index] ? blocks[index].end : 0;
+    for (let i = index + 1; i < blocks.length; i += 1) {
+      const block = blocks[i];
+      if (block.locked) { cursor = Math.max(cursor, block.end); continue; }
+      const length = Math.max(5, block.end - block.start);
+      block.start = Math.max(cursor, block.start < cursor ? cursor : block.start);
+      block.end = Math.min(1440, block.start + length);
+      cursor = block.end;
+    }
+  };
+
+  const reorder = (index, delta) => {
+    const blocks = currentBlocks();
+    const to = index + delta;
+    if (to < 0 || to >= blocks.length || blocks[index].locked) return;
+    const copy = blocks.slice();
+    const moved = copy.splice(index, 1)[0];
+    copy.splice(to, 0, moved);
+    draft.blocks = copy;
+    draft.planEdited = true;
+    const from = Math.min(index, to);
+    const block = copy[from];
+    const length = Math.max(5, block.end - block.start);
+    const previousEnd = copy.slice(0, from).reduce((end, b) => Math.max(end, b.end), parseClock(draft.wake));
+    block.start = Math.max(previousEnd, Math.min(block.start, previousEnd));
+    block.end = Math.min(1440, block.start + length);
+    shiftFrom(from);
+    render();
+  };
+
+  const timeSheet = (index) => {
+    const block = currentBlocks()[index];
+    const input = h('input', { class: 'input', type: 'time', value: formatClock(block.start), 'aria-label': 'Start time for ' + block.label });
+    const body = h('div', { class: 'stack' }, h('label', { class: 'field-label', text: 'Start time' }), input,
+      h('p', { class: 'field-hint', text: 'Blocks after this one move to fit.' }));
+    let dialog = null;
+    body.append(Button('Set time', () => {
+      const minutes = parseClock(input.value || formatClock(block.start));
+      if (Number.isFinite(minutes)) {
+        const length = block.end - block.start;
+        block.start = Math.max(0, Math.min(1440 - length, minutes));
+        block.end = block.start + length;
+        draft.planEdited = true;
+        shiftFrom(index);
+        render();
+      }
+      if (dialog) { dialog.close(); dialog.remove(); }
+    }, { kind: 'primary' }));
+    dialog = Sheet(block.label, body);
+    return dialog;
+  };
+
+  const lengthSheet = (index) => {
+    const block = currentBlocks()[index];
+    const body = h('div', { class: 'stack' }, h('p', { class: 'small dim', text: 'How long is ' + block.label + '?' }));
+    const row = h('div', { class: 'chip-row' });
+    let dialog = null;
+    for (const minutes of [15, 20, 30, 45, 60, 90]) {
+      row.append(Chip(minutes + 'm', {
+        selected: block.end - block.start === minutes,
+        onClick: () => {
+          block.end = Math.min(1440, block.start + minutes);
+          draft.planEdited = true;
+          shiftFrom(index);
+          if (dialog) { dialog.close(); dialog.remove(); }
+          render();
+        },
+      }));
+    }
+    body.append(row);
+    dialog = Sheet('Length', body);
+    return dialog;
+  };
+
+  const addBlock = () => {
+    const name = h('input', { class: 'input', type: 'text', placeholder: 'What is it?', 'aria-label': 'Block name', maxlength: '60' });
+    const mins = h('input', { class: 'input', type: 'number', value: '30', min: '5', max: '240', step: '5', 'aria-label': 'Minutes', inputmode: 'numeric' });
+    const body = h('div', { class: 'stack' },
+      h('label', { class: 'field-label', text: 'Block name' }), name,
+      h('label', { class: 'field-label', text: 'Minutes' }), mins);
+    let dialog = null;
+    body.append(Button('Add block', () => {
+      const label = (name.value || '').trim();
+      if (!label) { name.focus(); return; }
+      const length = Math.max(5, Math.min(240, Number(mins.value) || 30));
+      const blocks = currentBlocks();
+      const last = blocks.reduce((end, block) => Math.max(end, block.end), parseClock(draft.wake));
+      const start = Math.min(1440 - length, Math.max(parseClock(draft.wake), last));
+      draft.blocks = blocks.concat({ id: 'ob-' + Date.now(), label, kind: 'task', start, end: start + length, locked: false });
+      draft.planEdited = true;
+      if (dialog) { dialog.close(); dialog.remove(); }
+      render();
+    }, { kind: 'primary' }));
+    dialog = Sheet('Add a block', body);
+    name.focus();
+    return dialog;
+  };
+
+  const removeBlock = (index) => {
+    draft.blocks = currentBlocks().filter((_, i) => i !== index);
+    draft.planEdited = true;
+    render();
+  };
+
+  const previewRow = (block, index, editable) => {
+    const row = h('div', { class: 'row preview-row' },
+      h('div', { class: 'row-time' }, h('strong', { text: formatClock(block.start) })),
+      h('div', { class: 'row-main' },
+        h('div', { class: 'row-title', text: block.label })));
+    if (!editable) return row;
+    if (block.locked) {
+      row.append(h('span', { class: 'preview-lock', text: 'Locked' }));
+      return row;
+    }
+    const up = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': 'Move ' + block.label + ' up', text: '\u2191' });
+    const down = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': 'Move ' + block.label + ' down', text: '\u2193' });
+    const time = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': 'Change start time of ' + block.label, text: 'Time' });
+    const length = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': 'Change length of ' + block.label, text: (block.end - block.start) + 'm' });
+    const remove = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': 'Remove ' + block.label, text: '\u2715' });
+    up.addEventListener('click', () => reorder(index, -1));
+    down.addEventListener('click', () => reorder(index, 1));
+    time.addEventListener('click', () => timeSheet(index));
+    length.addEventListener('click', () => lengthSheet(index));
+    remove.addEventListener('click', () => removeBlock(index));
+    row.append(h('div', { class: 'preview-tools' }, up, down, time, length, remove));
     return row;
   };
 
   const samplePanel = () => {
-    const { placed } = previewPlan();
-    const panel = h('div', { class: 'preview-panel' });
-    panel.append(h('div', { class: 'preview-head' },
-      h('span', { class: 'preview-badge', text: 'Sample' }),
-      h('span', { class: 'preview-note', text: 'Not saved as yours yet' })));
-    const shown = placed.slice(0, 4);
-    const list = h('div', { class: 'timeline preview-timeline' });
-    if (!shown.length) list.append(h('p', { class: 'ob-hint', text: 'No blocks fit between these times. Go back and widen the day.' }));
-    for (const block of shown) {
-      list.append(h('div', { class: 'row preview-row' },
-        h('div', { class: 'row-time' }, h('strong', { text: formatClock(block.start) })),
-        h('div', { class: 'row-main' }, h('div', { class: 'row-title', text: block.label }))));
+    const edited = draft.planEdited;
+    const blocks = edited ? currentBlocks() : previewPlan().placed;
+    const panel = h('div', { class: 'preview-panel' + (edited ? ' is-edited' : '') });
+    if (edited) {
+      panel.append(h('div', { class: 'preview-head' },
+        h('span', { class: 'preview-badge is-own', text: 'Your plan' }),
+        h('span', { class: 'preview-note', text: 'This is your plan now. Use this plan to save it.' })));
+      panel.append(Button('Add a block', () => addBlock(), { kind: 'ghost' }));
+    } else {
+      panel.append(h('div', { class: 'preview-head' },
+        h('span', { class: 'preview-badge', text: 'Sample' }),
+        h('span', { class: 'preview-note', text: 'Not saved as yours yet' })));
     }
+    const shown = edited ? blocks : blocks.slice(0, 4);
+    const list = h('div', { class: 'timeline preview-timeline' });
+    if (!shown.length) list.append(h('p', { class: 'ob-hint', text: 'No blocks here yet. Add one, or go back and widen the day.' }));
+    shown.forEach((block, index) => list.append(previewRow(block, index, edited)));
     panel.append(list);
-    if (placed.length > shown.length) {
-      const more = placed.length - shown.length;
+    if (edited) {
+      const clash = overlapOf(blocks);
+      if (clash) panel.append(h('p', { class: 'field-hint is-warn', text: 'Two blocks overlap at ' + clash + '. Move one of them.' }));
+      if (blocks.length > 20) panel.append(h('p', { class: 'field-hint is-warn', text: 'More than 20 blocks is a list, not a day. Keep it under 20.' }));
+    } else if (blocks.length > shown.length) {
+      const more = blocks.length - shown.length;
       panel.append(h('p', { class: 'preview-more', text: '+' + more + ' more ' + (more === 1 ? 'block' : 'blocks') + ', at your real times' }));
     }
     return panel;

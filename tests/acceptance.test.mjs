@@ -84,7 +84,10 @@ test('case 7: repeated save -> no duplicate events', async () => {
   await app.markBlock(block.id, 'done');
   await app.markBlock(block.id, 'done');
   await app.markBlock(block.id, 'done');
-  assert.equal(app.state.events.length, 1);
+  // Repeated saves never duplicate the block outcome; the check-in also writes
+  // exactly one sleep entry for the night.
+  assert.equal(app.state.events.filter((e) => e.kind !== 'sleep').length, 1);
+  assert.equal(app.state.events.filter((e) => e.kind === 'sleep').length, 1);
 });
 
 test('case 8: offline reload after installation', (t) => {
@@ -94,6 +97,8 @@ test('case 8: offline reload after installation', (t) => {
 test('case 9: three absent days -> unknown, not missed', async () => {
   const app = await makeApp();
   await app.runCheckin({ date: '2026-12-17', classes: 1, wake: '07:00', bed: '22:00' }, { now: 0 });
+  // Gaps are only offered from the day the person started, never before it.
+  await app.saveProfile({ startDate: '2026-12-17' });
   const gaps = app.gaps();
   assert.ok(gaps.length >= 3);
   for (const date of gaps) assert.equal(app.summaryFor(date).known, 0, date + ' has no known outcomes');

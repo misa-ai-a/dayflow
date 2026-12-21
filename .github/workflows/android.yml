@@ -29,8 +29,10 @@ jobs:
         working-directory: android
         run: |
           VERSION=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -1)
+          CODE=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts | head -1)
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "DAYFLOW version $VERSION"
+          echo "versionCode=$CODE" >> "$GITHUB_OUTPUT"
+          echo "DAYFLOW version $VERSION (versionCode $CODE)"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -76,10 +78,13 @@ jobs:
           if-no-files-found: error
 
       - name: Attach APK to a GitHub Release
+        # Releases only come from main; a manual run on a branch just leaves an
+        # artifact, so a test build never shows up as a download.
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.version.outputs.version }}-build${{ github.run_number }}
-          name: DAYFLOW ${{ steps.version.outputs.version }} (build ${{ github.run_number }})
+          tag_name: v${{ steps.version.outputs.version }}-build${{ steps.version.outputs.versionCode }}
+          name: DAYFLOW ${{ steps.version.outputs.version }} (build ${{ steps.version.outputs.versionCode }})
           body: |
             Signed release build from commit ${{ github.sha }}.
             Signed with the DAYFLOW release key, so it installs over any earlier release build of this app.
