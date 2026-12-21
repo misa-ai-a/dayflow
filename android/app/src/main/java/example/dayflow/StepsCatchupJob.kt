@@ -95,7 +95,7 @@ class StepsCatchupJob : JobService(), SensorEventListener {
     }
 
     override fun onStopJob(params: JobParameters?): Boolean {
-        stopReading()
+        stopReading.run()
         return false
     }
 
@@ -103,7 +103,7 @@ class StepsCatchupJob : JobService(), SensorEventListener {
         if (event.sensor.type != Sensor.TYPE_STEP_COUNTER) return
         val steps = StepsStore.record(this, event.values[0].toLong())
         AlertScheduler.checkSteps(this, steps)
-        stopReading()
+        stopReading.run()
         finish()
     }
 
