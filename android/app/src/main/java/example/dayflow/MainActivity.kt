@@ -38,6 +38,7 @@ class MainActivity : Activity() {
     private lateinit var page: WebView
     private lateinit var loader: WebViewAssetLoader
     private lateinit var updates: UpdateBridge
+    private lateinit var notifications: NotificationsBridge
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -64,6 +65,11 @@ class MainActivity : Activity() {
         // Updates: check, download, install. Results arrive as window.__dayflowUpdate().
         updates = UpdateBridge(this, page)
         page.addJavascriptInterface(updates, "DayflowUpdate")
+        // Local reminders: AlarmManager + notifications, since a WebView has no
+        // Notification API. Inexact alarms, no special permission.
+        notifications = NotificationsBridge(this, page)
+        page.addJavascriptInterface(notifications, "DayflowNotify")
+        notifications.ensureChannel()
         page.webChromeClient = WebChromeClient()
         page.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
@@ -87,7 +93,10 @@ class MainActivity : Activity() {
         if (state != null && page.restoreState(state) != null) {
             // restored the previous page and its history
         } else {
-            page.loadUrl("https://appassets.androidplatform.net/assets/index.html")
+            val route = intent?.getStringExtra(NotificationsBridge.EXTRA_ROUTE)
+            page.loadUrl(
+                "https://appassets.androidplatform.net/assets/index.html" + (route?.let { "#$it" } ?: "")
+            )
         }
     }
 
@@ -129,6 +138,22 @@ class MainActivity : Activity() {
             return true
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == NotificationsBridge.PERMISSION_REQUEST && ::notifications.isInitialized) {
+            notifications.onPermissionResult()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val route = intent.getStringExtra(NotificationsBridge.EXTRA_ROUTE) ?: return
+        page.post {
+            page.evaluateJavascript("window.dayflow && window.dayflow.setView(" + org.json.JSONObject.quote(route) + ")", null)
+        }
     }
 
     @Deprecated("Required to receive the folder picker result")

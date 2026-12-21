@@ -1,0 +1,29 @@
+package example.dayflow
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.util.Log
+
+/**
+ * Alarms do not survive a reboot, so the stored reminder config is replayed.
+ * It is also replayed after an app update, which clears pending alarms too.
+ */
+class BootReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action ?: return
+        if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        val prefs = context.getSharedPreferences(NotificationsBridge.PREFS, Context.MODE_PRIVATE)
+        val config = prefs.getString(NotificationsBridge.KEY_CONFIG, null)
+        if (config.isNullOrBlank()) return
+        try {
+            // The bridge needs an Activity; the scheduling itself only needs a context,
+            // so replay through the shared helper in ReminderScheduler.
+            ReminderScheduler.rescheduleAll(context, config)
+            Log.i(NotificationsBridge.TAG, "rescheduled after $action")
+        } catch (error: Exception) {
+            Log.e(NotificationsBridge.TAG, "reschedule after boot failed", error)
+        }
+    }
+}

@@ -10,7 +10,7 @@ const PRECACHE = [
   './js/core/time.js', './js/core/rules.js', './js/core/student.js', './js/core/days.js', './js/core/contrast.js', './js/core/habits.js',
   './js/core/goals.js', './js/core/sleep.js', './js/core/insights.js', './js/core/progress.js',
   './js/core/backup.js', './js/core/store.js',
-  './js/core/metrics.js', './js/core/i18n.js', './js/core/intent.js', './js/core/screentime.js', './js/core/updates.js',
+  './js/core/metrics.js', './js/core/i18n.js', './js/core/intent.js', './js/core/screentime.js', './js/core/updates.js', './js/core/notifications.js',
   './js/data/habits.js', './js/data/calendar.js', './js/data/student.js', './js/data/tokens.js', './js/gallery.js', './gallery.html',
   './js/ui/dom.js', './js/ui/icons.js', './js/ui/motion.js',
   './js/ui/journal.js',

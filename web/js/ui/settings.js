@@ -5,12 +5,34 @@ import { humanDuration, hoursText, formatClock } from '../core/time.js';
 import { GOALS, STUDY_FOCUS, normalizeIntent, effortLabel } from '../core/intent.js';
 import { renderOnboarding, ROLE_OPTIONS, roleLabel } from './onboarding.js';
 import { renderUpdatesCard } from './updates.js';
+import { available as notifyAvailable, state as notifyState, requestPermission as notifyRequestPermission, sync as notifySync, onNotifyEvent } from '../core/notifications.js';
 
 const THEMES = [
   { id: 'gold', name: 'Obsidian Gold', note: 'Warm and quiet' },
   { id: 'violet', name: 'Midnight Violet', note: 'Cool and luminous' },
   { id: 'monolith', name: 'Monolith', note: 'Black, white, ember' },
 ];
+
+let notifyInfo = null;
+let notifySubscribed = false;
+
+function subscribeNotify(app) {
+  if (notifySubscribed) return;
+  notifySubscribed = true;
+  onNotifyEvent((method, payload) => {
+    if (method === 'scheduled') {
+      const count = (payload.scheduled || []).length;
+      const skipped = (payload.skipped || []).length;
+      notifyInfo = { ...(notifyInfo || {}), message: count + ' reminder(s) scheduled' + (skipped ? ', ' + skipped + ' skipped by quiet hours' : '') + '.' };
+    } else if (method === 'permission') {
+      notifyInfo = { ...(notifyInfo || {}), ...payload, message: payload.permission === 'granted' ? 'Notifications allowed.' : 'Notifications are not allowed yet.' };
+    } else if (method === 'error') {
+      notifyInfo = { ...(notifyInfo || {}), message: payload.message || 'Reminder scheduling failed.' };
+    }
+    if (notifyInfo) { notifyInfo = { ...notifyInfo }; }
+    app.emit();
+  });
+}
 
 export function renderSettings(ctx) {
   const { app, state, T } = ctx;
@@ -156,30 +178,75 @@ export function renderSettings(ctx) {
   appearance.append(h('p', { class: 'field-label', text: T('settings.language') }), langRow);
   wide.append(appearance);
 
-  // reminders
+  // reminders: native alarms in the Android app, honest text in a browser
+  subscribeNotify(app);
   const reminders = Surface(T('settings.notifications'), { subtitle: T('settings.notificationsHint') });
+  if (!notifyAvailable()) {
+    reminders.append(h('p', { class: 'small muted', text: 'Reminders need the Android app: a browser cannot schedule notifications. The due list below still works while the app is open.' }));
+  } else {
+    const info = notifyInfo || notifyState();
+    const granted = info.permission === 'granted';
+    reminders.append(h('div', { class: 'diag-row' }, h('span', { text: 'Notifications' }), h('span', { text: granted ? 'allowed' : 'not allowed yet' })));
+    if (!granted) {
+      reminders.append(Button('Allow notifications', () => { notifyRequestPermission(); }, { small: true }));
+    }
+    const onRow = h('label', { class: 'switch-row' });
+    const onBox = h('input', { type: 'checkbox' });
+    onBox.checked = state.prefs.reminders.enabled === true;
+    onBox.addEventListener('change', async () => {
+      await app.savePrefs({ reminders: { ...state.prefs.reminders, enabled: onBox.checked } });
+      notifySync(app.state.prefs, app.state.profile);
+      app.toast(onBox.checked ? 'Reminders are on' : 'Reminders are off');
+    });
+    onRow.append(h('span', { text: 'Reminders on' }), onBox);
+    reminders.append(onRow);
+
+    for (const [key, label] of [['checkin', 'Daily check-in'], ['evening', 'Evening check-in'], ['habit', 'Habit reminder']]) {
+      const row = h('label', { class: 'switch-row' });
+      const box = h('input', { type: 'checkbox' });
+      box.checked = (state.prefs.reminders.categories || {})[key] === true || (key !== 'habit' && (state.prefs.reminders.categories || {})[key] !== false);
+      box.addEventListener('change', async () => {
+        const categories = { ...(state.prefs.reminders.categories || {}), [key]: box.checked };
+        await app.savePrefs({ reminders: { ...state.prefs.reminders, categories } });
+        notifySync(app.state.prefs, app.state.profile);
+      });
+      row.append(h('span', { text: label }), box);
+      reminders.append(row);
+    }
+
+    const times = h('div', { class: 'form-grid' });
+    times.append(TimeField('Check-in at', state.prefs.reminders.checkinAt || (state.profile && state.profile.wake) || '07:30', async (v) => {
+      await app.savePrefs({ reminders: { ...state.prefs.reminders, checkinAt: v } });
+      notifySync(app.state.prefs, app.state.profile);
+    }));
+    times.append(TimeField('Evening check-in at', state.prefs.reminders.eveningAt || '21:00', async (v) => {
+      await app.savePrefs({ reminders: { ...state.prefs.reminders, eveningAt: v } });
+      notifySync(app.state.prefs, app.state.profile);
+    }));
+    times.append(TimeField('Habit reminder at', state.prefs.reminders.habitAt || '20:00', async (v) => {
+      await app.savePrefs({ reminders: { ...state.prefs.reminders, habitAt: v } });
+      notifySync(app.state.prefs, app.state.profile);
+    }));
+    reminders.append(times);
+
+    const quiet = h('div', { class: 'form-grid' });
+    quiet.append(TimeField('Quiet hours from', state.prefs.reminders.quietFrom || '22:00', async (v) => {
+      await app.setQuietHours(v, state.prefs.reminders.quietTo || '07:00');
+      notifySync(app.state.prefs, app.state.profile);
+    }));
+    quiet.append(TimeField('Quiet hours to', state.prefs.reminders.quietTo || '07:00', async (v) => {
+      await app.setQuietHours(state.prefs.reminders.quietFrom || '22:00', v);
+      notifySync(app.state.prefs, app.state.profile);
+    }));
+    reminders.append(quiet);
+
+    const status = notifyInfo && notifyInfo.message
+      ? notifyInfo.message
+      : (state.prefs.reminders.enabled ? 'Scheduled with Android alarms. Quiet hours are respected.' : 'Reminders are off.');
+    reminders.append(h('p', { class: 'small dim', text: status }));
+  }
   const due = app.currentDay().blocks.filter((b) => b.status === 'skipped' || (!b.status || b.status === 'unknown'));
   reminders.append(h('p', { class: 'small muted', text: 'In-app due list: ' + (due.length ? due.slice(0, 3).map((b) => formatClock(b.start) + ' ' + b.label).join(', ') : 'nothing waiting') }));
-  const remindersOn = state.prefs.reminders.enabled === true;
-  if (remindersOn) {
-    // On means there is a way off, right here.
-    reminders.append(h('p', { class: 'small muted', text: T('settings.notificationsOn') }));
-    reminders.append(Button('Turn off reminders', async () => {
-      await app.savePrefs({ reminders: { ...state.prefs.reminders, enabled: false } });
-      app.toast('Reminders are off');
-    }, { small: true, kind: 'ghost' }));
-  } else {
-    reminders.append(Button(T('settings.enableNotifications'), async () => {
-      if (!('Notification' in window)) { app.toast('This device does not support notifications.'); return; }
-      const result = await Notification.requestPermission();
-      if (result === 'granted') { app.toast(T('settings.notificationsOn')); await app.savePrefs({ reminders: { ...state.prefs.reminders, enabled: true } }); }
-      else app.toast(T('settings.notificationsDenied'), { kind: 'warn' });
-    }, { small: true, kind: 'ghost' }));
-  }
-  const quiet = h('div', { class: 'form-grid' });
-  quiet.append(TimeField('Quiet hours from', state.prefs.reminders.quietFrom || '22:00', (v) => app.setQuietHours(v, state.prefs.reminders.quietTo || '07:00')));
-  quiet.append(TimeField('Quiet hours to', state.prefs.reminders.quietTo || '07:00', (v) => app.setQuietHours(state.prefs.reminders.quietFrom || '22:00', v)));
-  reminders.append(quiet);
   wide.append(reminders);
 
   // backup
