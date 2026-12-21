@@ -589,11 +589,22 @@ class UpdateBridge(
         return status to body
     }
 
+    /** Plain language for the user; the technical text only goes to logcat. */
     private fun describe(error: Throwable): String = when (error) {
         is UpdateException -> error.message ?: "Update failed."
-        is java.net.UnknownHostException -> "No network connection."
-        is java.net.SocketTimeoutException -> "The connection timed out."
-        else -> error.message ?: error.javaClass.simpleName
+        is java.net.UnknownHostException -> "Internet se connect nahi ho paya. Net check karke phir try karo."
+        is java.net.SocketTimeoutException -> "Connection slow hai ya time out ho gaya. Thodi der baad try karo."
+        is java.net.ConnectException -> "Internet se connect nahi ho paya. Net check karke phir try karo."
+        is SecurityException -> "Internet se connect nahi ho paya. Net check karke phir try karo."
+        is javax.net.ssl.SSLException -> "Secure connection nahi ban paya. Thodi der baad try karo."
+        else -> {
+            val text = error.message ?: ""
+            when {
+                text.contains("Permission denied", ignoreCase = true) -> "Internet se connect nahi ho paya. Net check karke phir try karo."
+                text.contains("Unable to resolve host", ignoreCase = true) -> "Internet se connect nahi ho paya. Net check karke phir try karo."
+                else -> "Update check nahi ho paya. Thodi der baad try karo."
+            }
+        }
     }
 
     private fun emit(method: String, payload: Any) {

@@ -1359,3 +1359,6 @@ html, body { overflow-x: clip; }
 /* Screen time card: label left, duration right, one row per app. */
 .screen-apps { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
 .screen-apps li { display: flex; justify-content: space-between; gap: 12px; font-size: 0.9rem; }
+
+/* One inline error line, used instead of a toast plus a box. */
+.error-text { color: var(--danger, #e5484d); }

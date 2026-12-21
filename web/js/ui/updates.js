@@ -13,7 +13,7 @@
  * version of this same package.
  */
 import { h, clear } from './dom.js';
-import { Surface, Button, TextField, Alert, EmptyState } from './components.js';
+import { Surface, Button, TextField, EmptyState } from './components.js';
 import {
   available, currentVersion, canInstall, openInstallSettings,
   requestCheck, requestInstall, cancelDownload, onUpdateEvent,
@@ -116,7 +116,11 @@ export function renderUpdatesCard(ctx) {
     if (view.latest) body.append(row('Latest', (view.latest.version || 'unknown') + (view.latest.tag ? ' · ' + view.latest.tag : '')));
     body.append(row('Saved to', location.mode === 'folder' ? location.label : 'App storage'));
 
-    body.append(h('p', { class: 'small' + (view.phase === 'error' ? '' : ' dim'), text: view.message || 'Not checked yet.' }));
+    body.append(h('p', {
+      class: 'small' + (view.phase === 'error' ? ' error-text' : ' dim'),
+      role: view.phase === 'error' ? 'alert' : undefined,
+      text: view.message || 'Not checked yet.',
+    }));
 
     if (view.phase === 'downloading') {
       if (view.progress != null) {
@@ -157,7 +161,6 @@ export function renderUpdatesCard(ctx) {
     }
     body.append(actions);
 
-    if (view.phase === 'error') body.append(Alert('warn', view.message));
 
     // Where to save
     const where = h('details', { class: 'advanced', open: false });

@@ -13,6 +13,14 @@
         tools:ignore="ProtectedPermissions" />
 
     <!--
+      The update check and the APK download are the only network the app uses.
+      Without this the WebView and the updater both fail with "Permission denied
+      (missing INTERNET permission?)". The page itself still cannot reach the
+      network: its CSP is default-src 'self' and every off-origin link is dropped.
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!--
       In-app update: DAYFLOW downloads a newer APK from its own release feed and
       hands it to the system installer. Android still asks the user to allow
       installs from DAYFLOW the first time.
