@@ -1,9 +1,10 @@
 /** Settings: profile, goals, tracking, appearance, reminders, backup, privacy, diagnostics. */
 import { h } from './dom.js';
 import { trackerList, trackerOn } from '../core/trackers.js';
-import { ALERT_CAP, applyNotifications, notificationSpec, alertBridge, alertPermission, alertPlan } from '../core/notify.js';
+import { ALERT_CAP, applyNotifications, notificationSpec, alertBridge, alertPermission, alertPlan, reminderTimes } from '../core/notify.js';
 import { Surface, PageHeader, Button, Chip, Alert, TextField, NumberField, TimeField, SelectField, Sheet, EmptyState } from './components.js';
 import { humanDuration, hoursText, formatClock } from '../core/time.js';
+import { stepsState } from '../core/steps.js';
 import { GOALS, STUDY_FOCUS, normalizeIntent, effortLabel } from '../core/intent.js';
 import { renderOnboarding, ROLE_OPTIONS, roleLabel } from './onboarding.js';
 
@@ -115,18 +116,36 @@ export function renderSettings(ctx) {
   const trackerRows = h('div', { class: 'switch-list' });
   for (const tracker of trackerList()) {
     const row = h('label', { class: 'switch-row' });
+    const on = trackerOn(state.prefs, tracker.key);
+    // An off-by-default row says why it is off, so the list never looks half-set-up.
     const main = h('span', { class: 'tracker-main' },
       h('span', { class: 'tracker-name', text: tracker.label }),
-      h('span', { class: 'tracker-note', text: tracker.note }));
+      h('span', { class: 'tracker-note', text: !on && tracker.offNote ? tracker.offNote : tracker.note }));
     const badge = h('span', { class: 'badge badge-' + tracker.mode, text: tracker.mode === 'auto' ? 'Auto' : 'Manual' });
     const box = h('input', { type: 'checkbox' });
-    box.checked = trackerOn(state.prefs, tracker.key);
+    box.checked = on;
     box.addEventListener('change', () => app.setTracking(tracker.key, box.checked));
     const right = h('span', { class: 'tracker-right' }, badge, box);
     row.append(main, right);
     trackerRows.append(row);
   }
   tracking.append(trackerRows);
+
+  // Steps stop on phones that pause background work. The row only appears where
+  // that is the likely cause: an OEM phone, or steps that are not counting.
+  const stepsBridge = typeof window !== 'undefined' ? window.DayflowSteps : null;
+  const stepsReading = stepsState();
+  const oem = /xiaomi|redmi|poco|oppo|vivo|realme|oneplus|iqoo|infinix|tecno/i.test((typeof navigator !== 'undefined' && navigator.userAgent) || '');
+  const stepsQuiet = !stepsReading || stepsReading.permission !== 'granted' || stepsReading.watching !== true;
+  if (stepsBridge && typeof stepsBridge.openBatterySettings === 'function' && (oem || stepsQuiet)) {
+    const battery = h('div', { class: 'stack' });
+    battery.append(h('p', { class: 'tracker-name', text: T('settings.batteryTitle') }));
+    battery.append(h('p', { class: 'tracker-note', text: T('settings.batteryBody') }));
+    battery.append(Button(T('settings.batteryAction'), () => {
+      try { stepsBridge.openBatterySettings(); } catch (error) { /* nothing to open on this phone */ }
+    }, { small: true, kind: 'ghost' }));
+    tracking.append(h('div', { class: 'surface-note' }, battery));
+  }
   wide.append(tracking);
 
   // appearance
@@ -192,19 +211,32 @@ export function renderSettings(ctx) {
   } else if (state.prefs.reminders.enabled === true) {
     reminders.append(h('p', { class: 'small muted', text: T('settings.notificationsOn') }));
   }
+  // Exactness is a second, separate permission on Android 12+. Without it the
+  // alarms still fire, only a few minutes late, and the person deserves to know
+  // which of the two they are getting.
+  if (bridge) {
+    const exact = alertPermission().exactAlarms;
+    if (exact === false) {
+      reminders.append(Alert('warn', T('settings.exactOff'), Button(T('settings.exactAction'), () => {
+        try { if (typeof bridge.exactAlarmSettings === 'function') bridge.exactAlarmSettings(); } catch (error) { /* the system screen may be missing */ }
+      }, { small: true, kind: 'primary' })));
+    } else if (exact === true) {
+      reminders.append(h('p', { class: 'small dim', text: T('settings.exactOn') }));
+    }
+  }
   // Every kind has its own switch. The list is the promise: the user can see
   // everything the app would ever say, and turn any of it off here.
   const spec = notificationSpec(state.prefs);
   const kinds = [
-    ['morning', 'Subah ka brief'],
-    ['blockSoon', 'Block se 5 min pehle'],
-    ['blockMissed', 'Block chhoot gaya'],
-    ['habit', 'Habit ka reminder'],
-    ['evening', 'Shaam ka check'],
-    ['night', 'Raat ka check-in'],
-    ['streak', 'Streak risk'],
-    ['steps', 'Steps milestone'],
-    ['weekly', 'Hafte ka summary'],
+    ['morning', T('notify.labelMorning')],
+    ['blockSoon', T('notify.labelBlockSoon')],
+    ['blockMissed', T('notify.labelBlockMissed')],
+    ['habit', T('notify.labelHabit')],
+    ['evening', T('notify.labelEvening')],
+    ['night', T('notify.labelNight')],
+    ['streak', T('notify.labelStreak')],
+    ['steps', T('notify.labelSteps')],
+    ['weekly', T('notify.labelWeekly')],
   ];
   const saveNotifications = async (next) => {
     const merged = { ...notificationSpec(state.prefs), ...next };
@@ -234,6 +266,20 @@ export function renderSettings(ctx) {
   quiet.append(TimeField(T('ui.quietFrom'), state.prefs.reminders.quietFrom || '22:00', (v) => app.setQuietHours(v, state.prefs.reminders.quietTo || '07:00')));
   quiet.append(TimeField(T('ui.quietTo'), state.prefs.reminders.quietTo || '07:00', (v) => app.setQuietHours(state.prefs.reminders.quietFrom || '22:00', v)));
   reminders.append(h('p', { class: 'field-label', text: 'Quiet hours' }), quiet);
+
+  // The times are the person's, not the app's: the evening check and the weekly
+  // summary are set here, the morning follows their wake time, and the night and
+  // streak warnings follow their bedtime.
+  const times = reminderTimes(state);
+  const replan = async (patch) => {
+    await app.savePrefs({ reminders: { ...state.prefs.reminders, ...patch } });
+    applyNotifications(state.prefs, state.locale, alertPlan(state, state.locale, { days: 3 }));
+  };
+  const when = h('div', { class: 'form-grid' });
+  when.append(TimeField('Shaam ka check', times.evening, (v) => { replan({ evening: v }); }));
+  when.append(TimeField('Hafte ka summary', times.weekly, (v) => { replan({ weekly: v }); }));
+  reminders.append(h('p', { class: 'field-label', text: 'Kab bheje' }), when);
+  reminders.append(h('p', { class: 'small dim', text: 'Subah ' + times.wake + ' (uthne ke time), raat ' + times.night + ' aur streak ' + times.streak + ' (sone se pehle), weekly Sunday ' + times.weekly + '.' }));
 
   const volumeRow = h('div', { class: 'row-flex' });
   for (const [value, label] of [['kam', 'Kam'], ['normal', 'Normal'], ['zyada', 'Zyada']]) {

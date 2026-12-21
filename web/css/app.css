@@ -78,14 +78,26 @@ p:last-child { margin-bottom: 0; }
   backdrop-filter: blur(var(--chrome-blur)) saturate(var(--chrome-sat));
   -webkit-backdrop-filter: blur(var(--chrome-blur)) saturate(var(--chrome-sat));
 }
-/* scroll edge under the bar instead of a hard rule */
+/* scroll edge under the bar instead of a hard rule. It only appears once the
+   page has scrolled, so a heading at rest is never dimmed by it. */
 .appbar::after {
   content: "";
   position: absolute; left: 0; right: 0; top: 100%;
-  height: 16px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 62%, transparent), transparent);
+  height: 14px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 78%, transparent), transparent);
+  opacity: 0;
+  transition: opacity 160ms var(--ease);
   pointer-events: none;
 }
+body.is-scrolled .appbar::after { opacity: 1; }
+/* Once something is under the bar it stops being see-through: a heading that
+   scrolls past is either fully on screen or fully behind a solid edge, never a
+   ghost showing through the glass. */
+body.is-scrolled { --chrome-fill: 100%; }
+.appbar { transition: background-color 180ms var(--ease), backdrop-filter 180ms var(--ease), -webkit-backdrop-filter 180ms var(--ease); }
+body.is-scrolled .appbar { backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 0 1px 0 var(--line); }
+html { scroll-padding-top: calc(64px + env(safe-area-inset-top, 0px)); }
+.surface, .page-head { scroll-margin-top: calc(60px + env(safe-area-inset-top, 0px)); }
 .brand {
   display: flex; align-items: center; gap: 8px;
   font: inherit; font-size: 12px; font-weight: var(--fw-semibold);
@@ -416,7 +428,9 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline
   border-radius: var(--radius-pill); padding: 1px 7px; line-height: 1.6;
 }
 .row-menu { position: relative; }
-.row-menu > .btn { width: 34px; min-height: 34px; border-color: transparent; color: var(--text-dim); }
+.row-menu > .btn { width: 44px; min-height: 44px; padding: 0; border-color: transparent; color: var(--text-dim); display: inline-flex; align-items: center; justify-content: center; }
+.row-menu > .btn svg { width: 18px; height: 18px; overflow: visible; flex: none; }
+.row-end { flex: none; }
 .menu {
   position: absolute; right: 0; top: calc(100% + 6px); z-index: 40;
   min-width: 190px; padding: 6px; display: flex; flex-direction: column; gap: 1px;
@@ -1753,7 +1767,51 @@ dialog.sheet:focus, dialog.sheet:focus-visible { outline: none; }
 @media (max-width: 360px) {
   .row { gap: var(--space-2); }
   .row-end { gap: 0; }
-  .row-check { width: 32px; height: 32px; }
-  .row-menu > .btn { width: 30px; min-height: 30px; }
+  .row-check { width: 34px; height: 34px; }
   .row-title { font-size: var(--fs-3); }
 }
+
+/* ---- Plan: the week at a glance ---- */
+.week-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.week-day {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 8px 2px 8px; min-height: 96px; border-radius: var(--radius-2);
+  background: transparent; border: 1px solid transparent; color: inherit;
+}
+.week-day-dow { font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-dim); font-weight: var(--fw-medium); }
+.week-day-num { font-size: var(--fs-3); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.week-day-bars { display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; height: 50px; width: 100%; padding: 0 3px; }
+.week-bar { border-radius: 2px; background: color-mix(in srgb, var(--text) 16%, transparent); min-height: 3px; }
+.week-bar.is-done { background: var(--accent); }
+.week-bar.is-locked { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.week-day-rest { height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.week-day[aria-current="date"] { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.week-day[aria-current="date"] .week-day-num { color: var(--accent); }
+.week-day:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.week-note { margin: var(--space-2) 0 0; font-size: var(--fs-1); color: var(--text-dim); line-height: 1.4; }
+
+/* ---- Journal: same surface language as the rest ---- */
+.journal-today { padding: var(--space-1) 0 var(--space-4); }
+.journal-today + .surface-head { border-top: 1px solid var(--line); padding-top: var(--space-4); }
+.journal-read { margin: 0 0 var(--space-3); font-size: var(--fs-4); line-height: 1.45; }
+.journal-read.muted { color: var(--text-muted); font-size: var(--fs-3); }
+.journal-mood-line { margin: 0 0 var(--space-2); font-size: 11.5px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--accent); font-weight: var(--fw-semibold); }
+.journal-labels { display: flex; gap: var(--space-2); flex-wrap: wrap; margin: 0 0 var(--space-4); }
+.journal-label { font-size: var(--fs-1); color: var(--text-dim); border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; }
+.journal-list { display: flex; flex-direction: column; }
+.journal-entry { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; gap: var(--space-2); align-items: start; width: 100%; padding: var(--space-3) 0; border: 0; border-top: 1px solid var(--line); background: transparent; color: inherit; text-align: left; }
+.journal-entry:first-child { border-top: 0; }
+.journal-entry:active { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.journal-entry-date { display: flex; flex-direction: column; gap: 1px; font-variant-numeric: tabular-nums; }
+.journal-entry-day { font-size: var(--fs-3); font-weight: var(--fw-semibold); letter-spacing: -0.01em; }
+.journal-entry-wd { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); }
+.journal-entry-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.journal-entry-title { font-size: var(--fs-3); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.journal-entry-meta { font-size: var(--fs-1); color: var(--text-dim); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.journal-entry-mood { font-size: 11.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-dim); white-space: nowrap; }
+.journal-sheet-label { margin: 0; font-size: 11.5px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--text-dim); font-weight: var(--fw-semibold); }
+.journal-sheet-text { margin: 0 0 var(--space-4); font-size: var(--fs-4); line-height: 1.45; }
+.journal-read-sheet { padding-bottom: var(--space-2); }
+
+/* a note that belongs to the surface above it, not a card of its own */
+.surface-note { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }

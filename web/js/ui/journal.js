@@ -4,29 +4,32 @@
  * by date and readable later.
  */
 import { h } from './dom.js';
-import { PageHeader, Button, Meter, EmptyState, Sheet } from './components.js';
+import { PageHeader, Button, Meter, EmptyState, Sheet, Surface } from './components.js';
 
 export const JOURNAL_PROMPTS = [
   {
     key: 'best',
     label: 'Best moment',
+    chip: 'Best moment',
     question: 'What was the best moment today?',
-    hint: 'One minute of the day you would keep.',
-    placeholder: 'Today, the good part was…',
+    hint: 'Din ka ek minute jo rakhna chaho.',
+    placeholder: 'Aaj ka best part tha…',
   },
   {
     key: 'improve',
     label: 'One improvement',
+    chip: 'Ek improvement',
     question: 'One thing you would change?',
-    hint: 'One. Not a list.',
-    placeholder: 'If I ran today again, I would…',
+    hint: 'Ek cheez. List nahi.',
+    placeholder: 'Aaj dobara hota to main…',
   },
   {
     key: 'tomorrow',
     label: 'Tomorrow',
+    chip: 'Kal ki pehli cheez',
     question: 'Tomorrow’s first thing?',
-    hint: 'The first move, before the day gets loud.',
-    placeholder: 'Tomorrow starts with…',
+    hint: 'Pehla kaam, din shuru hone se pehle.',
+    placeholder: 'Kal shuru hota hai…',
   },
 ];
 
@@ -110,7 +113,7 @@ function renderWrite(ctx, view, repaint, onExit, onSaved) {
   const last = view.step === STEPS - 1;
 
   const top = h('div', { class: 'journal-top' });
-  top.append(h('span', { class: 'journal-count', text: last ? 'Last one' : (view.step + 1) + ' of ' + STEPS }));
+  top.append(h('span', { class: 'journal-count', text: last ? 'Aakhri' : (view.step + 1) + ' / ' + STEPS }));
   top.append(h('span', { class: 'journal-day', text: shortDate(draft.date) }));
   const exit = h('button', { class: 'journal-exit', type: 'button', 'aria-label': 'Leave the entry' });
   exit.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
@@ -136,7 +139,7 @@ function renderWrite(ctx, view, repaint, onExit, onSaved) {
   };
 
   if (view.step === 0) {
-    body.append(h('p', { class: 'journal-eyebrow', text: T('ui.howFeel') }));
+    body.append(h('p', { class: 'journal-eyebrow', text: 'How it felt' }));
     body.append(h('h1', { class: 'journal-q', text: T('ui.firstMood') }));
     const moods = h('div', { class: 'journal-moods' });
     for (const symbol of JOURNAL_MOODS) {
@@ -185,7 +188,7 @@ function renderWrite(ctx, view, repaint, onExit, onSaved) {
   else foot.append(Button(T('ui.close'), onExit, { kind: 'ghost' }));
   foot.append(h('span', { class: 'spacer' }));
   if (view.step > 0 && !last) foot.append(Button(T('ui.skip'), () => { view.step += 1; repaint(); }, { kind: 'ghost', small: true }));
-  foot.append(Button(last ? 'Save entry' : 'Next', () => {
+  foot.append(Button(last ? 'Entry save karo' : 'Aage', () => {
     if (last) save();
     else { view.step += 1; repaint(); }
   }, { kind: 'primary' }));
@@ -205,6 +208,9 @@ function renderRead(ctx, options) {
   const todays = app.journalFor(today);
   wide.append(PageHeader('Journal', { kicker: longDate(today) }));
 
+  // One surface for the whole screen, like every other tab: today on top, the
+  // earlier entries under a hairline. No card inside a card.
+  const surface = Surface('', { className: 'journal-surface' });
   const todayBlock = h('div', { class: 'journal-today' });
   todayBlock.append(h('p', { class: 'journal-eyebrow', text: T('ui.today') }));
   const hasToday = Boolean(todays && todays.fields && (todays.fields.best || todays.fields.improve || todays.fields.tomorrow || todays.fields.mood));
@@ -213,7 +219,7 @@ function renderRead(ctx, options) {
     if (fields.mood || fields.emoji) todayBlock.append(h('p', { class: 'journal-mood-line', text: fields.mood || fields.emoji }));
     if (fields.best) todayBlock.append(h('p', { class: 'journal-read', text: fields.best }));
     if (fields.improve) todayBlock.append(h('p', { class: 'journal-read muted', text: fields.improve }));
-    if (fields.tomorrow) todayBlock.append(h('p', { class: 'journal-read muted', text: T('ui.tomorrowLine', { text: fields.tomorrow }) }));
+    if (fields.tomorrow) todayBlock.append(h('p', { class: 'journal-read muted', text: 'Kal: ' + fields.tomorrow }));
     const row = h('div', { class: 'row-flex' });
     row.append(Button(T('ui.editToday'), () => options.onWrite(today), { small: true, kind: 'ghost' }));
     row.append(Button(T('ui.openEntry'), () => openEntry(ctx, todays), { small: true, kind: 'ghost' }));
@@ -222,15 +228,15 @@ function renderRead(ctx, options) {
     todayBlock.append(h('h1', { class: 'journal-prompt', text: T('ui.oneMinute') }));
     todayBlock.append(h('p', { class: 'journal-hint', text: T('ui.journalHint') }));
     const labels = h('div', { class: 'journal-labels' });
-    for (const prompt of JOURNAL_PROMPTS) labels.append(h('span', { class: 'journal-label', text: prompt.label }));
+    for (const prompt of JOURNAL_PROMPTS) labels.append(h('span', { class: 'journal-label', text: prompt.chip || prompt.label }));
     todayBlock.append(labels);
-    todayBlock.append(Button('Write today’s entry', () => options.onWrite(today), { kind: 'primary' }));
+    todayBlock.append(Button('Aaj ki entry likho', () => options.onWrite(today), { kind: 'primary' }));
   }
-  wide.append(todayBlock);
+  surface.append(todayBlock);
 
-  wide.append(h('div', { class: 'surface-head journal-history-head' }, h('h2', { class: 'surface-title', text: T('ui.earlier') }), h('span', { class: 'surface-aside', text: history.length ? String(history.length) : '' })));
+  surface.append(h('div', { class: 'surface-head journal-history-head' }, h('h2', { class: 'surface-title', text: 'Earlier entries' }), h('span', { class: 'surface-aside', text: history.length ? String(history.length) : '' })));
   if (!history.length) {
-    wide.append(EmptyState('Nothing here yet. The first entry takes a minute, and it stays on this device.'));
+    surface.append(EmptyState('Abhi ek bhi entry nahi. Pehli entry ek minute legi, aur phone par hi rahegi.'));
   } else {
     const list = h('div', { class: 'journal-list' });
     for (const entry of history) {
@@ -240,18 +246,19 @@ function renderRead(ctx, options) {
         h('span', { class: 'journal-entry-day', text: shortDate(entry.date) }),
         h('span', { class: 'journal-entry-wd', text: weekdayOf(entry.date) }));
       const mid = h('span', { class: 'journal-entry-main' });
-      mid.append(h('span', { class: 'journal-entry-title', text: fields.best || 'Entry' }));
+      mid.append(h('span', { class: 'journal-entry-title', text: fields.best || (fields.improve || 'Sirf mood likha') }));
       const meta = [];
       if (fields.improve) meta.push(fields.improve);
-      if (fields.tomorrow) meta.push('Next: ' + fields.tomorrow);
+      if (fields.tomorrow) meta.push('Kal: ' + fields.tomorrow);
       if (meta.length) mid.append(h('span', { class: 'journal-entry-meta', text: meta.join(' · ') }));
       row.append(left, mid);
       if (fields.mood || fields.emoji) row.append(h('span', { class: 'journal-entry-mood', text: fields.mood || fields.emoji }));
       row.addEventListener('click', () => openEntry(ctx, entry));
       list.append(row);
     }
-    wide.append(list);
+    surface.append(list);
   }
+  wide.append(surface);
 
   return wrap;
 }
@@ -269,8 +276,8 @@ function openEntry(ctx, entry) {
   }
   if (!fields.best && !fields.improve && !fields.tomorrow) body.append(h('p', { class: 'muted', text: T('ui.moodOnly') }));
   const row = h('div', { class: 'row-flex' });
-  row.append(Button('Close', () => { const dialog = document.querySelector('dialog.sheet'); if (dialog) dialog.close(); }, { kind: 'ghost' }));
-  row.append(Button('Delete', async () => {
+  row.append(Button('Band karo', () => { const dialog = document.querySelector('dialog.sheet'); if (dialog) dialog.close(); }, { kind: 'ghost' }));
+  row.append(Button('Delete karo', async () => {
     await app.deleteJournal(entry.date);
     const dialog = document.querySelector('dialog.sheet');
     if (dialog) dialog.close();

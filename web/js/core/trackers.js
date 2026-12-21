@@ -5,17 +5,17 @@
  */
 export const TRACKERS = Object.freeze([
   { key: 'steps', label: 'Steps', mode: 'auto', note: 'Phone ka counter' },
-  { key: 'movement', label: 'Movement', mode: 'auto', note: 'Steps aur walk blocks' },
+  { key: 'movement', label: 'Movement', mode: 'auto', note: 'Walk block, warna walking habit' },
   { key: 'study', label: 'Study', mode: 'auto', note: 'Timer aur class blocks' },
-  { key: 'screen', label: 'Screen time', mode: 'auto', note: 'Usage access' },
+  { key: 'screen', label: 'Screen time', mode: 'auto', note: 'Usage access', offNote: 'Permission chahiye, isliye default off' },
   { key: 'sleep', label: 'Sleep', mode: 'manual', note: 'Raat ka check-in' },
   { key: 'habits', label: 'Habits', mode: 'manual', note: 'Aadat tab' },
   { key: 'journal', label: 'Journal', mode: 'manual', note: 'Do line, raat ko' },
   { key: 'mood', label: 'Mood', mode: 'manual', note: 'Check-in' },
   { key: 'energy', label: 'Energy', mode: 'manual', note: 'Check-in' },
-  { key: 'water', label: 'Water', mode: 'manual', note: 'Jab yaad rahe' },
-  { key: 'weight', label: 'Weight', mode: 'manual', note: 'Hafte me ek baar' },
-  { key: 'food', label: 'Food', mode: 'manual', note: 'Khaane ke baad' },
+  { key: 'water', offNote: 'Optional hai, jab chahiye tab on karo', label: 'Water', mode: 'manual', note: 'Jab yaad rahe' },
+  { key: 'weight', offNote: 'Optional hai, jab chahiye tab on karo', label: 'Weight', mode: 'manual', note: 'Hafte me ek baar' },
+  { key: 'food', offNote: 'Optional hai, jab chahiye tab on karo', label: 'Food', mode: 'manual', note: 'Khaane ke baad' },
 ]);
 
 export const TRACKER_DEFAULTS = Object.freeze({

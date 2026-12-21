@@ -19,6 +19,8 @@ export const ICONS = {
   list: svg('<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4.5" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1" fill="currentColor" stroke="none"/>'),
   repeat: svg('<path d="M4 9a5 5 0 0 1 5-5h8"/><path d="M17 1.5 20.5 4 17 6.5"/><path d="M20 15a5 5 0 0 1-5 5H7"/><path d="M7 22.5 3.5 20 7 17.5"/>'),
   spark: svg('<path d="M12 3.5 13.8 9l5.7 1.8-5.7 1.8L12 18l-1.8-5.4L4.5 10.8 10.2 9z"/>'),
+  'chevron-left': svg('<path d="M14.5 5.5 8 12l6.5 6.5"/>'),
+  'chevron-right': svg('<path d="M9.5 5.5 16 12l-6.5 6.5"/>'),
   moon: svg('<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>'),
 };
 

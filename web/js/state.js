@@ -133,7 +133,8 @@ export function createApp(env) {
    */
   function syncDevice(locale = state.locale) {
     try {
-      applyNotifications(state.prefs, locale, alertPlan(state, locale));
+      // Three days, not one: a day the app is never opened still needs its reminders.
+      applyNotifications(state.prefs, locale, alertPlan(state, locale, { days: 3 }));
       pushStepNotificationText(locale);
     } catch (error) {
       // Notifications must never stop the app from starting.

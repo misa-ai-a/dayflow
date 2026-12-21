@@ -31,7 +31,7 @@ function blockMinutes(state, date, matcher, kinds) {
  * event list once per day per metric is what made the tab take a second on a
  * phone: 90 days x 6 metrics x every event.
  */
-let eventIdx = { state: null, rev: null, sleep: new Map(), habitDone: new Map(), activeHabits: 0 };
+let eventIdx = { state: null, rev: null, sleep: new Map(), habitDone: new Map(), habitStatus: new Map(), habitValue: new Map(), activeHabits: 0 };
 
 function eventIndex(state) {
   if (eventIdx.state === state && eventIdx.rev === state.rev) return eventIdx;
@@ -39,15 +39,45 @@ function eventIndex(state) {
   const activeIds = new Set(active.map((habit) => habit.id));
   const sleep = new Map();
   const habitDone = new Map();
+  const habitStatus = new Map();
+  const habitValue = new Map();
   for (const event of state.events || []) {
     if (!event || !event.date) continue;
     if (event.kind === 'sleep' && Number.isFinite(event.value)) sleep.set(event.date, Number(event.value));
-    if (event.status === 'done' && event.habitId && activeIds.has(event.habitId)) {
-      habitDone.set(event.date, (habitDone.get(event.date) || 0) + 1);
+    if (event.habitId && activeIds.has(event.habitId)) {
+      if (event.status === 'done') habitDone.set(event.date, (habitDone.get(event.date) || 0) + 1);
+      if (!habitStatus.has(event.date)) habitStatus.set(event.date, new Map());
+      habitStatus.get(event.date).set(event.habitId, event.status);
+      if (Number.isFinite(Number(event.value))) {
+        if (!habitValue.has(event.date)) habitValue.set(event.date, new Map());
+        habitValue.get(event.date).set(event.habitId, Number(event.value));
+      }
     }
   }
-  eventIdx = { state, rev: state.rev, sleep, habitDone, activeHabits: active.length };
+  eventIdx = { state, rev: state.rev, sleep, habitDone, habitStatus, habitValue, activeHabits: active.length };
   return eventIdx;
+}
+
+/**
+ * Walking and Movement measure the same thing. One of them has to own the
+ * number, so Movement does: minutes from a done walk/move block when there is
+ * one, otherwise the minutes the person logged on the walking habit. Steps
+ * stay their own count on their own row - a step is not a minute.
+ */
+export function linkedMovementHabit(state) {
+  return (state.habits || []).find((habit) => !habit.archivedAt
+    && (habit.unit || '') === 'min' && /walk|move/i.test(habit.label || '')) || null;
+}
+
+export function movementFor(state, date) {
+  const blocks = blockMinutes(state, date, MOVE, ['movement']);
+  const habit = linkedMovementHabit(state);
+  const habitMinutes = habit ? (eventIndex(state).habitValue.get(date) || new Map()).get(habit.id) : null;
+  const habitTarget = habit ? Math.max(1, Number(habit.target || 0)) || null : null;
+  const planned = blocks.planned || habitTarget || null;
+  if (blocks.done > 0) return { minutes: blocks.done, source: 'blocks', planned, logged: true };
+  if (habitMinutes != null) return { minutes: habitMinutes, source: 'habit', planned, logged: true };
+  return { minutes: null, source: null, planned, logged: blocks.logged };
 }
 
 function sleepMinutes(state, date) {
@@ -65,7 +95,16 @@ function journalDone(state, date) {
 function habitsDone(state, date) {
   const index = eventIndex(state);
   if (!index.activeHabits) return null;
-  return { done: index.habitDone.get(date) || 0, total: index.activeHabits };
+  const linked = linkedMovementHabit(state);
+  const movedByBlock = linked ? blockMinutes(state, date, MOVE, ['movement']).done > 0 : false;
+  let done = index.habitDone.get(date) || 0;
+  // A walk done as a block already satisfies the walking habit: the person
+  // does not have to log the same walk a second time.
+  if (linked && movedByBlock) {
+    const status = (index.habitStatus.get(date) || new Map()).get(linked.id);
+    if (status !== 'done') done += 1;
+  }
+  return { done, total: index.activeHabits };
 }
 
 /**
@@ -82,6 +121,7 @@ function buildMetricDefs(state) {
   const hasStudyBlocks = Object.keys(state.days || {}).some((date) => blocksOf(state.days[date]).some((b) => STUDY.test(b.label || '') || b.kind === 'class'));
   const hasFocusBlocks = Object.keys(state.days || {}).some((date) => blocksOf(state.days[date]).some((b) => FOCUS.test(b.label || '')));
   const hasMoveBlocks = Object.keys(state.days || {}).some((date) => blocksOf(state.days[date]).some((b) => MOVE.test(b.label || '') || b.kind === 'movement'));
+  const hasWalkHabit = Boolean(linkedMovementHabit(state));
   const hasSleep = (state.events || []).some((e) => e.kind === 'sleep');
   const hasHabits = (state.habits || []).some((habit) => !habit.pausedAt && !habit.archivedAt);
   const hasJournal = state.prefs && state.prefs.tracking && state.prefs.tracking.journal;
@@ -123,15 +163,16 @@ function buildMetricDefs(state) {
       format: (value) => humanDuration(value),
     });
   }
-  if (hasMoveBlocks) {
+  if (hasMoveBlocks || hasWalkHabit) {
     defs.push({
       key: 'movement',
       label: 'Movement',
       unit: 'min',
       target: null,
-      read: (date) => blockMinutes(state, date, MOVE, ['movement']).done,
-      planned: (date) => blockMinutes(state, date, MOVE, ['movement']).planned,
-      logged: (date) => blockMinutes(state, date, MOVE, ['movement']).logged,
+      read: (date) => movementFor(state, date).minutes,
+      planned: (date) => movementFor(state, date).planned,
+      logged: (date) => movementFor(state, date).logged,
+      source: (date) => movementFor(state, date).source,
       format: (value) => humanDuration(value),
     });
   }

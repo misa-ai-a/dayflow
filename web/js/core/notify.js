@@ -13,6 +13,7 @@
  * reminders. Nothing here throws.
  */
 import { t } from './i18n.js';
+import { addDays } from './time.js';
 
 /** Native type names, in the order the priority table lists them. */
 export const ALERT_TYPES = Object.freeze(['morning', 'blockSoon', 'blockMissed', 'habit', 'evening', 'night', 'streak', 'steps', 'weekly']);
@@ -87,16 +88,46 @@ const weekdayIndex = (date) => {
   return Number.isFinite(parsed.getTime()) ? parsed.getDay() : 0;
 };
 
+const CLOCK = /^([01]?\d|2[0-3]):([0-5]\d)$/;
+
+/** A saved clock value, or the fallback when it is missing or malformed. */
+function clockOr(value, fallback) {
+  const match = CLOCK.exec(String(value || '').trim());
+  if (!match) return fallback;
+  return String(match[1]).padStart(2, '0') + ':' + match[2];
+}
+
 /**
- * The whole plan for today, in the shape native arms: channels, one-off items,
- * repeating items, the return nudge and the steps thresholds.
+ * Every time in the plan comes from the person, not from this file: the morning
+ * brief from their wake time, the night check-in fifteen minutes before bed, the
+ * streak warning forty-five minutes before it, and the evening check and weekly
+ * summary from Settings.
  */
-export function alertPlan(state, locale = 'en') {
+export function reminderTimes(state) {
+  const profile = (state && state.profile) || {};
+  const reminders = (state && state.prefs && state.prefs.reminders) || {};
+  const wake = clockOr(profile.wake, '07:00');
+  const bed = clockOr(profile.bed, '22:00');
+  return {
+    wake,
+    evening: clockOr(reminders.evening, '19:30'),
+    night: minutesClock(clockMinutes(bed) - 15),
+    streak: minutesClock(clockMinutes(bed) - 45),
+    weekly: clockOr(reminders.weekly, '20:00'),
+    weeklyDay: Number.isInteger(reminders.weeklyDay) ? reminders.weeklyDay : 0,
+  };
+}
+
+/**
+ * The whole plan native arms: channels, one-off items, repeating items, the
+ * return nudge and the steps thresholds. It covers the next few days, not only
+ * today, because a day the app is never opened still has to remind the person.
+ */
+export function alertPlan(state, locale = 'en', options = {}) {
   const settings = notificationSettings(state && state.prefs);
+  const times = reminderTimes(state);
   const today = (state && state.today) || '';
-  const day = state && state.days && today ? state.days[today] : null;
-  const blocks = ((day && day.blocks) || []).filter((b) => !b.locked && b.source !== 'lock');
-  const pending = blocks.filter((b) => !b.status || b.status === 'unknown');
+  const horizon = Math.max(1, Math.min(7, Number(options.days) || 3));
   const T = (key, vars) => t(locale, 'notify.' + key, vars);
   const items = [];
   const add = (item) => {
@@ -110,21 +141,58 @@ export function alertPlan(state, locale = 'en') {
     });
   };
 
-  if (pending.length) {
-    add({
-      id: 'morning-' + today, type: 'morning', at: today + 'T07:00',
-      title: T('title'), body: T('morning', { blocks: pending.length, first: pending[0].startLabel || '' }),
-    });
+  for (let offset = 0; offset < horizon; offset += 1) {
+    const date = today ? addDays(today, offset) : '';
+    if (!date) break;
+    const day = state && state.days ? state.days[date] : null;
+    const blocks = ((day && day.blocks) || []).filter((b) => !b.locked && b.source !== 'lock');
+    const pending = blocks.filter((b) => !b.status || b.status === 'unknown');
+
+    // Morning: the real brief when the day is planned, and the nudge to make one
+    // when it is not. Both land at the person's own wake time.
+    if (pending.length) {
+      add({
+        id: 'morning-' + date, type: 'morning', at: date + 'T' + times.wake,
+        title: T('title'), body: T('morning', { blocks: pending.length, first: pending[0].startLabel || minutesClock(pending[0].start || 0) }),
+      });
+    } else {
+      add({
+        id: 'morning-plan-' + date, type: 'morning', at: date + 'T' + times.wake,
+        title: T('title'), body: T('morningPlan'),
+      });
+    }
+
+    for (const block of pending.slice(0, 8)) {
+      const startLabel = block.startLabel || minutesClock(block.start || 0);
+      const at = clockMinutes(startLabel) - 5;
+      if (at <= 0) continue;
+      add({
+        id: 'soon-' + date + '-' + block.id, type: 'blockSoon', at: date + 'T' + minutesClock(at),
+        title: T('title'), body: T('blockSoon', { label: block.label }),
+        actions: [{ kind: 'done', label: 'Ho gaya' }, { kind: 'snooze', label: 'Snooze' }],
+      });
+    }
+
+    // A block whose time has run out without a status is the one thing worth
+    // interrupting for. Native drops an item whose moment has already gone, so
+    // this never queues up old news.
+    for (const block of blocks.slice(0, 12)) {
+      if (block.status === 'done' || block.status === 'partial' || block.status === 'skipped') continue;
+      const endLabel = block.endLabel || minutesClock(block.end || 0);
+      const at = clockMinutes(endLabel) + 5;
+      if (at >= 24 * 60) continue;
+      add({
+        id: 'missed-' + date + '-' + block.id, type: 'blockMissed', at: date + 'T' + minutesClock(at),
+        title: T('title'), body: T('blockMissed', { label: block.label }),
+        actions: [{ kind: 'shift', label: 'Aage shift' }, { kind: 'done', label: 'Ho gaya' }],
+      });
+    }
+
+    add({ id: 'evening-' + date, type: 'evening', at: date + 'T' + times.evening, title: T('title'), body: T('evening'), route: 'journal' });
+    add({ id: 'night-' + date, type: 'night', at: date + 'T' + times.night, title: T('title'), body: T('night'), route: 'journal' });
+    add({ id: 'streak-' + date, type: 'streak', at: date + 'T' + times.streak, title: T('title'), body: T('streakPlain'), route: 'progress' });
   }
-  for (const block of pending.slice(0, 8)) {
-    const at = clockMinutes(block.startLabel) - 5;
-    if (at <= 0) continue;
-    add({
-      id: 'soon-' + today + '-' + block.id, type: 'blockSoon', at: today + 'T' + minutesClock(at),
-      title: T('title'), body: T('blockSoon', { label: block.label }),
-      actions: [{ kind: 'done', label: 'Ho gaya' }, { kind: 'snooze', label: 'Snooze' }],
-    });
-  }
+
   if (settings.types.habit) {
     for (const habit of (state && state.habits) || []) {
       if (habit.pausedAt || habit.archivedAt) continue;
@@ -136,10 +204,13 @@ export function alertPlan(state, locale = 'en') {
       });
     }
   }
-  add({ id: 'evening-' + today, type: 'evening', at: today + 'T19:30', title: T('title'), body: T('evening'), route: 'journal' });
-  add({ id: 'night-' + today, type: 'night', at: today + 'T21:45', title: T('title'), body: T('night'), route: 'journal' });
-  add({ id: 'streak-' + today, type: 'streak', at: today + 'T21:15', title: T('title'), body: T('streak', { days: 0 }), route: 'progress' });
-  add({ id: 'weekly-' + today, type: 'weekly', at: today + 'T20:00', title: T('title'), body: T('weekly', { percent: 0 }), route: 'progress' });
+
+  // The weekly summary repeats on one weekday of the person's choosing, so it
+  // survives weeks the app is never opened.
+  add({
+    id: 'weekly', type: 'weekly', time: times.weekly, days: [times.weeklyDay],
+    title: T('title'), body: T('weekly', { percent: 0 }), route: 'progress',
+  });
 
   return {
     channels: {

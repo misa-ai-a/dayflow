@@ -5,6 +5,7 @@ import { formatClock, minutesOfDay, humanDuration, addDays } from '../core/time.
 import { REASON_TEXT } from '../core/rules.js';
 import { icon } from './icons.js';
 import { homeOrder, primaryGoal } from '../core/intent.js';
+import { movementFor } from '../core/metrics.js';
 
 const drafts = new Map();
 
@@ -332,7 +333,11 @@ function renderGoalLead(ctx, day, next) {
     const walk = state.habits.find((habit) => /walk|move/i.test(habit.label));
     if (walk) {
       const entry = logged(walk.id);
-      section.append(Button(entry ? 'Walk logged' : 'Log a walk', () => app.logHabit(walk.id, 'done', walk.target), { small: true, kind: entry ? 'ghost' : 'primary', disabled: Boolean(entry) }));
+      const fromBlock = movementFor(state, today).source === 'blocks';
+      const done = Boolean(entry) || fromBlock;
+      section.append(Button(done ? (fromBlock && !entry ? 'Walk plan me ho gaya' : 'Walk logged') : 'Log a walk',
+        () => app.logHabit(walk.id, 'done', walk.target),
+        { small: true, kind: done ? 'ghost' : 'primary', disabled: done }));
     }
     return section;
   }

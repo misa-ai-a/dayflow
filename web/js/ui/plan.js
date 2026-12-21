@@ -4,8 +4,18 @@ import { Surface, PageHeader, Button, Chip, Alert, EmptyState, TimelineRow, Text
 import { openChecklistSheet } from './home.js';
 import { formatClock, addDays, dayKey, weekdayOf, humanDuration, fromDayKey } from '../core/time.js';
 import { REASON_TEXT } from '../core/rules.js';
+import { icon } from './icons.js';
 
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function shortRange(start, end) {
+  try {
+    const fmt = (key) => new Date(key + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    return fmt(start) + ' – ' + fmt(end);
+  } catch (error) {
+    return start + ' – ' + end;
+  }
+}
 
 function labels(T) {
   return {
@@ -32,23 +42,48 @@ export function renderPlan(ctx) {
     longDate = new Date(date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   } catch (error) { /* keep the ISO date */ }
   wide.append(PageHeader(T('plan.title'), { kicker: longDate }));
-  const nav = Surface('');
-  const strip = h('div', { class: 'week-strip' });
-  for (let i = -3; i <= 3; i += 1) {
-    const key = addDays(date, i);
-    const pill = h('button', { class: 'day-pill', type: 'button', 'aria-current': key === date ? 'date' : undefined, 'aria-label': key },
-      h('span', { class: 'dow', text: DOW[weekdayOf(key)] }),
-      h('strong', { text: key.slice(8) }));
-    pill.addEventListener('click', () => app.setDate(key));
-    strip.append(pill);
+  // The week is the picker: seven days, each one a column of its own blocks,
+  // so the shape of the week is readable before a single day is opened.
+  const weekStart = addDays(date, -((weekdayOf(date) + 6) % 7));
+  const weekEnd = addDays(weekStart, 6);
+  const weekCount = Array.from({ length: 7 }, (_, i) => (state.days[addDays(weekStart, i)] || {}).blocks || []);
+  const weekBlocks = weekCount.reduce((sum, list) => sum + list.length, 0);
+  const week = Surface('This week', { aside: shortRange(weekStart, weekEnd) });
+  const grid = h('div', { class: 'week-grid' });
+  for (let i = 0; i < 7; i += 1) {
+    const key = addDays(weekStart, i);
+    const blocks = weekCount[i];
+    const col = h('button', {
+      class: 'week-day', type: 'button', 'aria-current': key === date ? 'date' : undefined,
+      'aria-label': DOW[weekdayOf(key)] + ' ' + key + (blocks.length ? ', ' + blocks.length + ' blocks' : ', khaali'),
+    });
+    col.append(h('span', { class: 'week-day-dow', text: DOW[weekdayOf(key)] }));
+    col.append(h('span', { class: 'week-day-num', text: key.slice(8) }));
+    const bars = h('div', { class: 'week-day-bars' });
+    if (!blocks.length) bars.append(h('span', { class: 'week-day-rest' }));
+    for (const block of blocks.slice(0, 8)) {
+      const minutes = Math.max(1, (block.end || 0) - (block.start || 0));
+      bars.append(h('span', {
+        class: 'week-bar' + (block.status === 'done' ? ' is-done' : '') + (block.locked || block.source === 'lock' ? ' is-locked' : ''),
+        style: { flexGrow: String(Math.min(minutes, 180)) },
+      }));
+    }
+    col.append(bars);
+    col.addEventListener('click', () => app.setDate(key));
+    grid.append(col);
   }
-  nav.append(strip);
-  const navRow = h('div', { class: 'row-flex' });
-  navRow.append(Button('◀', () => app.setDate(addDays(date, -1)), { small: true, kind: 'ghost', ariaLabel: 'Previous day' }));
+  week.append(grid);
+  week.append(h('p', { class: 'week-note', text: (weekBlocks ? 'Is week ' + weekBlocks + (weekBlocks === 1 ? ' block' : ' blocks') + ' · ' : '') + 'Tap karke din kholo.' }));
+  const navRow = h('div', { class: 'row-flex week-nav' });
+  const prev = Button('', () => app.setDate(addDays(date, -1)), { small: true, kind: 'ghost', ariaLabel: 'Pichhla din' });
+  prev.innerHTML = icon('chevron-left');
+  const next = Button('', () => app.setDate(addDays(date, 1)), { small: true, kind: 'ghost', ariaLabel: 'Agla din' });
+  next.innerHTML = icon('chevron-right');
+  navRow.append(prev);
   navRow.append(Button(T('common.today'), () => app.setDate(state.today), { small: true, kind: 'ghost' }));
-  navRow.append(Button('▶', () => app.setDate(addDays(date, 1)), { small: true, kind: 'ghost', ariaLabel: 'Next day' }));
-  nav.append(navRow);
-  wide.append(nav);
+  navRow.append(next);
+  week.append(navRow);
+  wide.append(week);
 
   if (day.conflicts.length) {
     const conflictCard = Surface(T('plan.conflicts'));

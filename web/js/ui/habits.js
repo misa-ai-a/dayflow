@@ -6,6 +6,7 @@ import { createLibraryHabits, validateHabitDraft } from '../core/habits.js';
 import { icon } from './icons.js';
 import { trackerOn } from '../core/trackers.js';
 import { stepsState, todaySteps, setWatching, requestStepsPermission, setManualSteps } from '../core/steps.js';
+import { movementFor, linkedMovementHabit } from '../core/metrics.js';
 
 export function renderHabits(ctx) {
   const { app, state, T } = ctx;
@@ -59,9 +60,14 @@ export function renderHabits(ctx) {
   if (!habits.length) {
     yours.append(EmptyState(T('habits.library'), Button(T('ui.loadLibrary'), async () => { await app.ensureHabits(); app.emit(); }, { small: true, kind: 'primary' })));
   }
+  const walkHabit = linkedMovementHabit(state);
   for (const habit of habits) {
     const decision = decisions.find((d) => d.habitId === habit.id);
     const logged = app.habitHistory(habit.id).find((e) => e.date === today);
+    // Movement owns the walk number. When a walk block already covers today,
+    // this habit is done by that block and must not be logged a second time.
+    const fromBlock = walkHabit && walkHabit.id === habit.id ? movementFor(state, today) : null;
+    const doneByBlock = Boolean(fromBlock && fromBlock.source === 'blocks' && fromBlock.minutes > 0);
     const card = h('article', { class: 'habit' });
     const head = h('div', { class: 'spread habit-head' });
     head.append(h('h3', { text: habit.label }));
@@ -91,10 +97,22 @@ export function renderHabits(ctx) {
         unit: logged.value != null ? (habit.unit || '') : '',
       })
       : T('ui.notLogged');
-    card.append(h('p', { class: 'habit-state' + (logged ? ' is-set' : ''), text: statusText }));
+    card.append(h('p', { class: 'habit-state' + (logged || doneByBlock ? ' is-set' : ''), text: doneByBlock && !logged
+      ? 'Aaj ke plan me ho gaya · ' + humanDuration(fromBlock.minutes) + ' Movement me jud gaya'
+      : statusText }));
     // The bar only earns its space once this habit has something this week.
     if (logged || progress > 0) card.append(Meter({ value: progress, label: '', showValue: false, tone: 'quiet' }));
 
+    if (doneByBlock) {
+      // One number, one source: no second logging row on a day the block covers.
+      card.append(Button(T('ui.openProgress'), () => app.setView('progress'), { small: true, kind: 'ghost' }));
+      if (decision) {
+        if (decision.decision === 'grow') card.append(Alert('info', T('habits.curveGrow', { value: decision.next, unit: habit.unit }), Button(T('habits.accept'), () => app.acceptHabitDecision(habit.id), { small: true, kind: 'primary' })));
+        else if (decision.decision === 'ease') card.append(Alert('warn', T('habits.curveEase', { value: decision.next, unit: habit.unit }), Button(T('habits.accept'), () => app.acceptHabitDecision(habit.id), { small: true, kind: 'primary' })));
+      }
+      yours.append(card);
+      continue;
+    }
     const amountRow = h('div', { class: 'habit-amount' });
     const amount = h('input', {
       class: 'habit-amount-input', type: 'number', inputmode: 'decimal',

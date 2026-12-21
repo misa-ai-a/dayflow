@@ -103,7 +103,9 @@ test('plan items carry the native fields', () => {
   assert.ok(built.returnNudge && built.returnNudge.time, 'return nudge present');
   for (const item of plan) {
     assert.ok(item.id && item.type, 'id and type are present');
-    assert.ok(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(item.at), 'at is a local wall clock: ' + item.at);
+    // One-off items carry a wall clock, repeating items carry a time and days.
+    const repeats = Array.isArray(item.days) && /^\d{2}:\d{2}$/.test(item.time || '');
+    assert.ok(repeats || /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(item.at), 'at is a local wall clock, or time and days repeat: ' + item.at);
     assert.ok(item.title && item.body, 'title and body are present');
     assert.ok(item.route, 'route is present');
     assert.ok(item.priority, 'priority is present');
@@ -163,4 +165,76 @@ test('a stale action does not stop the rest', async () => {
   assert.equal(logged, 1, 'the second habit was still logged');
   assert.equal(count, 1);
   assert.equal(cleared, 1);
+});
+
+test('a block that ran out without a status becomes a missed-block item', () => {
+  const state = {
+    today: '2026-12-22',
+    prefs: {},
+    days: {
+      '2026-12-22': {
+        blocks: [
+          { id: 'recall', label: 'Recall - Physics', start: 14 * 60 + 15, end: 14 * 60 + 20, status: 'unknown' },
+          { id: 'done', label: 'Walk', start: 7 * 60, end: 7 * 60 + 15, status: 'done' },
+        ],
+      },
+    },
+  };
+  const items = alertPlan(state, 'hi-Latn').items;
+  const missed = items.filter((item) => item.type === 'blockMissed');
+  assert.equal(missed.length, 1, 'only the unfinished block is missed');
+  assert.equal(missed[0].id, 'missed-2026-12-22-recall');
+  assert.equal(missed[0].at, '2026-12-22T14:25', 'five minutes after it was meant to end');
+  assert.ok(missed[0].body.includes('Recall - Physics'), 'body names the block');
+  assert.deepEqual(missed[0].actions.map((a) => a.kind), ['shift', 'done'], 'native shift and done');
+  assert.equal(missed[0].priority, 3, 'missed blocks outrank reminders');
+});
+
+test('every time in the plan comes from the person', () => {
+  const state = {
+    today: '2026-12-22',
+    profile: { wake: '06:30', bed: '23:10' },
+    prefs: { reminders: { evening: '20:15', weekly: '18:00' } },
+    days: {},
+  };
+  const plan = alertPlan(state, 'hi-Latn');
+  const at = (type) => (plan.items.find((item) => item.type === type) || {}).at;
+  assert.equal(at('morning'), '2026-12-22T06:30', 'morning follows the wake time');
+  assert.equal(at('evening'), '2026-12-22T20:15', 'evening comes from settings');
+  assert.equal(at('night'), '2026-12-22T22:55', 'night is fifteen minutes before bed');
+  assert.equal(at('streak'), '2026-12-22T22:25', 'streak is forty-five minutes before bed');
+  const weekly = plan.items.find((item) => item.type === 'weekly');
+  assert.equal(weekly.time, '18:00', 'weekly uses the saved time');
+  assert.deepEqual(weekly.days, [0], 'weekly repeats on Sunday only');
+  assert.equal(weekly.at, undefined, 'weekly repeats instead of firing once');
+});
+
+test('the plan reaches past today so a closed app still reminds', () => {
+  const state = { today: '2026-12-22', prefs: {}, profile: {}, days: {} };
+  const items = alertPlan(state, 'hi-Latn', { days: 3 }).items;
+  const dates = [...new Set(items.filter((i) => i.at).map((i) => i.at.slice(0, 10)))].sort();
+  assert.deepEqual(dates, ['2026-12-22', '2026-12-23', '2026-12-24'], 'three days of one-off items');
+  for (const date of dates) {
+    assert.ok(items.some((i) => i.id === 'evening-' + date), 'evening on ' + date);
+    assert.ok(items.some((i) => i.id === 'night-' + date), 'night on ' + date);
+    assert.ok(items.some((i) => i.id === 'streak-' + date), 'streak on ' + date);
+  }
+  // A day with no plan nudges the person to make one instead of briefing zero blocks.
+  assert.ok(items.some((i) => i.id === 'morning-plan-2026-12-23'), 'unplanned day asks for a plan');
+});
+
+test('a stored plan for tomorrow still sends its block reminders', () => {
+  const state = {
+    today: '2026-12-22',
+    prefs: {},
+    days: {
+      '2026-12-23': { blocks: [{ id: 'lab', label: 'Lab - Chemistry', startLabel: '09:00', endLabel: '10:00', status: 'unknown' }] },
+    },
+  };
+  const items = alertPlan(state, 'hi-Latn', { days: 3 }).items;
+  const soon = items.find((i) => i.id === 'soon-2026-12-23-lab');
+  assert.ok(soon, 'tomorrow block reminder exists');
+  assert.equal(soon.at, '2026-12-23T08:55');
+  const missed = items.find((i) => i.id === 'missed-2026-12-23-lab');
+  assert.equal(missed.at, '2026-12-23T10:05', 'and its missed check');
 });

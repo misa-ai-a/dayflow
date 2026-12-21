@@ -131,6 +131,18 @@ function render() {
   clear(toastHost);
   toastHost.append(ToastHost(state.toast, () => { app.state.toast = null; app.emit(); }));
   window.requestAnimationFrame(() => window.scrollTo(0, scrollMemory.get(state.view) || 0));
+
+  // The bar's scroll edge only shows when there is something scrolled under it,
+  // so a heading at rest stays at full contrast.
+  let scrollFrame = 0;
+  const markScroll = () => {
+    scrollFrame = 0;
+    document.body.classList.toggle('is-scrolled', window.scrollY > 4);
+  };
+  window.addEventListener('scroll', () => {
+    if (!scrollFrame) scrollFrame = window.requestAnimationFrame(markScroll);
+  }, { passive: true });
+  markScroll();
 }
 
 function showStarting() {
