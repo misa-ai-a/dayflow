@@ -39,6 +39,7 @@ class MainActivity : Activity() {
     private lateinit var loader: WebViewAssetLoader
     private lateinit var updates: UpdateBridge
     private lateinit var notifications: NotificationsBridge
+    private lateinit var steps: StepsBridge
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -70,6 +71,9 @@ class MainActivity : Activity() {
         notifications = NotificationsBridge(this, page)
         page.addJavascriptInterface(notifications, "DayflowNotify")
         notifications.ensureChannel()
+        // Steps: the phone's own step-counter sensor, stored per day on the device.
+        steps = StepsBridge(this, page)
+        page.addJavascriptInterface(steps, "DayflowSteps")
         page.webChromeClient = WebChromeClient()
         page.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
@@ -145,6 +149,9 @@ class MainActivity : Activity() {
         if (requestCode == NotificationsBridge.PERMISSION_REQUEST && ::notifications.isInitialized) {
             notifications.onPermissionResult()
         }
+        if (requestCode == StepsBridge.PERMISSION_REQUEST && ::steps.isInitialized) {
+            steps.onPermissionResult()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -165,6 +172,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (::steps.isInitialized) steps.stopWatching()
         page.destroy()
         super.onDestroy()
     }

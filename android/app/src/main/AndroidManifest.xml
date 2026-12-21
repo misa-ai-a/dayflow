@@ -35,6 +35,12 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!--
+      Step counting. Android 10+ treats the activity sensor as a runtime
+      permission; without it the step counter cannot be read at all.
+    -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+
+    <!--
       Package visibility (Android 11+): lets us resolve the label of an app that
       usage stats reported, without asking for QUERY_ALL_PACKAGES.
     -->
