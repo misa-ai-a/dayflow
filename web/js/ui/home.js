@@ -126,7 +126,6 @@ export function renderHome(ctx) {
   }
   hero.append(actions);
   colWide.append(hero);
-  if (gapBanner) colWide.append(gapBanner);
 
   // ---- check-in as a compact bar ----------------------------------------
   const checkin = Surface(T('checkin.title'), { aside: day.input ? T('checkin.rebuild') : '' });
@@ -166,6 +165,8 @@ export function renderHome(ctx) {
     const section = sections[key];
     if (section) colWide.append(section);
   }
+  // The missing-days nag never outranks the work: it follows the priorities.
+  if (gapBanner) colWide.append(gapBanner);
 
   if (state.prefs.tracking.journal) colWide.append(renderJournalEntry(ctx, date));
 
@@ -262,19 +263,15 @@ function renderGoalLead(ctx, day, next) {
 
   if (primary === 'study') {
     const study = blocks.filter((b) => /recall|revision|study|practice|class|homework|exam|lecture|school/i.test(b.label || ''));
-    const nextStudy = study.find((b) => !isDone(b) && b.status !== 'skipped' && (!next || b.id !== next.id));
+    // A block lives in one place. This section summarises; the rows are in
+    // today's priorities, so nothing is listed twice on Home.
     const doneCount = study.filter(isDone).length;
-    if (nextStudy) {
-      const row = h('div', { class: 'lead-row' },
-        h('span', { class: 'lead-time', text: formatClock(nextStudy.start) }),
-        h('span', { class: 'lead-title', text: nextStudy.label }),
-        Button('Done', () => app.markBlock(nextStudy.id, 'done'), { small: true, kind: 'ghost' }));
-      section.append(row);
-    } else {
-      section.append(h('p', { class: 'lead-line', text: study.length ? 'Study is clear for today.' : 'No study block in today\u2019s plan.' }));
-      section.append(Button('Open the plan', () => app.setView('plan'), { small: true, kind: 'ghost' }));
-    }
-    section.append(h('p', { class: 'lead-meta', text: doneCount + ' of ' + study.length + ' study blocks done' }));
+    const totalMinutes = study.reduce((sum, b) => sum + minutesOf(b), 0);
+    section.append(h('p', { class: 'lead-figure', text: study.length ? String(study.length) : '0' }));
+    section.append(h('p', { class: 'lead-meta', text: study.length
+      ? 'study blocks today \u00b7 ' + doneCount + ' done \u00b7 ' + humanDuration(totalMinutes) + ' planned'
+      : 'No study block in today\u2019s plan yet' }));
+    section.append(Button('Open the plan', () => app.setView('plan'), { small: true, kind: 'ghost' }));
     return section;
   }
 

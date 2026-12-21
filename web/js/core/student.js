@@ -48,18 +48,16 @@ export function buildStudentDay(opts = {}) {
   const tasks = [];
 
   if (count === 0) {
-    tasks.push({
-      id: 'revision-optional',
-      label: 'Optional revision or reading',
-      kind: 'optional',
-      minutes: 20,
-      microMinutes: 5,
-      order: 100,
-      splittable: true,
-      minChunk: 10,
-      droppableOnHeavy: false,
-      tags: ['optional'],
-    });
+    // No recorded classes: a self-study day, not an empty one. Nothing here
+    // names a subject the person never gave.
+    const study = [
+      { id: 'self-revision', label: 'Revision', kind: 'recall', minutes: 20, microMinutes: 10, order: 100, splittable: true, minChunk: 10, tags: [] },
+      { id: 'self-study-1', label: 'Study block', kind: 'study', minutes: 45, microMinutes: 25, order: 200, splittable: true, minChunk: 25, tags: [] },
+      { id: 'self-study-2', label: 'Study block', kind: 'study', minutes: 45, microMinutes: 25, order: 300, splittable: true, minChunk: 25, tags: [] },
+      { id: 'self-reading', label: 'Reading', kind: 'optional', minutes: 20, microMinutes: 10, order: 400, splittable: true, minChunk: 10, tags: ['optional'] },
+      { id: 'self-move', label: 'Walk or stretch', kind: 'movement', minutes: 15, microMinutes: 5, order: 900, tags: [] },
+    ];
+    for (const task of study) tasks.push(task);
     return { tasks, variant: variantFor(0), heavy: false, overflow: false, breaks: [] };
   }
 

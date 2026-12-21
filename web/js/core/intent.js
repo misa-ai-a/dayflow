@@ -123,3 +123,39 @@ export function describeIntent(intent) {
     plan: seeds.length ? 'Your first plan adds ' + seeds.join(', ') + '.' : 'Your first plan follows your roles only.',
   };
 }
+
+/** How much the person wants in a day. It changes how many blocks are placed. */
+export const EFFORT = [
+  { key: 'light', label: 'Light', line: 'Two or three blocks. Wide margins.' },
+  { key: 'balanced', label: 'Balanced', line: 'A normal day, with breaks kept.' },
+  { key: 'intense', label: 'Intense', line: 'Everything the template has, packed.' },
+];
+
+const EFFORT_KEYS = EFFORT.map((e) => e.key);
+const EFFORT_CAP = { light: 2, balanced: 3, intense: 9 };
+
+export function normalizeEffort(value) {
+  return EFFORT_KEYS.includes(value) ? value : 'balanced';
+}
+
+export function effortLabel(value) {
+  const found = EFFORT.find((e) => e.key === normalizeEffort(value));
+  return found ? found.label : 'Balanced';
+}
+
+/**
+ * Effort is not decoration: it keeps or drops the lower-priority blocks the
+ * role template offers, so Light and Intense are visibly different days.
+ */
+export function filterByEffort(tasks, effort) {
+  const list = Array.isArray(tasks) ? tasks : [];
+  const mode = normalizeEffort(effort);
+  if (mode === 'light') {
+    // A light day keeps what the day needs and drops the optional extras.
+    return list.filter((task) => {
+      const tags = Array.isArray(task.tags) ? task.tags : [];
+      return task.kind !== 'optional' && !tags.includes('optional');
+    });
+  }
+  return list;
+}

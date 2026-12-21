@@ -15,7 +15,7 @@ import { energyPeak, repeatedSkips, decide as decideInsight, isQuiet } from './c
 import { daySummary, periodSummary, reportWindows, graceDays, pillarLevel, PILLARS, sleepReport, pillarForKind, activitySummary } from './core/progress.js';
 import { validateBackup, mergeBackups, emptyBackup, BACKUP_FORMAT, BACKUP_VERSION, byteSize } from './core/backup.js';
 import { t } from './core/i18n.js';
-import { normalizeIntent, suggestedHabits as intentHabits, goalTitles as intentGoalTitles } from './core/intent.js';
+import { normalizeIntent, normalizeEffort, filterByEffort, suggestedHabits as intentHabits, goalTitles as intentGoalTitles } from './core/intent.js';
 
 const DEFAULT_PROFILE = {
   roles: ['student'],
@@ -23,6 +23,7 @@ const DEFAULT_PROFILE = {
   bed: '22:00',
   sleepNeed: 540,
   effort: 'balanced',
+  commitments: [],
   startDate: null,
   locale: 'en',
   teen: null,
@@ -241,6 +242,7 @@ export function createApp(env) {
     const completed = doneBlocks.filter((b) => Number.isInteger(b.start) && Number.isInteger(b.end))
       .map((b) => ({ id: b.id, label: b.label, start: b.start, end: b.end }));
 
+    const effort = normalizeEffort(input.effort || state.profile.effort);
     const result = planDay({
       now: options.now != null ? options.now : Math.max(0, minutesOfDay(clock())),
       wake: input.wake || state.profile.wake,
@@ -248,7 +250,7 @@ export function createApp(env) {
       windows: input.from && input.until ? [{ start: input.from, end: input.until }] : undefined,
       locks,
       completed,
-      tasks: built.tasks,
+      tasks: filterByEffort(built.tasks, effort),
       mode: input.mode || activeMode(),
       heavy: built.heavy,
       date,
@@ -295,6 +297,7 @@ export function createApp(env) {
       revision: (day.revision || 0) + 1,
       input: {
         ...input,
+        effort,
         date,
         punctuality: punctuality(input.wake || state.profile.wake, state.profile.wake),
         role: built.role || null,
@@ -312,12 +315,16 @@ export function createApp(env) {
     await store.putDay(next);
     state.days[date] = next;
     state.lastPlan = result;
-    if (built.overflow) {
-      toast(capacityReport(Number(input.classes), (parseClock(input.until || state.profile.bed) - parseClock(input.from || state.profile.wake) + 1440) % 1440).message || T('plan.unscheduled'), { kind: 'warn' });
-    } else if (result.unplaced.length) {
-      toast(T('plan.unscheduled') + ': ' + result.unplaced.length, { kind: 'warn' });
-    } else {
-      toast(T('checkin.saved'));
+    // A silent rebuild is used when the screen that follows already shows the
+    // result, so no toast lands on top of it.
+    if (!options.silent) {
+      if (built.overflow) {
+        toast(capacityReport(Number(input.classes), (parseClock(input.until || state.profile.bed) - parseClock(input.from || state.profile.wake) + 1440) % 1440).message || T('plan.unscheduled'), { kind: 'warn' });
+      } else if (result.unplaced.length) {
+        toast(T('plan.unscheduled') + ': ' + result.unplaced.length, { kind: 'warn' });
+      } else {
+        toast(T('checkin.saved'));
+      }
     }
     emit();
     return next;

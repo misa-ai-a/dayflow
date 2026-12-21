@@ -3,7 +3,7 @@
  * never cached (they live in IndexedDB, not in the HTTP cache).
  * Updates are staged: a new worker waits until the page asks for it.
  */
-const VERSION = 'dayflow-v3-2026-12-21';
+const VERSION = 'dayflow-v5-2026-12-21';
 const PRECACHE = [
   './', './index.html', './css/tokens.css', './css/app.css', './css/skins.css',
   './js/app.js', './js/state.js', './js/boot-guard.js', './js/demo.js',
@@ -13,7 +13,7 @@ const PRECACHE = [
   './js/data/habits.js', './js/data/calendar.js', './js/data/student.js', './js/data/tokens.js', './js/gallery.js', './gallery.html',
   './js/ui/dom.js', './js/ui/icons.js', './js/ui/motion.js',
   './js/ui/journal.js',
-  './js/ui/intent.js', './js/ui/components.js', './js/ui/home.js', './js/ui/plan.js',
+  ''./js/ui/components.js', './js/ui/home.js', './js/ui/plan.js',
   './js/ui/habits.js', './js/ui/progress.js', './js/ui/settings.js', './js/ui/onboarding.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png',
   './icon.svg', './manifest.webmanifest', './fonts/InterVariable.woff2',

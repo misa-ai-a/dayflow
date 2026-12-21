@@ -13,7 +13,6 @@ import { renderHabits } from './ui/habits.js';
 import { renderProgress } from './ui/progress.js';
 import { renderSettings } from './ui/settings.js';
 import { renderOnboarding } from './ui/onboarding.js';
-import { renderIntent } from './ui/intent.js';
 import { renderJournal } from './ui/journal.js';
 import { animateCounts, transitionTheme } from './ui/motion.js';
 
@@ -79,6 +78,8 @@ function renderTabs(state) {
 function render() {
   const state = app.state;
   applyTheme(state);
+  // Screens that take the chrome away put these back when they paint.
+  document.body.classList.remove('journal-focus', 'ob-focus', 'intent-focus');
   const view = document.getElementById('view');
   const bar = document.getElementById('statusbar');
   clear(bar);
@@ -87,22 +88,19 @@ function render() {
   if (!navigator.onLine) bar.append(h('span', { class: 'chip chip-warn', text: 'Offline' }));
   bar.append(h('span', { class: 'spacer' }));
 
-  // First open: one question, then setup. Both are skipped once there is a day.
-  const needsIntent = !state.profile.intentDone && !state.days[state.today];
-  if (needsIntent) {
-    clear(view);
-    view.append(renderIntent({ app, state, T: app.T }, () => app.emit()));
-    document.getElementById('tabbar').hidden = true;
-    return;
-  }
-  const needsOnboarding = !state.profile.onboardingDone && !state.days[state.today];
-  if (needsOnboarding) {
+  // First open: one flow, always from the welcome screen. It is skipped once a
+  // day exists; nothing is inferred from a stored default.
+  const needsSetup = !state.profile.onboardingDone && !state.days[state.today];
+  if (needsSetup) {
+    // Full-screen flow: no scroll fade over its action bar.
+    document.body.classList.add('intent-focus');
     clear(view);
     view.append(renderOnboarding({ app, state, T: app.T }, () => app.setView('home')));
     document.getElementById('tabbar').hidden = true;
     return;
   }
   document.getElementById('tabbar').hidden = false;
+  document.body.dataset.view = state.view;
 
   if (currentView) scrollMemory.set(currentView, window.scrollY);
   currentView = state.view;

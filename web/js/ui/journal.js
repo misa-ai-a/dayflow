@@ -74,6 +74,8 @@ export function renderJournal(ctx) {
 
   const paint = () => {
     host.replaceChildren();
+    // During the guided flow the chrome steps aside; the question owns the screen.
+    document.body.classList.toggle('journal-focus', view.mode === 'write');
     if (view.mode === 'write') {
       host.append(renderWrite(ctx, view, paint, () => { view.mode = 'read'; paint(); }, () => { view.mode = 'read'; paint(); }));
     } else {
@@ -110,6 +112,10 @@ function renderWrite(ctx, view, repaint, onExit, onSaved) {
   const top = h('div', { class: 'journal-top' });
   top.append(h('span', { class: 'journal-count', text: last ? 'Last one' : (view.step + 1) + ' of ' + STEPS }));
   top.append(h('span', { class: 'journal-day', text: shortDate(draft.date) }));
+  const exit = h('button', { class: 'journal-exit', type: 'button', 'aria-label': 'Leave the entry' });
+  exit.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  exit.addEventListener('click', onExit);
+  top.append(exit);
   wrap.append(top);
   const bar = Meter({ value: (view.step + 1) / STEPS });
   bar.classList.add('meter-thin');

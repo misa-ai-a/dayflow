@@ -1,9 +1,9 @@
 /** Settings: profile, goals, tracking, appearance, reminders, backup, privacy, diagnostics. */
 import { h } from './dom.js';
 import { Surface, PageHeader, Button, Chip, Alert, TextField, NumberField, TimeField, SelectField, Sheet, EmptyState } from './components.js';
-import { humanDuration, formatClock } from '../core/time.js';
-import { GOALS, normalizeIntent } from '../core/intent.js';
-import { renderIntent } from './intent.js';
+import { humanDuration, hoursText, formatClock } from '../core/time.js';
+import { GOALS, STUDY_FOCUS, normalizeIntent, effortLabel } from '../core/intent.js';
+import { renderOnboarding, ROLE_OPTIONS, roleLabel } from './onboarding.js';
 
 const THEMES = [
   { id: 'gold', name: 'Obsidian Gold', note: 'Warm and quiet' },
@@ -35,11 +35,12 @@ export function renderSettings(ctx) {
   const grid = h('div', { class: 'form-grid' });
   grid.append(TimeField(T('onboarding.wake'), state.profile.wake, (v) => app.saveProfile({ wake: v })));
   grid.append(TimeField(T('onboarding.bed'), state.profile.bed, (v) => app.saveProfile({ bed: v })));
-  grid.append(NumberField(T('onboarding.sleep'), state.profile.sleepNeed, (v) => app.saveProfile({ sleepNeed: v }), { min: 240, max: 720, step: 15, hint: humanDuration(state.profile.sleepNeed) }));
+  // Hours, never raw minutes: 9, or 8.5 for a half hour.
+  grid.append(NumberField('Sleep needed', Math.round((Number(state.profile.sleepNeed || 540) / 60) * 2) / 2,
+    (v) => app.saveProfile({ sleepNeed: v == null ? 540 : Math.round(Number(v) * 60) }),
+    { min: 4, max: 12, step: 0.5, inputmode: 'decimal', suffix: 'hrs' }));
   grid.append(TimeField('Target wake', state.profile.aspiration || '05:00', (v) => app.saveProfile({ aspiration: v }), { hint: 'An aspiration, not a rule' }));
-  grid.append(SelectField('Effort', state.profile.effort || 'balanced', [
-    { value: 'light', label: 'Light' }, { value: 'balanced', label: 'Balanced' }, { value: 'intense', label: 'Intense (more detail, not more pressure)' },
-  ], (v) => app.saveProfile({ effort: v })));
+  // Effort is edited in Your setup answers, one place for the same answer.
   profile.append(grid);
   const consent = h('label', { class: 'switch-row' });
   const consentBox = h('input', { type: 'checkbox' });
@@ -49,26 +50,35 @@ export function renderSettings(ctx) {
   profile.append(consent);
   wide.append(profile);
 
-  // what you are here for: the first question, answered again
+  // every first-run answer stays editable here
   const intent = normalizeIntent(state.profile.intent);
-  const intentSurface = Surface('What you are here for', { aside: intent.goals.length ? '' : 'Not answered' });
-  const intentRow = h('div', { class: 'field' });
-  intentRow.append(h('span', { class: 'field-label', text: 'Goals' }));
-  intentRow.append(h('span', {
-    class: 'field-value',
-    text: intent.goals.length
-      ? intent.goals.map((key) => (GOALS.find((goal) => goal.key === key) || { label: key }).label).join(', ')
-      : 'Nothing picked yet',
-  }));
-  intentSurface.append(intentRow);
-  intentSurface.append(h('p', { class: 'field-hint', text: 'This decides which block leads Home, the habits you start with and what your next plan adds.' }));
-  let intentDialog = null;
-  intentSurface.append(Button('Change', () => {
-    intentDialog = Sheet('What are you here for?', renderIntent(ctx, () => {
-      if (intentDialog) intentDialog.close();
-    }, { inline: true }));
-  }, { small: true, kind: 'ghost' }));
-  wide.append(intentSurface);
+  const setup = Surface('Your setup answers', { aside: intent.goals.length ? '' : 'Not finished' });
+  let setupDialog = null;
+  const editRow = (label, value, step, sheetTitle) => {
+    const row = h('div', { class: 'field has-action' });
+    row.append(h('span', { class: 'field-label', text: label }));
+    row.append(h('span', { class: 'field-value', text: value }));
+    row.append(Button('Change', () => {
+      setupDialog = Sheet(sheetTitle, renderOnboarding(ctx, () => {
+        if (setupDialog) setupDialog.close();
+        app.emit();
+      }, { inline: true, only: step }));
+    }, { small: true, kind: 'ghost' }));
+    return row;
+  };
+  const goalText = intent.goals.length
+    ? intent.goals.map((key) => (GOALS.find((goal) => goal.key === key) || { label: key }).label).join(', ')
+    : 'Nothing picked yet';
+  setup.append(editRow('What you are here for', goalText, 'goals', 'What are you here for?'));
+  if (intent.goals.includes('study')) {
+    const focus = STUDY_FOCUS.find((f) => f.key === intent.studyFocus);
+    setup.append(editRow('Studying for', focus ? focus.label : 'Not set', 'study', 'What are you studying for?'));
+  }
+  setup.append(editRow('Your day looks like', state.profile.roles && state.profile.roles[0] ? roleLabel(state.profile.roles[0]) : 'Not set', 'shape', 'What does your day look like?'));
+  setup.append(editRow('Sleep needed', hoursText(state.profile.sleepNeed), 'need', 'How much sleep do you need?'));
+  setup.append(editRow('Effort', effortLabel(state.profile.effort), 'effort', 'How much effort do you want to put in?'));
+  setup.append(h('p', { class: 'field-hint', text: 'These decide which block leads Home, the habits you start with and how full your next plan is.' }));
+  wide.append(setup);
 
   // goals
   const goals = Surface(T('settings.goals'), { subtitle: T('settings.goalsHint') });

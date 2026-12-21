@@ -1,8 +1,9 @@
 /** Habits: chosen cards, library, custom editor, unit-aware log, curve decisions. */
 import { h } from './dom.js';
-import { Surface, PageHeader, Button, Chip, Meter, TextField, NumberField, SelectField, Sheet, EmptyState, Alert } from './components.js';
+import { Surface, PageHeader, Button, Chip, Meter, TextField, NumberField, SelectField, Sheet, EmptyState, Alert, RowMenu } from './components.js';
 import { humanDuration } from '../core/time.js';
 import { createLibraryHabits, validateHabitDraft } from '../core/habits.js';
+import { icon } from './icons.js';
 
 export function renderHabits(ctx) {
   const { app, state, T } = ctx;
@@ -33,26 +34,29 @@ export function renderHabits(ctx) {
       : Math.max(0, Math.min(1, habit.current / Math.max(1, habit.target)));
     card.append(h('p', { class: 'small muted', text: T('habits.current', { value: habit.current, unit: habit.unit }) + ' · ' + T('habits.target', { value: habit.target, unit: habit.unit }) + ' · ' + Math.round(progress * 100) + '%' }));
 
-    // Three states of one thing, side by side: no row of competing buttons.
-    const logRow = h('div', { class: 'segmented', role: 'group', 'aria-label': habit.label });
-    const states = [
-      ['done', T('habits.done'), habit.current],
-      ['partial', T('habits.partial'), Math.round(habit.current / 2)],
-      ['skipped', T('habits.skipped'), undefined],
-      ['unknown', T('habits.unknown'), undefined],
-    ];
-    for (const [status, label, value] of states) {
-      const on = Boolean(logged && logged.status === status);
-      const seg = h('button', {
-        class: 'seg' + (on ? ' is-on seg-accent' : ''),
-        type: 'button',
-        'aria-pressed': on ? 'true' : 'false',
-        text: label,
-      });
-      seg.addEventListener('click', () => app.logHabit(habit.id, status, value));
-      logRow.append(seg);
-    }
-    card.append(logRow);
+    // One row per habit: the state it is in, one check, and the rest behind a menu.
+    // Four identical segmented controls down the screen was noise, not choice.
+    const stateLabel = logged
+      ? ({ done: T('habits.done'), partial: T('habits.partial'), skipped: T('habits.skipped'), unknown: T('habits.unknown') }[logged.status] || T('habits.unknown'))
+      : 'Not logged yet';
+    const logRow = h('div', { class: 'habit-log' });
+    logRow.append(h('span', { class: 'habit-state' + (logged ? ' is-set' : ''), text: stateLabel }));
+    const controls = h('div', { class: 'row-flex' });
+    const check = h('button', {
+      class: 'habit-check' + (logged && logged.status === 'done' ? ' is-on' : ''),
+      type: 'button',
+      'aria-label': T('habits.done') + ': ' + habit.label,
+      'aria-pressed': logged && logged.status === 'done' ? 'true' : 'false',
+    });
+    check.innerHTML = icon('check');
+    check.addEventListener('click', () => app.logHabit(habit.id, 'done', habit.current));
+    controls.append(check);
+    controls.append(RowMenu(habit, [
+      [T('habits.partial'), () => app.logHabit(habit.id, 'partial', Math.round(habit.current / 2))],
+      [T('habits.skipped'), () => app.logHabit(habit.id, 'skipped')],
+      [T('habits.unknown'), () => app.logHabit(habit.id, 'unknown')],
+    ], { more: T('common.more') }));
+    logRow.append(controls);
 
     if (decision) {
       if (decision.decision === 'grow') {
@@ -68,6 +72,8 @@ export function renderHabits(ctx) {
         card.append(h('p', { class: 'small dim', text: T('habits.curveHold', { value: decision.next, unit: habit.unit }) }));
       }
     }
+    // The log row closes the card: state, one check, the rest behind a menu.
+    card.append(logRow);
     yours.append(card);
   }
   wide.append(yours);

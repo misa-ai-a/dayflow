@@ -82,14 +82,17 @@ export function TimeField(label, value, onChange, options = {}) {
     input.addEventListener('change', commit);
     input.addEventListener('blur', commit);
   }
-  return h('div', { class: 'field' }, h('label', { for: id, class: 'field-label', text: label }), input, options.hint ? h('p', { class: 'field-hint', text: options.hint }) : null);
+  const valueNode = options.suffix
+    ? h('div', { class: 'field-input-wrap' }, input, h('span', { class: 'field-suffix', text: options.suffix }))
+    : input;
+  return h('div', { class: 'field' }, h('label', { for: id, class: 'field-label', text: label }), valueNode, options.hint ? h('p', { class: 'field-hint', text: options.hint }) : null);
 }
 
 export function NumberField(label, value, onChange, options = {}) {
   const id = 'nf-' + Math.random().toString(36).slice(2, 8);
   const input = h('input', {
     id, type: 'number', class: 'input', value: value == null ? '' : value,
-    min: options.min, max: options.max, step: options.step || 1, inputmode: 'numeric',
+    min: options.min, max: options.max, step: options.step || 1, inputmode: options.inputmode || 'numeric',
   });
   if (onChange) {
     const commit = () => {
@@ -102,7 +105,10 @@ export function NumberField(label, value, onChange, options = {}) {
     };
     input.addEventListener('change', commit);
   }
-  return h('div', { class: 'field' }, h('label', { for: id, class: 'field-label', text: label }), input, options.hint ? h('p', { class: 'field-hint', text: options.hint }) : null);
+  const valueNode = options.suffix
+    ? h('div', { class: 'field-input-wrap' }, input, h('span', { class: 'field-suffix', text: options.suffix }))
+    : input;
+  return h('div', { class: 'field' }, h('label', { for: id, class: 'field-label', text: label }), valueNode, options.hint ? h('p', { class: 'field-hint', text: options.hint }) : null);
 }
 
 export function TextField(label, value, onChange, options = {}) {
@@ -116,7 +122,10 @@ export function TextField(label, value, onChange, options = {}) {
     input.addEventListener('change', () => onChange(input.value));
     if (options.live) input.addEventListener('input', () => onChange(input.value));
   }
-  return h('div', { class: 'field' }, h('label', { for: id, class: 'field-label', text: label }), input, options.hint ? h('p', { class: 'field-hint', text: options.hint }) : null);
+  const valueNode = options.suffix
+    ? h('div', { class: 'field-input-wrap' }, input, h('span', { class: 'field-suffix', text: options.suffix }))
+    : input;
+  return h('div', { class: 'field' }, h('label', { for: id, class: 'field-label', text: label }), valueNode, options.hint ? h('p', { class: 'field-hint', text: options.hint }) : null);
 }
 
 export function SelectField(label, value, options, onChange) {

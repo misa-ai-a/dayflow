@@ -119,6 +119,13 @@ export function splitAtMidnight(start, end) {
 }
 
 /** "7h 30m" style label; never used for parsing. */
+/** Hours for anything a person sets as a daily amount: "9 hrs", "1.5 hrs". */
+export function hoursText(minutes) {
+  const hours = Math.max(0, Number(minutes) || 0) / 60;
+  const rounded = Math.round(hours * 2) / 2;
+  return (Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)) + ' hrs';
+}
+
 export function humanDuration(minutes) {
   const total = Math.max(0, Math.round(minutes));
   const h = Math.floor(total / 60);
