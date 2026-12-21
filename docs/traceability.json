@@ -611,6 +611,154 @@
       "tests": [],
       "status": "partial",
       "note": "Workflow written; no CI service has run it in this environment"
+    },
+    {
+      "id": "R49",
+      "requirement": "Glassmorphic design system: mesh background, translucent layered surfaces, inner light border, multi-layer shadows",
+      "source": "prompt 03, user request",
+      "code": [
+        "web/css/tokens.css",
+        "web/css/app.css"
+      ],
+      "tests": [
+        "tests/contrast.test.mjs",
+        "tests/static-check.mjs"
+      ],
+      "status": "verified",
+      "note": "Glass, flat and soft are visibly different; flat is fully opaque"
+    },
+    {
+      "id": "R50",
+      "requirement": "Type scale, spacing scale and hierarchy with one hero per screen",
+      "source": "prompt 03",
+      "code": [
+        "web/css/tokens.css",
+        "web/js/ui/home.js"
+      ],
+      "tests": [
+        "tests/static-check.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R51",
+      "requirement": "Inline SVG icon set for tabs and actions",
+      "source": "prompt 03, user request",
+      "code": [
+        "web/js/ui/icons.js",
+        "web/js/app.js",
+        "web/js/ui/components.js"
+      ],
+      "tests": [
+        "tests/static-check.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R52",
+      "requirement": "Short tasteful motion that respects prefers-reduced-motion",
+      "source": "prompt 03",
+      "code": [
+        "web/css/app.css"
+      ],
+      "tests": [
+        "tests/static-check.mjs"
+      ],
+      "status": "verified",
+      "note": "View enter, sheet, menu, ring fill, meter; all disabled under reduce-motion"
+    },
+    {
+      "id": "R53",
+      "requirement": "Row actions: one primary action, secondary actions behind a menu",
+      "source": "prompt 03, user request",
+      "code": [
+        "web/js/ui/components.js"
+      ],
+      "tests": [
+        "tests/static-check.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R54",
+      "requirement": "Three accent themes (mint, violet, amber) in both light and dark",
+      "source": "user request",
+      "code": [
+        "web/css/tokens.css",
+        "web/js/state.js",
+        "web/js/ui/settings.js"
+      ],
+      "tests": [
+        "tests/contrast.test.mjs",
+        "tests/app.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R55",
+      "requirement": "Running timer that survives reload, records actual minutes",
+      "source": "prompt 13",
+      "code": [
+        "web/js/state.js",
+        "web/js/ui/components.js"
+      ],
+      "tests": [
+        "tests/app.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R56",
+      "requirement": "Interval capture (one-tap reps) and checklist capture inside a block",
+      "source": "prompt 13",
+      "code": [
+        "web/js/state.js",
+        "web/js/ui/home.js"
+      ],
+      "tests": [
+        "tests/app.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R57",
+      "requirement": "Journal emoji-only entry and delete an entry",
+      "source": "prompt 14",
+      "code": [
+        "web/js/ui/home.js",
+        "web/js/state.js"
+      ],
+      "tests": [
+        "tests/app.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R58",
+      "requirement": "Check-in draft survives process death and is restored only with consent",
+      "source": "prompt 04, prompt 06",
+      "code": [
+        "web/js/state.js",
+        "web/js/ui/home.js"
+      ],
+      "tests": [
+        "tests/app.test.mjs"
+      ],
+      "status": "verified"
+    },
+    {
+      "id": "R59",
+      "requirement": "Quiet hours configurable in Settings",
+      "source": "prompt 20",
+      "code": [
+        "web/js/ui/settings.js",
+        "web/js/state.js"
+      ],
+      "tests": [
+        "tests/app.test.mjs"
+      ],
+      "status": "verified",
+      "note": "In-app reminders only; closed-browser alarms are still not promised"
     }
   ]
 }

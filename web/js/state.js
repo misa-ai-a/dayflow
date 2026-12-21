@@ -16,6 +16,8 @@ import { daySummary, periodSummary, reportWindows, graceDays, pillarLevel, PILLA
 import { validateBackup, mergeBackups, emptyBackup, BACKUP_FORMAT, BACKUP_VERSION, byteSize } from './core/backup.js';
 import { t } from './core/i18n.js';
 import { normalizeIntent, normalizeEffort, filterByEffort, suggestedHabits as intentHabits, goalTitles as intentGoalTitles } from './core/intent.js';
+import { applyNotifications } from './core/notify.js';
+import { rememberView } from './core/smart-entry.js';
 
 const DEFAULT_PROFILE = {
   roles: ['student'],
@@ -42,10 +44,10 @@ const DEFAULT_PREFS = {
   density: 'comfortable',
   locale: 'en',
   reducedMotion: false,
-  tracking: { energy: true, journal: true, mood: true, movement: true, food: false, water: false, screen: false },
+  smartEntry: true,
+  tracking: { steps: true, energy: true, journal: true, mood: true, movement: true, study: true, sleep: true, habits: true, food: false, water: false, screen: false, weight: false },
   reminders: { enabled: false, categories: {checkin: true, evening: true, habit: false}, quietFrom: '22:00', quietTo: '07:00' },
   widgetVisibility: { priorities: true, energy: true, insights: true },
-  updates: { repo: 'misa-ai-a/dayflow', apkUrl: '', autoCheck: true, includePrerelease: true },
 };
 
 function blankDay(date) {
@@ -107,6 +109,9 @@ export function createApp(env) {
   };
 
   const emit = () => {
+    // One counter for the whole state: caches keyed on it drop the moment
+    // anything changes, and nothing has to guess what was mutated.
+    state.rev = (state.rev || 0) + 1;
     for (const fn of listeners) fn(state);
   };
   const subscribe = (fn) => {
@@ -193,6 +198,8 @@ export function createApp(env) {
   async function setLocale(locale) {
     await savePrefs({ locale });
     await saveProfile({ locale });
+    // Notifications carry text, so a language switch reschedules them.
+    applyNotifications(state.prefs, locale);
   }
 
   async function setTracking(key, on) {
@@ -1038,21 +1045,6 @@ export function createApp(env) {
     return upcoming[0] || pending[0];
   }
 
-  /** Screen-time snapshots come from the Android bridge; they live in samples so no schema change is needed. */
-  async function saveScreenTime(snapshots) {
-    const list = (snapshots || []).filter((s) => s && s.id);
-    if (!list.length) return 0;
-    const ids = new Set(list.map((s) => s.id));
-    state.samples = state.samples.filter((s) => !ids.has(s.id)).concat(list);
-    await store.putSamples(list);
-    emit();
-    return list.length;
-  }
-
-  function screenTimeFor(date) {
-    return state.samples.find((s) => s.id === 'screentime-' + date) || null;
-  }
-
   return {
     state,
     subscribe,
@@ -1075,11 +1067,13 @@ export function createApp(env) {
     goalReviews,
     activity,
     activeMode,
-    screenTimeFor,
     wakeReview,
     // actions
     setView: (view) => {
       state.view = view;
+      // A tab the person picked by hand is remembered and outranks smart entry.
+      state.userPickedView = true;
+      rememberView(view);
       if (location.hash !== '#' + view) history.replaceState(null, '', '#' + view);
       emit();
     },
@@ -1114,7 +1108,6 @@ export function createApp(env) {
     parkGoal,
     saveJournal,
     addSample,
-    saveScreenTime,
     decideSuggestion,
     fillGaps,
     exportBackup,

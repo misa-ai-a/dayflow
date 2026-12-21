@@ -15,3 +15,10 @@
 ## Known limitations
 - The engine works in local wall-clock minutes and does not model a 23-hour DST day; the check-in captures the real clock instead.
 - IndexedDB could not be exercised in the headless browser used here (it timed out and the app correctly fell back to localStorage). The IndexedDB path is unit-tested only through its backend interface, not in a real browser.
+
+## 1.4.0 - preview light-mode fix (no app behaviour change)
+
+- Preview B light: primary buttons were white on white. The theme-scoped generic `.btn` fill sat after `.btn-primary` at equal specificity and won. Scoped the generic fill to `.btn:not(.btn-primary)` and added a final explicit `.btn-primary` rule (accent fill, accent-ink label). Same latent ordering hazard removed from preview A light.
+- Preview B dark: `--text-dim` raised from 0.52 to 0.62 alpha; the new measured audit caught it below 4.5:1.
+- Added `docs/previews/palettes.json` (exact preview colours) and `tests/preview-contrast.test.mjs`, which composites the real translucent fills and measures contrast for both directions and themes, checks the palette JSON against the stylesheets, and fails if the B-light primary rule loses its fill or label.
+- No application code changed: the two directions are still preview-only and neither is applied to the main app.

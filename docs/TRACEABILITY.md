@@ -2,7 +2,7 @@
 
 Requirement -> code -> acceptance test -> verified state. Generated from `docs/traceability.json` by `node tools/build-matrix.mjs`; edit the JSON, not this file.
 
-Rule version: `1.0.0`. Rows: 48 - verified 43, partial 3, unverified 1, blocked 1.
+Rule version: `1.0.0`. Rows: 59 - verified 54, partial 3, unverified 1, blocked 1.
 
 | ID | Requirement | Code | Test | State |
 | --- | --- | --- | --- | --- |
@@ -54,6 +54,17 @@ Rule version: `1.0.0`. Rows: 48 - verified 43, partial 3, unverified 1, blocked 
 | R46 | Android project compiles with JDK 17, compileSdk 35, minSdk 21<br><em>An external build of v1.0.0 produced a debug APK (926,271 bytes) on JDK 17 + SDK 35 + Gradle 8.9. Device testing still missing</em> | `android/app/src/main/java/example/dayflow/MainActivity.kt`<br>`android/app/build.gradle.kts` | - | partial |
 | R47 | Architecture decision record for the deviations<br><em>Five ADRs: no build step, day document, two-phase placement, preview data, skipped-not-faked</em> | `docs/ADR.md` | - | verified |
 | R48 | Clean CI running type-free checks, tests and matrix drift<br><em>Workflow written; no CI service has run it in this environment</em> | `.github/workflows/ci.yml` | - | partial |
+| R49 | Glassmorphic design system: mesh background, translucent layered surfaces, inner light border, multi-layer shadows<br><em>Glass, flat and soft are visibly different; flat is fully opaque</em> | `web/css/tokens.css`<br>`web/css/app.css` | `tests/contrast.test.mjs`<br>`tests/static-check.mjs` | verified |
+| R50 | Type scale, spacing scale and hierarchy with one hero per screen | `web/css/tokens.css`<br>`web/js/ui/home.js` | `tests/static-check.mjs` | verified |
+| R51 | Inline SVG icon set for tabs and actions | `web/js/ui/icons.js`<br>`web/js/app.js`<br>`web/js/ui/components.js` | `tests/static-check.mjs` | verified |
+| R52 | Short tasteful motion that respects prefers-reduced-motion<br><em>View enter, sheet, menu, ring fill, meter; all disabled under reduce-motion</em> | `web/css/app.css` | `tests/static-check.mjs` | verified |
+| R53 | Row actions: one primary action, secondary actions behind a menu | `web/js/ui/components.js` | `tests/static-check.mjs` | verified |
+| R54 | Three accent themes (mint, violet, amber) in both light and dark | `web/css/tokens.css`<br>`web/js/state.js`<br>`web/js/ui/settings.js` | `tests/contrast.test.mjs`<br>`tests/app.test.mjs` | verified |
+| R55 | Running timer that survives reload, records actual minutes | `web/js/state.js`<br>`web/js/ui/components.js` | `tests/app.test.mjs` | verified |
+| R56 | Interval capture (one-tap reps) and checklist capture inside a block | `web/js/state.js`<br>`web/js/ui/home.js` | `tests/app.test.mjs` | verified |
+| R57 | Journal emoji-only entry and delete an entry | `web/js/ui/home.js`<br>`web/js/state.js` | `tests/app.test.mjs` | verified |
+| R58 | Check-in draft survives process death and is restored only with consent | `web/js/state.js`<br>`web/js/ui/home.js` | `tests/app.test.mjs` | verified |
+| R59 | Quiet hours configurable in Settings<br><em>In-app reminders only; closed-browser alarms are still not promised</em> | `web/js/ui/settings.js`<br>`web/js/state.js` | `tests/app.test.mjs` | verified |
 
 ## What each state means
 

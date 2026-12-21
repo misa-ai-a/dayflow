@@ -61,9 +61,12 @@ export function renderHome(ctx) {
   let gapBanner = null;
   const gaps = app.gaps();
   if (gaps.length) {
+    // Coming back after a few days is normal: one calm line, today's plan is
+    // fresh, and the old days are an offer, never a demand.
     const banner = h('div', { class: 'notice' });
-    banner.append(h('p', { text: T('return.gap', { days: gaps.length }) }));
-    banner.append(Button(T('common.more'), () => openGapSheet(ctx, gaps), { small: true, kind: 'ghost' }));
+    // One missed day is not an absence: only a real gap gets the welcome-back line.
+    banner.append(h('p', { text: gaps.length >= 2 ? T('return.back', { days: gaps.length }) : T('return.gap', { days: gaps.length }) }));
+    banner.append(Button(T('return.backFill'), () => openGapSheet(ctx, gaps), { small: true, kind: 'ghost' }));
     gapBanner = banner;
   }
 
@@ -128,7 +131,8 @@ export function renderHome(ctx) {
   colWide.append(hero);
 
   // ---- check-in as a compact bar ----------------------------------------
-  const checkin = Surface(T('checkin.title'), { aside: day.input ? T('checkin.rebuild') : '' });
+  // The button below already says it: no repeated aside label.
+  const checkin = Surface(T('checkin.title'));
   if (day.input) {
     const mode = day.input.mode && day.input.mode !== 'normal'
       ? T('checkin.modeActive', { mode: day.input.mode })

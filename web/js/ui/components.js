@@ -141,7 +141,7 @@ export function SelectField(label, value, options, onChange) {
 }
 
 export function Sheet(title, body, options = {}) {
-  const dialog = h('dialog', { class: 'sheet', 'aria-label': title });
+  const dialog = h('dialog', { class: 'sheet', 'aria-label': title, tabindex: '-1' });
   const head = h('div', { class: 'sheet-head' }, h('h2', { class: 'sheet-title', text: title }));
   const close = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': options.closeLabel || 'Close' }, '✕');
   head.append(close);
@@ -158,8 +158,12 @@ export function Sheet(title, body, options = {}) {
     close.click();
   });
   document.getElementById('sheet-host').append(dialog);
-  if (typeof dialog.showModal === 'function') dialog.showModal();
-  else dialog.setAttribute('open', '');
+  if (typeof dialog.showModal === 'function') {
+    dialog.showModal();
+    // Focus the dialog, not a control: an outline on the close button reads as a
+    // double frame around an icon. Tab still lands on Close first.
+    if (typeof dialog.focus === 'function') dialog.focus({ preventScroll: true });
+  } else dialog.setAttribute('open', '');
   attachSheetDrag(dialog);
   return dialog;
 }
@@ -201,7 +205,7 @@ export function TimelineRow(block, handlers, labels) {
     class: 'row row-' + status + (block.locked ? ' row-lock' : '') + (running ? ' row-running' : ''),
     'aria-label': (time ? time + ' ' : '') + block.label,
   });
-  const timeEl = h('div', { class: 'row-time' }, h('strong', { text: time || '--:--' }), h('span', { class: 'muted', text: end ? '–' + end : '' }));
+  const timeEl = h('div', { class: 'row-time' }, h('strong', { text: time || '--:--' }), h('span', { class: 'muted', text: end || '' }));
   const main = h('div', { class: 'row-main' });
   const title = h('div', { class: 'row-title' }, h('span', { text: block.label }));
   if (block.locked) title.append(h('span', { class: 'tag', text: labels.locked }));

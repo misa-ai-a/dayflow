@@ -1,0 +1,116 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ALERT_TYPES, ALERT_DEFAULTS, ALERT_CAP, notificationSpec, notificationSettings, alertPlan, applyNotifications, capOf } from '../web/js/core/notify.js';
+import { STRINGS, hasKey } from '../web/js/core/i18n.js';
+
+const TYPES = [...ALERT_TYPES];
+const LOCALES = ['en', 'hi-Latn'];
+
+test('every notification type has copy in both languages', () => {
+  for (const locale of LOCALES) {
+    assert.ok(hasKey(locale, 'notify.title'), 'title missing in ' + locale);
+    for (const key of TYPES) {
+      assert.ok(hasKey(locale, 'notify.' + key), 'notify.' + key + ' missing in ' + locale);
+      const text = STRINGS[locale]['notify.' + key];
+      assert.ok(text && text.length > 4, 'notify.' + key + ' too short in ' + locale);
+    }
+  }
+});
+
+test('notification copy is actually translated, not the same string twice', () => {
+  for (const key of TYPES) {
+    const en = STRINGS.en['notify.' + key];
+    const hi = STRINGS['hi-Latn']['notify.' + key];
+    assert.ok(en && hi, 'notify.' + key + ' exists in both');
+    assert.notEqual(en, hi, 'notify.' + key + ' is not translated');
+  }
+});
+
+test('the spec carries the language and its strings', () => {
+  for (const locale of LOCALES) {
+    const spec = notificationSpec({}, locale);
+    assert.equal(spec.locale, locale);
+    assert.equal(spec.strings.title, STRINGS[locale]['notify.title']);
+    for (const key of TYPES) {
+      assert.equal(spec.strings[key], STRINGS[locale]['notify.' + key]);
+    }
+    assert.ok(spec.quiet.from && spec.quiet.to, 'quiet hours present');
+    assert.ok(ALERT_CAP[spec.cap], 'cap is a known step');
+  }
+});
+
+test('types default on, quiet hours default 22:00-07:00, volume normal', () => {
+  const spec = notificationSpec({});
+  for (const key of TYPES) assert.equal(spec.types[key], true, key + ' defaults on');
+  assert.deepEqual(spec.quiet, { from: '22:00', to: '07:00' });
+  assert.equal(spec.cap, 'normal');
+});
+
+test('a saved switch survives into the spec', () => {
+  const spec = notificationSpec({ notifications: { types: { steps: false }, cap: 'zyada' } });
+  assert.equal(spec.types.steps, false);
+  assert.equal(spec.types.morning, true);
+  assert.equal(spec.cap, 'zyada');
+});
+
+test('without the native bridge the app still gets settings and does not throw', () => {
+  const result = applyNotifications({}, 'hi-Latn');
+  assert.equal(result.applied, false);
+  assert.equal(result.settings.cap, 'normal');
+  assert.equal(result.settings.quietFrom, '22:00');
+  const spec = notificationSpec({}, 'hi-Latn');
+  assert.ok(spec.strings.morning.includes('{blocks}'));
+});
+
+test('with the native bridge, settings and plan are handed over', () => {
+  let settings = null;
+  let plan = null;
+  globalThis.window = { DayflowAlerts: {
+    setSettings: (value) => { settings = value; },
+    setPlan: (value) => { plan = value; },
+  } };
+  const result = applyNotifications({}, 'hi-Latn', { items: [{ id: 'x', type: 'morning', at: '2026-12-22T07:00', title: 't', body: 'b', route: 'today', actions: [], priority: 5 }] });
+  delete globalThis.window;
+  assert.equal(result.applied, true);
+  assert.equal(settings.cap, 'normal');
+  assert.equal(settings.quietFrom, '22:00');
+  assert.equal(settings.types.streak, true);
+  assert.equal(plan.items[0].type, 'morning');
+});
+
+test('settings use the native keys: quietFrom/quietTo, volume kam|normal|zyada, flat booleans', () => {
+  const settings = notificationSettings({ reminders: { quietFrom: '23:00', quietTo: '06:30' }, notifications: { cap: 'zyada', types: { steps: false } } });
+  assert.equal(settings.quietFrom, '23:00');
+  assert.equal(settings.quietTo, '06:30');
+  assert.equal(settings.cap, 'zyada');
+  assert.equal(settings.types.steps, false);
+  assert.equal(settings.types.morning, true);
+  assert.equal(capOf('high'), 'zyada');
+  assert.equal(capOf('low'), 'kam');
+});
+
+test('plan items carry the native fields', () => {
+  const state = {
+    today: '2026-12-22',
+    prefs: {},
+    days: { '2026-12-22': { blocks: [{ id: 'b1', label: 'DPP - Physics', startLabel: '14:20', status: 'unknown' }] } },
+  };
+  const built = alertPlan(state, 'hi-Latn');
+  const plan = built.items;
+  assert.ok(plan.length > 0, 'plan has items');
+  assert.ok(built.channels.morning && built.channels.streak, 'channels are named');
+  assert.ok(built.stepsMilestone && built.stepsMilestone.thresholds.length, 'steps thresholds present');
+  assert.ok(built.returnNudge && built.returnNudge.time, 'return nudge present');
+  for (const item of plan) {
+    assert.ok(item.id && item.type, 'id and type are present');
+    assert.ok(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(item.at), 'at is a local wall clock: ' + item.at);
+    assert.ok(item.title && item.body, 'title and body are present');
+    assert.ok(item.route, 'route is present');
+    assert.ok(item.priority, 'priority is present');
+    assert.ok(Array.isArray(item.actions) && item.actions.every((a) => a.kind && a.label), 'actions shape');
+  }
+  const reminder = plan.find((item) => item.type === 'blockSoon');
+  assert.ok(reminder, 'a block reminder exists');
+  assert.equal(reminder.at, '2026-12-22T14:15', 'five minutes before the block');
+  assert.ok(reminder.body.includes('DPP - Physics'), 'body names the block');
+});

@@ -53,8 +53,11 @@ function statusesFor(total, done, partial, skipped) {
   return out;
 }
 
-export async function seedDemo(app) {
+export async function seedDemo(app, options = {}) {
   const today = app.state.today;
+  // QA can ask for a longer history (demo=1&demoDays=90) so performance work
+  // runs against a realistic 60-90 day dataset instead of six days.
+  const historyDays = Math.max(7, Math.min(400, Number(options.days) || 7));
   const habits = createLibraryHabits().filter((h) => ['Reading', 'Walking', 'Recall', 'Screen limit'].includes(h.label));
   const days = [];
   const events = [];
@@ -85,6 +88,39 @@ export async function seedDemo(app) {
     });
     days.push(plan);
     events.push({ id: 'ev:sleep:' + date, date, taskKey: 'sleep', label: 'Sleep', pillar: 'sleep', kind: 'sleep', status: 'done', value: row.offset === -6 ? 430 : 545, recordedAt: new Date().toISOString() });
+  }
+
+  // Older days for a long-history dataset: same shapes, deterministic, so the
+  // charts and aggregates see a realistic 90-day spread.
+  const olderPattern = [
+    { done: 6, partial: 1, skipped: 1, classes: 2 },
+    { done: 8, partial: 1, skipped: 0, classes: 3 },
+    { done: 5, partial: 0, skipped: 2, classes: 2 },
+    { done: 7, partial: 2, skipped: 1, classes: 4 },
+    { done: 9, partial: 0, skipped: 0, classes: 1 },
+    { done: 4, partial: 1, skipped: 1, classes: 0 },
+  ];
+  for (let i = 0; i < historyDays - 7; i += 1) {
+    const date = addDays(today, -(7 + i));
+    const row = olderPattern[i % olderPattern.length];
+    const plan = dayDoc(date, row.classes, []);
+    const statuses = statusesFor(plan.blocks.length, Math.min(row.done, plan.blocks.length), row.partial, row.skipped);
+    plan.blocks.forEach((block, index) => {
+      const status = statuses[index];
+      block.status = status;
+      if (status === 'unknown') return;
+      events.push({ id: 'ev:' + date + ':' + block.id, date, taskKey: block.id, label: block.label, pillar: pillarForKind(block.kind), status, occurredAt: null, recordedAt: new Date().toISOString(), source: 'manual' });
+    });
+    days.push(plan);
+    events.push({ id: 'ev:sleep:' + date, date, taskKey: 'sleep', label: 'Sleep', pillar: 'sleep', kind: 'sleep', status: 'done', value: 480 + (i % 5) * 25, recordedAt: new Date().toISOString() });
+    for (const habit of habits) {
+      const status = i % 7 === 3 ? 'skipped' : 'done';
+      events.push({
+        id: 'ev-' + habit.id + '-' + date, habitId: habit.id, date, taskKey: habit.id, label: habit.label,
+        pillar: habit.label === 'Screen limit' ? 'regulation' : habit.label === 'Walking' ? 'movement' : 'learning',
+        status, value: status === 'done' ? habit.current : null, unit: habit.unit, recordedAt: new Date().toISOString(), source: 'manual',
+      });
+    }
   }
 
   for (let i = 1; i <= 6; i += 1) {

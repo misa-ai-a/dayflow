@@ -31,10 +31,7 @@ export function renderPlan(ctx) {
   try {
     longDate = new Date(date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   } catch (error) { /* keep the ISO date */ }
-  wide.append(PageHeader(T('plan.title'), {
-    kicker: longDate,
-    aside: day.planRevision ? T('plan.revision', { n: day.planRevision }) : '',
-  }));
+  wide.append(PageHeader(T('plan.title'), { kicker: longDate }));
   const nav = Surface('');
   const strip = h('div', { class: 'week-strip' });
   for (let i = -3; i <= 3; i += 1) {
@@ -62,7 +59,9 @@ export function renderPlan(ctx) {
     wide.append(conflictCard);
   }
 
-  const timeline = Surface(T('plan.timeline'), { aside: day.reason || '' });
+  // No engine jargon on the screen: the user sees how many blocks there are.
+  const placed = (day.blocks || []).filter((b) => !b.locked && b.source !== 'lock').length;
+  const timeline = Surface(T('plan.timeline'), { aside: placed ? placed + ' blocks' : '' });
   if (!day.blocks.length) {
     timeline.append(EmptyState(T('plan.empty'), Button(T('checkin.build'), () => app.setView('home'), { small: true, kind: 'primary' })));
   } else {

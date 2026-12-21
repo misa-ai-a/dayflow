@@ -59,7 +59,7 @@ web/                 the shipped app (static, no build step)
                      Sheet, TimelineRow, Meter, Alert, Toast)
   js/data/           generated from data/*.json
   sw.js              offline shell
-android/             Kotlin wrapper, built and signed in CI
+android/             Kotlin wrapper (written, never compiled)
 contracts/           the insight provider boundary (local only)
 data/                habit library, 30-day suggestions, student preset
 docs/                architecture, rules, data, screens, QA, test report,
@@ -76,30 +76,3 @@ tools/               matrix and data generators, icon generator
 - **The engine is pure.** `planDay(input)` takes the current time as a number and returns placed blocks, unplaced tasks with reason codes, conflicts, changes and a rule version. No clock, no storage, no DOM.
 - **Completion is not coverage.** A day where you answered three of nine things is 100% of what you answered and 33% covered. The app never shows one number pretending to be the other.
 - **Unknown is not failure.** A day with no answer has no denominator and reports "no data", not 0%.
-
-
-## Release build and signing
-
-The APK is built and signed in GitHub Actions (`.github/workflows/android.yml`) on every push to `main` that touches `web/`, `android/` or this file. Test-, tool-, asset- and doc-only changes run the `checks` workflow instead and do not mint an APK.
-
-The workflow:
-
-1. decodes the release keystore from the repository secret `DAYFLOW_KEYSTORE_BASE64` into the runner's temp directory,
-2. runs `gradle assembleRelease` with `DAYFLOW_STORE_PASSWORD`, `DAYFLOW_KEY_ALIAS` and `DAYFLOW_KEY_PASSWORD` from repository secrets,
-3. verifies the signature with `apksigner verify --print-certs -v`, which must report v1, v2 and v3,
-4. uploads the APK as the `dayflow-release-apk` artifact and attaches it to a release tagged `v<versionName>-build<run number>`.
-
-The signing key is the app's update identity. Every later build must be signed with the same key, or Android refuses to install it over an existing copy and the user has to uninstall first. The keystore exists only in those repository secrets: no copy is in this repository and none should ever be committed. Keep a backup of it somewhere safe outside GitHub, because losing it costs every installed copy an uninstall.
-
-Building a signed APK locally:
-
-```bash
-export DAYFLOW_KEYSTORE=/absolute/path/to/dayflow-release.jks
-export DAYFLOW_STORE_PASSWORD=...
-export DAYFLOW_KEY_ALIAS=dayflow
-export DAYFLOW_KEY_PASSWORD=...
-cd android && gradle assembleRelease
-# output: app/build/outputs/apk/release/app-release.apk
-```
-
-Without those variables the release build comes out unsigned and will not install. Debug builds (`gradle assembleDebug`) are signed with the throwaway CI debug key and cannot update a release install.

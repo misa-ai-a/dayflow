@@ -4,6 +4,8 @@ import { Surface, PageHeader, Button, Chip, Meter, TextField, NumberField, Selec
 import { humanDuration } from '../core/time.js';
 import { createLibraryHabits, validateHabitDraft } from '../core/habits.js';
 import { icon } from './icons.js';
+import { trackerOn } from '../core/trackers.js';
+import { stepsState, todaySteps, setWatching, requestStepsPermission, setManualSteps } from '../core/steps.js';
 
 export function renderHabits(ctx) {
   const { app, state, T } = ctx;
@@ -18,6 +20,42 @@ export function renderHabits(ctx) {
 
   const yours = Surface('');
   wide.append(PageHeader(T('nav.habits'), { aside: String(habits.length) }));
+
+  // Steps first: it is the one number the phone fills by itself. The card only
+  // says what this phone can actually do, and never invents a number.
+  if (trackerOn(state.prefs, 'steps')) {
+    const card = Surface('Steps');
+    const reading = stepsState();
+    const todayValue = todaySteps();
+    if (todayValue) {
+      const line = h('div', { class: 'steps-head' });
+      line.append(
+        h('strong', { class: 'steps-value num', text: todayValue.steps.toLocaleString('en-IN') }),
+        h('span', { class: 'steps-unit', text: 'steps aaj' }));
+      card.append(line);
+    }
+    if (!reading.available) {
+      card.append(h('p', { class: 'small dim', text: 'Steps phone ke counter se aate hain. Is build me counter nahi hai.' }));
+    } else if (reading.permission === 'prompt') {
+      card.append(h('p', { class: 'small dim', text: 'Steps ke liye permission chahiye. Ek baar do, phir apne aap bharte rahenge.' }));
+      card.append(Button('Steps on karo', () => { requestStepsPermission(); app.emit(); }, { kind: 'primary', small: true }));
+    } else if (reading.permission === 'unavailable') {
+      card.append(h('p', { class: 'small dim', text: 'Is phone me step counter nahi hai. Aaj ke steps khud likh sakte ho.' }));
+      const manual = h('div', { class: 'habit-amount' });
+      const input = h('input', { class: 'habit-amount-input', type: 'number', inputmode: 'numeric', min: '0', value: String(todayValue ? todayValue.steps : ''), 'aria-label': 'Aaj ke steps' });
+      manual.append(input, Button('Save karo', () => { setManualSteps(input.value); app.emit(); }, { kind: 'primary', small: true }));
+      card.append(manual);
+    } else {
+      const switchRow = h('label', { class: 'switch-row' });
+      const box = h('input', { type: 'checkbox' });
+      box.checked = reading.watching === true;
+      box.addEventListener('change', () => { setWatching(box.checked); app.emit(); });
+      switchRow.append(h('span', { class: 'small', text: 'Din bhar counting' }), box);
+      card.append(switchRow);
+      if (!reading.watching) card.append(h('p', { class: 'small dim', text: 'Switch on rakho to app band ho tab bhi steps count honge.' }));
+    }
+    wide.append(card);
+  }
   if (!habits.length) {
     yours.append(EmptyState(T('habits.library'), Button(T('ui.loadLibrary'), async () => { await app.ensureHabits(); app.emit(); }, { small: true, kind: 'primary' })));
   }
@@ -54,7 +92,8 @@ export function renderHabits(ctx) {
       })
       : T('ui.notLogged');
     card.append(h('p', { class: 'habit-state' + (logged ? ' is-set' : ''), text: statusText }));
-    card.append(Meter({ value: progress, label: '', showValue: false, tone: 'quiet' }));
+    // The bar only earns its space once this habit has something this week.
+    if (logged || progress > 0) card.append(Meter({ value: progress, label: '', showValue: false, tone: 'quiet' }));
 
     const amountRow = h('div', { class: 'habit-amount' });
     const amount = h('input', {
@@ -71,8 +110,8 @@ export function renderHabits(ctx) {
     const inc = h('button', { class: 'habit-step', type: 'button', 'aria-label': 'More', text: '+' });
     inc.addEventListener('click', () => { amount.value = String(Number(amount.value || 0) + step); });
     amountRow.append(dec, amount, h('span', { class: 'habit-unit', text: habit.unit || '' }), inc);
+    amountRow.append(Button(T('ui.logIt'), () => commit(amount.value), { kind: 'primary', small: true }));
     card.append(amountRow);
-    card.append(Button(T('ui.logIt'), () => commit(amount.value), { kind: 'primary', small: true }));
 
     if (decision) {
       if (decision.decision === 'grow') {
@@ -82,9 +121,9 @@ export function renderHabits(ctx) {
       } else if (decision.decision === 'pause') {
         const why = decision.reason === 'illness' ? 'being unwell' : decision.reason === 'inadequate-sleep' ? 'short sleep' : decision.reason;
         card.append(Alert('info', T('habits.curvePause', { reason: why })));
-      } else {
-        card.append(h('p', { class: 'small dim', text: T('ui.noChangeThisWeek') }));
       }
+      // No change this week: say nothing. The same line under four habits was
+      // pure noise; the habits that do change still carry their own note.
     }
 
     yours.append(card);

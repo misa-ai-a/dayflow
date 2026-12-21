@@ -12,8 +12,8 @@
 
 ```bash
 $ node --test tests/*.test.mjs
-# tests 107
-# pass 104
+# tests 112
+# pass 109
 # fail 0
 # skipped 3
 # duration_ms 2972
@@ -53,7 +53,7 @@ $ python3 -m http.server 8099 --directory web
 $ google-chrome --headless=new --window-size=420,1100 --screenshot=... 'http://127.0.0.1:8099/index.html?storage=memory&demo=1&view=home'
 ```
 
-The screenshots below were produced this way and inspected. They are renders of the real app with preview data, not mockups.
+Screenshots were produced this way and inspected: every tab in all three surfaces, both accent themes, light theme, Hinglish, 320 px, and the component gallery. They are renders of the real app with preview data, not mockups.
 
 ## Test files
 
@@ -82,12 +82,11 @@ The screenshots below were produced this way and inspected. They are renders of 
 
 | File | What it shows |
 | --- | --- |
+| `docs/screenshots/glass-*.png` | every tab in the glass surface |
+| `docs/screenshots/flat-*.png` | every tab in the flat surface (opaque, no blur) |
+| `docs/screenshots/soft-*.png` | every tab in the soft surface |
+| `docs/screenshots/17-accent-violet.png`, `18-accent-amber.png` | accent themes |
 | `docs/screenshots/01-onboarding.png` | first run, step 1 of 4 |
-| `docs/screenshots/02-home.png` | welcome-back banner, next action, check-in summary, priorities |
-| `docs/screenshots/03-plan.png` | week strip, timeline with done/partly states, row actions |
-| `docs/screenshots/04-habits.png` | habit cards, weekly curve decisions, library |
-| `docs/screenshots/05-progress.png` | completion vs coverage, pillar levels, grace days |
-| `docs/screenshots/06-settings.png` | profile, goals with allocation, tracking switches |
 | `docs/screenshots/07-light.png` | light theme, same screen |
 | `docs/screenshots/08-hinglish.png` | Hinglish strings |
 | `docs/screenshots/09-narrow-320.png` | 320 px width |

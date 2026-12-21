@@ -1,0 +1,97 @@
+/**
+ * Steps bridge. The phone counts; the page reads and shows. Contract:
+ * docs/STEPS-BRIDGE.md.
+ *
+ *   window.DayflowSteps = {
+ *     permissionState() -> { permission: granted|prompt|unavailable, hasSensor, source, platform, watching },
+ *     requestPermission(), todaySteps() -> { date, steps, source, watching },
+ *     stepsFor('YYYY-MM-DD') -> number, startWatching(), stopWatching(),
+ *     setManualSteps(n)
+ *   }
+ *   window.__dayflowSteps(method, payload)  - permission | steps | watching | error
+ *
+ * No bridge (browser) means no step data at all. Nothing is faked.
+ */
+export function stepsBridge() {
+  const bridge = typeof window !== 'undefined' ? window.DayflowSteps : null;
+  return bridge && typeof bridge.todaySteps === 'function' ? bridge : null;
+}
+
+export function stepsState() {
+  const bridge = stepsBridge();
+  if (!bridge) return { available: false, permission: 'unavailable', hasSensor: false, source: 'none', watching: false, platform: 'web' };
+  try {
+    const state = bridge.permissionState() || {};
+    return {
+      available: true,
+      permission: state.permission || 'prompt',
+      hasSensor: state.hasSensor !== false,
+      source: state.source || 'sensor',
+      watching: state.watching === true,
+      platform: state.platform || 'android',
+    };
+  } catch (error) {
+    return { available: false, permission: 'unavailable', hasSensor: false, source: 'none', watching: false, platform: 'android' };
+  }
+}
+
+/** Today's count, or null when this device cannot know it. */
+export function todaySteps() {
+  const bridge = stepsBridge();
+  if (!bridge) return null;
+  try {
+    const reading = bridge.todaySteps();
+    if (!reading || !Number.isFinite(Number(reading.steps))) return null;
+    return { date: reading.date, steps: Number(reading.steps), source: reading.source || 'sensor', watching: reading.watching === true };
+  } catch (error) {
+    return null;
+  }
+}
+
+export function stepsFor(date) {
+  const bridge = stepsBridge();
+  if (!bridge || typeof bridge.stepsFor !== 'function') return null;
+  try {
+    const value = Number(bridge.stepsFor(date));
+    return Number.isFinite(value) ? value : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+/** The Settings switch. On means all-day counting with the app closed. */
+export function setWatching(on) {
+  const bridge = stepsBridge();
+  if (!bridge) return false;
+  try {
+    if (on && typeof bridge.startWatching === 'function') bridge.startWatching();
+    if (!on && typeof bridge.stopWatching === 'function') bridge.stopWatching();
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+export function requestStepsPermission() {
+  const bridge = stepsBridge();
+  if (!bridge || typeof bridge.requestPermission !== 'function') return false;
+  try { bridge.requestPermission(); return true; } catch (error) { return false; }
+}
+
+/** Only phones with no counter at all should ever call this. */
+export function setManualSteps(count) {
+  const bridge = stepsBridge();
+  if (!bridge || typeof bridge.setManualSteps !== 'function') return false;
+  try { bridge.setManualSteps(Math.max(0, Math.round(Number(count) || 0))); return true; } catch (error) { return false; }
+}
+
+/** Wire the native event channel once; returns an unsubscribe function. */
+export function onStepsEvent(handler) {
+  if (typeof window === 'undefined') return () => {};
+  const previous = window.__dayflowSteps;
+  window.__dayflowSteps = (method, payload) => {
+    if (typeof previous === 'function') { try { previous(method, payload); } catch (error) { /* keep ours alive */ } }
+    try { handler(method, payload); } catch (error) { /* a bad listener must not break the bridge */ }
+  };
+  return () => { window.__dayflowSteps = previous; };
+}

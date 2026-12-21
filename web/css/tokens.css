@@ -313,3 +313,25 @@
     --chrome-blur: 0px;
   }
 }
+
+/* ---- design system: one accent family, one motion curve, one elevation set ---- */
+:root {
+  --accent-2: color-mix(in srgb, var(--accent) 62%, transparent);
+  --accent-3: color-mix(in srgb, var(--accent) 26%, transparent);
+  --accent-4: color-mix(in srgb, var(--accent) 12%, transparent);
+
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --dur-1: 150ms;
+  --dur-2: 220ms;
+  --dur-3: 300ms;
+  --dur-4: 420ms;
+
+  --card-bg: var(--surface);
+  --card-line: var(--line);
+  --card-radius: var(--radius-3);
+  --card-shadow: var(--shadow-sm);
+
+  --num-tracking: -0.02em;
+}
+:root[data-theme="dark"], :root[data-theme="night"] { --card-shadow: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --card-shadow: none; } }

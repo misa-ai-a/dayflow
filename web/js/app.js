@@ -15,8 +15,7 @@ import { renderSettings } from './ui/settings.js';
 import { renderOnboarding } from './ui/onboarding.js';
 import { renderJournal } from './ui/journal.js';
 import { animateCounts, transitionTheme } from './ui/motion.js';
-import { autoCheckOnOpen } from './ui/updates.js';
-import { available as notifyAvailable, sync as notifySync } from './core/notifications.js';
+import { suggestedView, lastSeen } from './core/smart-entry.js';
 
 const VIEWS = {
   home: { render: renderHome, key: 'nav.home' },
@@ -159,17 +158,23 @@ async function boot() {
   const params = new URLSearchParams(location.search);
   if (params.get('demo') === '1') {
     const { seedDemo } = await import('./demo.js');
-    await seedDemo(app);
+    await seedDemo(app, { days: Number(params.get('demoDays')) || 7 });
   }
   if (params.get('theme')) await app.setTheme(params.get('theme'));
   if (params.get('surface')) await app.setSurface(params.get('surface'));
   if (params.get('accent')) await app.setAccent(params.get('accent'));
   if (params.get('locale')) await app.setLocale(params.get('locale'));
   const requested = params.get('view') || location.hash.replace(/^#/, '');
-  if (VIEWS[requested]) app.state.view = requested;
+  if (VIEWS[requested]) {
+    app.state.view = requested;
+  } else if (app.state.prefs.smartEntry !== false) {
+    // Open on the tab that matches this hour and what is pending. A manual tab
+    // choice (setView) wins from then on; this only runs on a cold open.
+    const seen = lastSeen();
+    const guess = suggestedView({ state: app.state, lastView: seen.view, lastSeenAt: seen.at });
+    if (guess && VIEWS[guess]) app.state.view = guess;
+  }
   window.dayflow = app;
-  try { autoCheckOnOpen(app, app.state); } catch (error) { console.warn('[DAYFLOW updates] auto-check skipped', error); }
-  try { if (notifyAvailable()) notifySync(app.state.prefs, app.state.profile); } catch (error) { console.warn('[DAYFLOW notify] re-arm skipped', error); }
   app.subscribe(() => {
     render();
     if (app.state.toast) {

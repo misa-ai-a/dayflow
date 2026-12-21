@@ -1,0 +1,192 @@
+/**
+ * Alerts bridge. Native keeps the alarms; the page owns the words and timing.
+ * Contract: docs/ALERTS-BRIDGE.md (branch feature/notifications, f4e6cbc).
+ *
+ *   window.DayflowAlerts = {
+ *     setPlan(json), setSettings(json), getSettings(), pendingActions(),
+ *     clearActions(), firedToday(), permissionState(), requestPermission(),
+ *     exactAlarmSettings(), testNotification(type)
+ *   }
+ *   window.__dayflowAlerts(method, payload)  - plan | settings | permission | action | test
+ *
+ * Without the bridge every call is a no-op and the app keeps its in-app
+ * reminders. Nothing here throws.
+ */
+import { t } from './i18n.js';
+
+/** Native type names, in the order the priority table lists them. */
+export const ALERT_TYPES = Object.freeze(['morning', 'blockSoon', 'blockMissed', 'habit', 'evening', 'night', 'streak', 'steps', 'weekly']);
+
+export const ALERT_DEFAULTS = Object.freeze({
+  morning: true,
+  blockSoon: true,
+  blockMissed: true,
+  habit: true,
+  evening: true,
+  night: true,
+  streak: true,
+  steps: true,
+  weekly: true,
+});
+
+/** Fallback priority per type: 1 is the most important. */
+export const ALERT_PRIORITY = Object.freeze({
+  streak: 1, night: 2, blockMissed: 3, blockSoon: 4, morning: 5, habit: 6, evening: 7, steps: 8, weekly: 9,
+});
+
+export const ALERT_CAP = Object.freeze({ kam: 3, normal: 6, zyada: 10 });
+
+const CAP_ALIAS = Object.freeze({ low: 'kam', normal: 'normal', high: 'zyada' });
+
+export function capOf(value) {
+  const named = CAP_ALIAS[value] || value;
+  return ALERT_CAP[named] ? named : 'normal';
+}
+
+export function alertBridge() {
+  const bridge = typeof window !== 'undefined' ? window.DayflowAlerts : null;
+  return bridge && typeof bridge.setSettings === 'function' ? bridge : null;
+}
+
+/** Settings exactly as native reads them. */
+export function notificationSettings(prefs) {
+  const saved = (prefs && prefs.notifications) || {};
+  const reminders = (prefs && prefs.reminders) || {};
+  const types = {};
+  for (const key of ALERT_TYPES) {
+    types[key] = saved.types && typeof saved.types[key] === 'boolean' ? saved.types[key] : ALERT_DEFAULTS[key];
+  }
+  return {
+    quietFrom: reminders.quietFrom || '22:00',
+    quietTo: reminders.quietTo || '07:00',
+    cap: capOf(saved.cap || saved.volume),
+    types,
+  };
+}
+
+/** Back-compat shape used by the Settings screen. */
+export function notificationSpec(prefs, locale = 'en') {
+  const settings = notificationSettings(prefs);
+  const strings = { title: t(locale, 'notify.title') };
+  for (const key of ALERT_TYPES) strings[key] = t(locale, 'notify.' + key);
+  return { types: settings.types, quiet: { from: settings.quietFrom, to: settings.quietTo }, cap: settings.cap, locale, strings };
+}
+
+const clockMinutes = (clock) => {
+  const [h, m] = String(clock || '00:00').split(':').map(Number);
+  return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
+};
+
+const minutesClock = (minutes) => {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(minutes)));
+  return String(Math.floor(clamped / 60)).padStart(2, '0') + ':' + String(clamped % 60).padStart(2, '0');
+};
+
+const weekdayIndex = (date) => {
+  const parsed = new Date(String(date) + 'T12:00:00');
+  return Number.isFinite(parsed.getTime()) ? parsed.getDay() : 0;
+};
+
+/**
+ * The whole plan for today, in the shape native arms: channels, one-off items,
+ * repeating items, the return nudge and the steps thresholds.
+ */
+export function alertPlan(state, locale = 'en') {
+  const settings = notificationSettings(state && state.prefs);
+  const today = (state && state.today) || '';
+  const day = state && state.days && today ? state.days[today] : null;
+  const blocks = ((day && day.blocks) || []).filter((b) => !b.locked && b.source !== 'lock');
+  const pending = blocks.filter((b) => !b.status || b.status === 'unknown');
+  const T = (key, vars) => t(locale, 'notify.' + key, vars);
+  const items = [];
+  const add = (item) => {
+    const type = item.type;
+    if (!settings.types[type]) return;
+    items.push({
+      route: 'today',
+      priority: ALERT_PRIORITY[type] || 5,
+      actions: [{ kind: 'open', label: 'Kholo' }],
+      ...item,
+    });
+  };
+
+  if (pending.length) {
+    add({
+      id: 'morning-' + today, type: 'morning', at: today + 'T07:00',
+      title: T('title'), body: T('morning', { blocks: pending.length, first: pending[0].startLabel || '' }),
+    });
+  }
+  for (const block of pending.slice(0, 8)) {
+    const at = clockMinutes(block.startLabel) - 5;
+    if (at <= 0) continue;
+    add({
+      id: 'soon-' + today + '-' + block.id, type: 'blockSoon', at: today + 'T' + minutesClock(at),
+      title: T('title'), body: T('blockSoon', { label: block.label }),
+      actions: [{ kind: 'done', label: 'Ho gaya' }, { kind: 'snooze', label: 'Snooze' }],
+    });
+  }
+  if (settings.types.habit) {
+    for (const habit of (state && state.habits) || []) {
+      if (habit.pausedAt || habit.archivedAt) continue;
+      items.push({
+        id: 'habit-' + habit.id, type: 'habit', time: habit.reminderAt || '21:00', days: [0, 1, 2, 3, 4, 5, 6],
+        title: T('title'), body: T('habit', { habit: habit.label }), route: 'habits',
+        group: 'habit-' + habit.id, priority: ALERT_PRIORITY.habit,
+        actions: [{ kind: 'done', label: 'Ho gaya' }, { kind: 'snooze', label: 'Snooze' }], snooze: 10,
+      });
+    }
+  }
+  add({ id: 'evening-' + today, type: 'evening', at: today + 'T19:30', title: T('title'), body: T('evening'), route: 'journal' });
+  add({ id: 'night-' + today, type: 'night', at: today + 'T21:45', title: T('title'), body: T('night'), route: 'journal' });
+  add({ id: 'streak-' + today, type: 'streak', at: today + 'T21:15', title: T('title'), body: T('streak', { days: 0 }), route: 'progress' });
+  add({ id: 'weekly-' + today, type: 'weekly', at: today + 'T20:00', title: T('title'), body: T('weekly', { percent: 0 }), route: 'progress' });
+
+  return {
+    channels: {
+      morning: T('chMorning'),
+      blockSoon: T('chBlockSoon'),
+      blockMissed: T('chBlockMissed'),
+      habit: T('chHabit'),
+      evening: T('chEvening'),
+      night: T('chNight'),
+      streak: T('chStreak'),
+      steps: T('chSteps'),
+      weekly: T('chWeekly'),
+    },
+    items,
+    returnNudge: settings.types.morning ? {
+      time: '10:00', title: T('returnTitle'), body: T('returnBody'), route: 'today',
+      actions: [{ kind: 'open', label: 'Kholo' }],
+    } : null,
+    stepsMilestone: settings.types.steps ? {
+      thresholds: [7000, 10000], title: T('title'), body: T('steps', { steps: '{steps}' }), route: 'progress',
+      actions: [{ kind: 'open', label: 'Dekho' }],
+    } : null,
+    weekday: weekdayIndex(today),
+  };
+}
+
+/** Hand settings and plan to the device. Always returns what was asked for. */
+export function applyNotifications(prefs, locale = 'en', plan = null) {
+  const settings = notificationSettings(prefs);
+  const bridge = alertBridge();
+  if (!bridge) return { applied: false, settings, plan };
+  try {
+    bridge.setSettings(settings);
+    if (plan && typeof bridge.setPlan === 'function') bridge.setPlan(plan);
+    return { applied: true, settings, plan };
+  } catch (error) {
+    return { applied: false, settings, plan };
+  }
+}
+
+/** { permission, exactAlarms, platform } from native, or a safe default. */
+export function alertPermission() {
+  const bridge = alertBridge();
+  if (!bridge || typeof bridge.permissionState !== 'function') return { permission: 'unknown', exactAlarms: 'unknown', platform: 'web' };
+  try {
+    return bridge.permissionState() || { permission: 'unknown', exactAlarms: 'unknown', platform: 'android' };
+  } catch (error) {
+    return { permission: 'unknown', exactAlarms: 'unknown', platform: 'android' };
+  }
+}

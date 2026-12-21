@@ -1,6 +1,6 @@
 {
   "name": "dayflow",
-  "version": "1.0.0",
+  "version": "1.5.6",
   "private": true,
   "type": "module",
   "description": "DAYFLOW - local-first adaptive daily routine PWA (no accounts, no server data).",
@@ -14,6 +14,7 @@
     "check:static": "node tests/static-check.mjs",
     "serve": "python3 -m http.server 8080 --directory web",
     "matrix": "node tools/build-matrix.mjs",
-    "test:static": "node tests/static-check.mjs"
+    "test:static": "node tests/static-check.mjs",
+    "check": "node tests/static-check.mjs && node tests/syntax.mjs && node --test tests/*.test.mjs"
   }
 }
