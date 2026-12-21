@@ -1,5 +1,6 @@
 package example.dayflow
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
@@ -12,24 +13,18 @@ import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import org.json.JSONObject
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
- * Step counting from the phone's own step-counter sensor.
+ * The web side's view of step counting.
  *
  * window.DayflowSteps: permissionState(), requestPermission(), todaySteps(),
- * startWatching(), stopWatching(). Updates arrive as
- * window.__dayflowSteps('steps', payload).
+ * stepsFor(date), startWatching(), stopWatching(), setManualSteps(n).
+ * Updates arrive as window.__dayflowSteps(method, payload).
  *
- * TYPE_STEP_COUNTER counts from boot and resets when the phone reboots, so the
- * bridge keeps the last raw reading and adds the difference to a per-day total.
- * A raw value that goes backwards means a reboot: the day keeps what it has and
- * counting restarts from the new value. The day rolls over at local midnight.
- *
- * Everything stays on the phone: one SharedPreferences file, one key per day.
- * No Health Connect, no upload, no account.
+ * The numbers themselves live in [StepsStore]; the all-day listener lives in
+ * [StepsService]. startWatching() turns that service on for good (it survives
+ * the app closing and a reboot), stopWatching() turns it off and leaves only
+ * the reads this bridge makes while the page is open.
  */
 class StepsBridge(
     private val activity: Activity,
@@ -37,177 +32,172 @@ class StepsBridge(
 ) : SensorEventListener {
 
     companion object {
-        const val TAG = "DAYFLOW-STEPS"
-        const val PREFS = "dayflow-steps"
         const val PERMISSION_REQUEST = 4713
-        private const val KEY_LAST_RAW = "lastRaw"
-        private const val KEY_DATE = "date"
-        private const val KEY_TODAY = "today"
-        private const val KEY_DAY_PREFIX = "day-"
     }
 
-    private val prefs get() = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
     private val sensors get() = activity.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-    private var watching = false
+    private var registered = false
     private var lastEmit = 0L
 
-    private fun counter(): Sensor? = try {
-        sensors?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
-    } catch (error: Exception) {
-        null
-    }
+    private fun hasSensor(): Boolean = StepsStore.sensor(activity) != null
 
-    private fun today(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-
-    /** granted | prompt | unavailable (no sensor) */
+    /** granted | prompt | unavailable */
     @JavascriptInterface
     fun permissionState(): String {
-        val sensor = counter()
+        val sensor = hasSensor()
         val permission = when {
-            sensor == null -> "unavailable"
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.Q -> "granted"
-            activity.checkSelfPermission(android.Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED -> "granted"
+            !sensor -> "unavailable"
+            StepsStore.hasPermission(activity) -> "granted"
             else -> "prompt"
         }
         return JSONObject()
             .put("permission", permission)
-            .put("hasSensor", sensor != null)
-            .put("source", if (sensor != null) "sensor" else "none")
+            .put("hasSensor", sensor)
+            .put("source", if (sensor) "sensor" else "none")
             .put("platform", Build.VERSION.SDK_INT)
+            .put("watching", StepsStore.isEnabled(activity))
             .toString()
     }
 
     @JavascriptInterface
     fun requestPermission() {
-        if (counter() == null) {
+        if (!hasSensor()) {
             emit("permission", JSONObject(permissionState()))
             return
         }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
-            activity.checkSelfPermission(android.Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+        val wanted = ArrayList<String>()
+        if (!StepsStore.hasPermission(activity)) wanted.add(Manifest.permission.ACTIVITY_RECOGNITION)
+        // The service is only allowed to run quietly if its notification may be
+        // shown, so ask for that in the same breath.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
+            wanted.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (wanted.isEmpty()) {
             emit("permission", JSONObject(permissionState()))
+            if (StepsStore.isEnabled(activity)) StepsService.start(activity)
             return
         }
-        activity.requestPermissions(arrayOf(android.Manifest.permission.ACTIVITY_RECOGNITION), PERMISSION_REQUEST)
+        activity.requestPermissions(wanted.toTypedArray(), PERMISSION_REQUEST)
     }
 
     /** Called from MainActivity.onRequestPermissionsResult. */
     fun onPermissionResult() {
         emit("permission", JSONObject(permissionState()))
+        if (StepsStore.isEnabled(activity) && StepsStore.hasPermission(activity)) {
+            StepsService.start(activity)
+        }
     }
 
     /** { date, steps, source, watching } */
     @JavascriptInterface
     fun todaySteps(): String {
-        val day = today()
-        if (prefs.getString(KEY_DATE, "") != day) rollover(day)
-        // A short read makes the first value real without starting a watch.
-        if (!watching && counter() != null) peek()
+        // Reading the counter while the page is open also picks up any walking
+        // that happened while the service was off or killed.
+        peek()
         return JSONObject()
-            .put("date", day)
-            .put("steps", prefs.getInt(KEY_TODAY, 0))
-            .put("source", if (counter() != null) "sensor" else "none")
-            .put("watching", watching)
+            .put("date", StepsStore.dayKey())
+            .put("steps", StepsStore.stepsToday(activity))
+            .put("source", if (hasSensor()) "sensor" else "none")
+            .put("watching", StepsStore.isEnabled(activity))
             .toString()
-    }
-
-    @JavascriptInterface
-    fun startWatching() {
-        val sensor = counter() ?: run {
-            emit("error", JSONObject().put("message", "This phone has no step counter sensor."))
-            return
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            activity.checkSelfPermission(android.Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED
-        ) {
-            emit("permission", JSONObject(permissionState()))
-            return
-        }
-        if (watching) return
-        try {
-            sensors?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL)
-            watching = true
-            Log.i(TAG, "watching step counter")
-            emit("watching", JSONObject(todaySteps()))
-        } catch (error: Exception) {
-            Log.e(TAG, "could not register the step counter", error)
-            emit("error", JSONObject().put("message", "Step counter could not start."))
-        }
-    }
-
-    @JavascriptInterface
-    fun stopWatching() {
-        if (!watching) return
-        try { sensors?.unregisterListener(this) } catch (error: Exception) { /* already gone */ }
-        watching = false
-        Log.i(TAG, "stopped watching step counter")
-    }
-
-    /** Register briefly so todaySteps() has a fresh value. */
-    private fun peek() {
-        val sensor = counter() ?: return
-        try { sensors?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL) } catch (error: Exception) { return }
-        webView.postDelayed({
-            if (!watching) {
-                try { sensors?.unregisterListener(this) } catch (error: Exception) { /* already gone */ }
-            }
-        }, 4000)
-    }
-
-    override fun onSensorChanged(event: SensorEvent) {
-        if (event.sensor.type != Sensor.TYPE_STEP_COUNTER) return
-        val raw = event.values[0].toLong()
-        val day = today()
-        if (prefs.getString(KEY_DATE, "") != day) rollover(day)
-        val lastRaw = prefs.getLong(KEY_LAST_RAW, -1L)
-        var steps = prefs.getInt(KEY_TODAY, 0)
-        if (lastRaw < 0L) {
-            // First reading ever: start counting from here, not from boot.
-            steps = 0
-        } else {
-            val delta = raw - lastRaw
-            if (delta < 0) {
-                // The phone rebooted: the counter restarted, the day did not.
-                Log.i(TAG, "counter reset ($lastRaw -> $raw), keeping $steps")
-            } else {
-                steps += delta.toInt()
-            }
-        }
-        prefs.edit()
-            .putLong(KEY_LAST_RAW, raw)
-            .putInt(KEY_TODAY, steps)
-            .putInt(KEY_DAY_PREFIX + day, steps)
-            .apply()
-
-        val now = System.currentTimeMillis()
-        if (now - lastEmit < 2000) return
-        lastEmit = now
-        emit("steps", JSONObject().put("date", day).put("steps", steps).put("source", "sensor"))
-    }
-
-    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) { /* not used */ }
-
-    private fun rollover(day: String) {
-        val previous = prefs.getString(KEY_DATE, "")
-        val carried = prefs.getInt(KEY_TODAY, 0)
-        if (previous.isNotEmpty() && previous != day) {
-            prefs.edit().putInt(KEY_DAY_PREFIX + previous, carried).apply()
-        }
-        prefs.edit()
-            .putString(KEY_DATE, day)
-            .putInt(KEY_TODAY, 0)
-            .putLong(KEY_LAST_RAW, -1L)
-            .apply()
-        Log.i(TAG, "day rolled over to $day")
     }
 
     /** Steps stored for one day, for the UI's history. */
     @JavascriptInterface
-    fun stepsFor(date: String): Int {
-        if (date == today()) return prefs.getInt(KEY_TODAY, 0)
-        return prefs.getInt(KEY_DAY_PREFIX + date, 0)
+    fun stepsFor(date: String): Int = StepsStore.stepsFor(activity, date)
+
+    @JavascriptInterface
+    fun startWatching() {
+        if (!hasSensor()) {
+            emit("error", JSONObject().put("message", "Is phone me step counter nahi hai."))
+            return
+        }
+        if (!StepsStore.hasPermission(activity)) {
+            requestPermission()
+            return
+        }
+        StepsStore.setEnabled(activity, true)
+        StepsService.start(activity)
+        Log.i(StepsStore.TAG, "all-day counting on")
+        emit("watching", JSONObject(todaySteps()))
     }
+
+    @JavascriptInterface
+    fun stopWatching() {
+        StepsStore.setEnabled(activity, false)
+        StepsService.stop(activity)
+        Log.i(StepsStore.TAG, "all-day counting off")
+        emit("watching", JSONObject(todaySteps()))
+    }
+
+    /** Manual entry for phones with no step counter. Ignored when one exists. */
+    @JavascriptInterface
+    fun setManualSteps(steps: Int) {
+        if (!StepsStore.setManual(activity, steps)) {
+            emit("error", JSONObject().put("message", "Is phone ka counter khud gin raha hai."))
+            return
+        }
+        emit("steps", JSONObject()
+            .put("date", StepsStore.dayKey())
+            .put("steps", StepsStore.stepsToday(activity))
+            .put("source", "manual"))
+    }
+
+    /** The page is going away: drop this bridge's listener, keep the service. */
+    fun detach() {
+        if (registered) {
+            try {
+                sensors?.unregisterListener(this)
+            } catch (error: Exception) {
+                // already gone
+            }
+            registered = false
+        }
+        webView.removeCallbacks(stopPeek)
+    }
+
+    /** Register briefly so the store gets a fresh reading. */
+    private fun peek() {
+        val sensor = StepsStore.sensor(activity) ?: return
+        if (!registered) {
+            try {
+                sensors?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+                registered = true
+            } catch (error: Exception) {
+                Log.e(StepsStore.TAG, "could not read the step counter", error)
+                return
+            }
+        }
+        webView.removeCallbacks(stopPeek)
+        webView.postDelayed(stopPeek, 6000L)
+    }
+
+    private val stopPeek = Runnable {
+        if (registered) {
+            try {
+                sensors?.unregisterListener(this)
+            } catch (error: Exception) {
+                // already gone
+            }
+            registered = false
+        }
+    }
+
+    override fun onSensorChanged(event: SensorEvent) {
+        if (event.sensor.type != Sensor.TYPE_STEP_COUNTER) return
+        val steps = StepsStore.record(activity, event.values[0].toLong())
+        val now = System.currentTimeMillis()
+        if (now - lastEmit < 2000L) return
+        lastEmit = now
+        emit("steps", JSONObject()
+            .put("date", StepsStore.dayKey())
+            .put("steps", steps)
+            .put("source", "sensor"))
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) { /* not used */ }
 
     private fun emit(method: String, payload: JSONObject) {
         val script = "window.__dayflowSteps && window.__dayflowSteps(" +

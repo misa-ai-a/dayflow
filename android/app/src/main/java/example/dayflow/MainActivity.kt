@@ -74,6 +74,9 @@ class MainActivity : Activity() {
         // Steps: the phone's own step-counter sensor, stored per day on the device.
         steps = StepsBridge(this, page)
         page.addJavascriptInterface(steps, "DayflowSteps")
+        // All-day counting lives in a foreground service, so opening the app is
+        // also where a service killed by the system gets put back.
+        if (StepsStore.isEnabled(this) && StepsStore.hasPermission(this)) StepsService.start(this)
         page.webChromeClient = WebChromeClient()
         page.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
@@ -172,7 +175,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        if (::steps.isInitialized) steps.stopWatching()
+        // Only this page's listener goes; the service keeps counting if it is on.
+        if (::steps.isInitialized) steps.detach()
         page.destroy()
         super.onDestroy()
     }
