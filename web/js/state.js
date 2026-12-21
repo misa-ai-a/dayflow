@@ -16,7 +16,8 @@ import { daySummary, periodSummary, reportWindows, graceDays, pillarLevel, PILLA
 import { validateBackup, mergeBackups, emptyBackup, BACKUP_FORMAT, BACKUP_VERSION, byteSize } from './core/backup.js';
 import { t } from './core/i18n.js';
 import { normalizeIntent, normalizeEffort, filterByEffort, suggestedHabits as intentHabits, goalTitles as intentGoalTitles } from './core/intent.js';
-import { applyNotifications } from './core/notify.js';
+import { applyNotifications, applyPendingActions, alertPlan } from './core/notify.js';
+import { pushStepNotificationText } from './core/steps.js';
 import { rememberView } from './core/smart-entry.js';
 
 const DEFAULT_PROFILE = {
@@ -125,6 +126,26 @@ export function createApp(env) {
     emit();
   };
 
+  /**
+   * Hands the device what it needs to fire notifications: the plan in the
+   * current language, the steps notification's words, and any button pressed
+   * while the app was closed.
+   */
+  function syncDevice(locale = state.locale) {
+    try {
+      applyNotifications(state.prefs, locale, alertPlan(state, locale));
+      pushStepNotificationText(locale);
+    } catch (error) {
+      // Notifications must never stop the app from starting.
+    }
+    try {
+      const pending = applyPendingActions({ markBlock, logHabit, moveBlock });
+      if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+    } catch (error) {
+      // The outbox keeps whatever could not be applied yet.
+    }
+  }
+
   async function init() {
     await store.init();
     store.on((s) => {
@@ -153,6 +174,7 @@ export function createApp(env) {
     state.selectedDate = state.today;
     state.ready = true;
     emit();
+    syncDevice();
     return state;
   }
 
@@ -199,7 +221,7 @@ export function createApp(env) {
     await savePrefs({ locale });
     await saveProfile({ locale });
     // Notifications carry text, so a language switch reschedules them.
-    applyNotifications(state.prefs, locale);
+    syncDevice(locale);
   }
 
   async function setTracking(key, on) {

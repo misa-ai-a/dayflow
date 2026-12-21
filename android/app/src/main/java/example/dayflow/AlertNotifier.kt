@@ -27,7 +27,8 @@ object AlertNotifier {
         val names = plan.optJSONObject("channels") ?: JSONObject()
         for (type in AlertStore.TYPES) {
             val id = channelId(type)
-            val name = names.optString(type, "DAYFLOW " + type)
+            val fallback = if (type == "nudge") names.optString("morning", "DAYFLOW") else "DAYFLOW " + type
+            val name = names.optString(type, fallback)
             val description = names.optString(type + "Description", "")
             val importance = if (type == "streak") {
                 NotificationManager.IMPORTANCE_HIGH

@@ -172,8 +172,10 @@ export function applyNotifications(prefs, locale = 'en', plan = null) {
   const bridge = alertBridge();
   if (!bridge) return { applied: false, settings, plan };
   try {
-    bridge.setSettings(settings);
-    if (plan && typeof bridge.setPlan === 'function') bridge.setPlan(plan);
+    // Native takes JSON text, not an object: a JS object reaches Java as
+    // "[object Object]", which would parse to nothing.
+    bridge.setSettings(JSON.stringify(settings));
+    if (plan && typeof bridge.setPlan === 'function') bridge.setPlan(JSON.stringify(plan));
     return { applied: true, settings, plan };
   } catch (error) {
     return { applied: false, settings, plan };
@@ -189,4 +191,65 @@ export function alertPermission() {
   } catch (error) {
     return { permission: 'unknown', exactAlarms: 'unknown', platform: 'android' };
   }
+}
+
+const SOON = /^soon-(\d{4}-\d{2}-\d{2})-(.+)$/;
+const MISSED = /^missed-(\d{4}-\d{2}-\d{2})-(.+)$/;
+const HABIT = /^habit-(.+)$/;
+
+/** Where a shifted block should land: the next five-minute mark from now. */
+function shiftTarget(clock = () => new Date()) {
+  const now = clock();
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  return Math.min(23 * 60 + 55, Math.ceil(minutes / 5) * 5 + 5);
+}
+
+async function applyOne(actions, entry) {
+  const id = String((entry && entry.id) || '');
+  const kind = String((entry && entry.action) || '');
+  const block = SOON.exec(id) || MISSED.exec(id);
+  if (block && kind === 'done') {
+    await actions.markBlock(block[2], 'done', block[1]);
+    return true;
+  }
+  if (block && kind === 'shift') {
+    await actions.moveBlock(block[2], shiftTarget(), block[1]);
+    return true;
+  }
+  const habit = HABIT.exec(id);
+  if (habit && kind === 'done') {
+    await actions.logHabit(habit[1], 'done');
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Button presses from notifications, applied now that the page is back.
+ * Native queues them because a closed WebView cannot change the data; this is
+ * the other half. Resolves with how many were applied.
+ */
+export function applyPendingActions(actions) {
+  const bridge = alertBridge();
+  if (!bridge || typeof bridge.pendingActions !== 'function' || !actions) return Promise.resolve(0);
+  let list = [];
+  try {
+    const raw = bridge.pendingActions();
+    list = JSON.parse(typeof raw === 'string' ? raw : '[]');
+  } catch (error) {
+    return Promise.resolve(0);
+  }
+  if (!Array.isArray(list) || !list.length) return Promise.resolve(0);
+  return (async () => {
+    let applied = 0;
+    for (const entry of list) {
+      try {
+        if (await applyOne(actions, entry)) applied++;
+      } catch (error) {
+        // A stale action (block gone, habit archived) must not block the rest.
+      }
+    }
+    try { bridge.clearActions(); } catch (error) { /* nothing else to do */ }
+    return applied;
+  })();
 }

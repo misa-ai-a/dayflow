@@ -12,6 +12,8 @@
  *
  * No bridge (browser) means no step data at all. Nothing is faked.
  */
+import { t } from './i18n.js';
+
 export function stepsBridge() {
   const bridge = typeof window !== 'undefined' ? window.DayflowSteps : null;
   return bridge && typeof bridge.todaySteps === 'function' ? bridge : null;
@@ -83,6 +85,25 @@ export function setManualSteps(count) {
   const bridge = stepsBridge();
   if (!bridge || typeof bridge.setManualSteps !== 'function') return false;
   try { bridge.setManualSteps(Math.max(0, Math.round(Number(count) || 0))); return true; } catch (error) { return false; }
+}
+
+/**
+ * The words the background notification shows, in the app's language. Native
+ * holds no copy of its own, so this is called at boot and on a language change.
+ */
+export function pushStepNotificationText(locale = 'en') {
+  const bridge = stepsBridge();
+  if (!bridge || typeof bridge.setNotificationText !== 'function') return false;
+  try {
+    bridge.setNotificationText(JSON.stringify({
+      title: t(locale, 'notify.title'),
+      body: t(locale, 'notify.steps'),
+      idle: t(locale, 'notify.stepsIdle'),
+    }));
+    return true;
+  } catch (error) {
+    return false;
+  }
 }
 
 /** Wire the native event channel once; returns an unsubscribe function. */

@@ -66,8 +66,8 @@ test('with the native bridge, settings and plan are handed over', () => {
   let settings = null;
   let plan = null;
   globalThis.window = { DayflowAlerts: {
-    setSettings: (value) => { settings = value; },
-    setPlan: (value) => { plan = value; },
+    setSettings: (value) => { settings = JSON.parse(value); },
+    setPlan: (value) => { plan = JSON.parse(value); },
   } };
   const result = applyNotifications({}, 'hi-Latn', { items: [{ id: 'x', type: 'morning', at: '2026-12-22T07:00', title: 't', body: 'b', route: 'today', actions: [], priority: 5 }] });
   delete globalThis.window;
@@ -113,4 +113,54 @@ test('plan items carry the native fields', () => {
   assert.ok(reminder, 'a block reminder exists');
   assert.equal(reminder.at, '2026-12-22T14:15', 'five minutes before the block');
   assert.ok(reminder.body.includes('DPP - Physics'), 'body names the block');
+});
+
+test('a queued button press is applied and the outbox cleared', async () => {
+  const applied = [];
+  let cleared = 0;
+  globalThis.window = { DayflowAlerts: {
+    setSettings: () => {},
+    pendingActions: () => JSON.stringify([
+      { id: 'soon-2026-12-22-block-1', action: 'done' },
+      { id: 'habit-read', action: 'done' },
+      { id: 'soon-2026-12-22-block-2', action: 'shift' },
+      { id: 'soon-2026-12-22-block-3', action: 'unknown' },
+    ]),
+    clearActions: () => { cleared++; },
+  } };
+  const { applyPendingActions } = await import('../web/js/core/notify.js');
+  const count = await applyPendingActions({
+    markBlock: async (id, status, date) => { applied.push(['block', id, status, date]); },
+    logHabit: async (id, status) => { applied.push(['habit', id, status]); },
+    moveBlock: async (id, start, date) => { applied.push(['move', id, typeof start, date]); },
+  });
+  delete globalThis.window;
+  assert.equal(count, 3, 'three of four actions applied');
+  assert.equal(cleared, 1, 'the outbox is cleared once');
+  assert.deepEqual(applied[0], ['block', 'block-1', 'done', '2026-12-22']);
+  assert.deepEqual(applied[1], ['habit', 'read', 'done']);
+  assert.equal(applied[2][0], 'move');
+});
+
+test('a stale action does not stop the rest', async () => {
+  let cleared = 0;
+  globalThis.window = { DayflowAlerts: {
+    setSettings: () => {},
+    pendingActions: () => JSON.stringify([
+      { id: 'habit-gone', action: 'done' },
+      { id: 'habit-read', action: 'done' },
+    ]),
+    clearActions: () => { cleared++; },
+  } };
+  const { applyPendingActions } = await import('../web/js/core/notify.js');
+  let logged = 0;
+  const count = await applyPendingActions({
+    markBlock: async () => {},
+    logHabit: async (id) => { if (id === 'gone') throw new Error('Unknown habit'); logged++; },
+    moveBlock: async () => {},
+  });
+  delete globalThis.window;
+  assert.equal(logged, 1, 'the second habit was still logged');
+  assert.equal(count, 1);
+  assert.equal(cleared, 1);
 });
