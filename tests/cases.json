@@ -1,0 +1,158 @@
+[
+  {
+    "id": 1,
+    "test": "No classes: optional revision only",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 2,
+    "test": "Five classes: list overflow",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 3,
+    "test": "Late check-in: no past flexible tasks",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 4,
+    "test": "Sleep debt: no progression",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 5,
+    "test": "Illness overrides exam mode",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 6,
+    "test": "Unknown energy: no inferred peak",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 7,
+    "test": "Repeated save: no duplicate events",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 8,
+    "test": "Offline reload after installation",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 9,
+    "test": "Three absent days: unknown",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 10,
+    "test": "Backfill preserves recorded time",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 11,
+    "test": "Cross-midnight shift",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 12,
+    "test": "DST repeated local hour",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 13,
+    "test": "Overlapping fixed meetings surfaced",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 14,
+    "test": "Travel without internet",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 15,
+    "test": "No motivation: exit after five minutes",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 16,
+    "test": "Four heavy sessions: remove games",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 17,
+    "test": "Screen limit decreases without time block",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 18,
+    "test": "Two-page reading in packed day",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 19,
+    "test": "Journal off: no new text",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 20,
+    "test": "Quota exhausted: no false saved state",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 21,
+    "test": "Invalid backup: no mutation",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 22,
+    "test": "Android to web round trip",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 23,
+    "test": "Keyboard only at 200 percent",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 24,
+    "test": "Denied reminders: planner usable",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 25,
+    "test": "Upgrade and rollback preserve data",
+    "status": "not run",
+    "scope": "target product"
+  },
+  {
+    "id": 26,
+    "test": "AI disabled: no provider traffic",
+    "status": "not run",
+    "scope": "target product"
+  }
+]

@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: dayflow-preview
+    runtime: static
+    buildCommand: echo static
+    staticPublishPath: ./web
+    headers:
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer

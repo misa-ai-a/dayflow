@@ -1,0 +1,15 @@
+{
+  "name": "DAYFLOW",
+  "short_name": "Dayflow",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0a111c",
+  "theme_color": "#10243a",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

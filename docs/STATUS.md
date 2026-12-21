@@ -1,0 +1,3 @@
+# NO-GO for public release
+Included: starter web client, pure planner, sample catalog, local web backup, cache script, vector branding, Kotlin wrapper and build instructions. No compiled binary, signing credentials or Gradle wrapper JAR included. No execution or device verification performed.
+Not implemented in starter: full onboarding, granular switches, weekly templates, recurring locks, goal allocation, automatic habit/wake progression, topic spacing, full analytics, reminders, discovery, voice, encrypted backup, IndexedDB, native DB, Android transfer, native fallback and tested installability. Starter JSON validation is basic; use only your own exports. Do not use for sensitive production records. Complete prompts and QA before shipping.

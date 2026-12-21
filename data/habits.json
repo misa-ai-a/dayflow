@@ -1,0 +1,86 @@
+[
+  {
+    "label": "Reading",
+    "unit": "pages",
+    "start": 2,
+    "target": 10,
+    "direction": "increase"
+  },
+  {
+    "label": "Walking",
+    "unit": "min",
+    "start": 15,
+    "target": 45,
+    "direction": "increase"
+  },
+  {
+    "label": "Mindfulness",
+    "unit": "min",
+    "start": 3,
+    "target": 10,
+    "direction": "increase"
+  },
+  {
+    "label": "Recall",
+    "unit": "min",
+    "start": 5,
+    "target": 10,
+    "direction": "increase"
+  },
+  {
+    "label": "Focus",
+    "unit": "min",
+    "start": 20,
+    "target": 45,
+    "direction": "increase"
+  },
+  {
+    "label": "Journal",
+    "unit": "lines",
+    "start": 1,
+    "target": 3,
+    "direction": "increase"
+  },
+  {
+    "label": "Screen limit",
+    "unit": "min",
+    "start": 300,
+    "target": 120,
+    "direction": "decrease"
+  },
+  {
+    "label": "Coding",
+    "unit": "min",
+    "start": 5,
+    "target": 30,
+    "direction": "increase"
+  },
+  {
+    "label": "Plan",
+    "unit": "priorities",
+    "start": 1,
+    "target": 3,
+    "direction": "increase"
+  },
+  {
+    "label": "Pause before acting",
+    "unit": "times",
+    "start": 1,
+    "target": 1,
+    "direction": "maintain"
+  },
+  {
+    "label": "Language",
+    "unit": "words",
+    "start": 2,
+    "target": 8,
+    "direction": "increase"
+  },
+  {
+    "label": "Observation",
+    "unit": "min",
+    "start": 2,
+    "target": 5,
+    "direction": "increase"
+  }
+]
