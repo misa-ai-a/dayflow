@@ -44,6 +44,7 @@ object StepsStore {
     private const val KEY_DAY = "day"
     private const val KEY_TODAY = "today"
     private const val KEY_LAST_RAW = "lastRaw"
+    private const val KEY_LAST_RAW_AT = "lastRawAt"
     private const val KEY_ENABLED = "enabled"
     private const val KEY_DAY_PREFIX = "day-"
     private const val KEY_STRINGS = "strings"
@@ -136,17 +137,49 @@ object StepsStore {
     @Synchronized
     fun record(context: Context, raw: Long): Int {
         val stored = prefs(context)
-        val day = dayKey()
+        val now = System.currentTimeMillis()
+        val day = dayKey(now)
+        val midnight = startOfDay(now)
         val storedDay = stringOf(context, KEY_DAY, "")
-        var steps: Int
+        val lastRaw = longOf(context, KEY_LAST_RAW, -1L)
+        val lastAt = longOf(context, KEY_LAST_RAW_AT, 0L)
 
+        // Everything walked since the previous reading. A counter that went
+        // backwards means a reboot, and what it has counted since boot is real.
+        var delta = 0L
+        var rebooted = false
+        if (lastRaw >= 0L) {
+            if (raw < lastRaw) {
+                delta = raw
+                rebooted = true
+                Log.i(TAG, "counter reset (" + lastRaw + " -> " + raw + ")")
+            } else {
+                delta = raw - lastRaw
+            }
+        } else {
+            // First reading ever: this is the baseline, not the day's start.
+            Log.i(TAG, "baseline reading " + raw)
+        }
+
+        // A reading that spans midnight carries two days inside it. Credit the
+        // earlier part to the day it was walked on, in proportion to the time
+        // spent on either side, instead of dumping the whole gap on today.
+        var carriedToPrevious = 0L
+        var todayDelta = delta
+        if (delta > 0 && !rebooted && lastAt > 0L && lastAt < midnight && now > lastAt) {
+            val share = (midnight - lastAt).toDouble() / (now - lastAt).toDouble()
+            val split = (delta * share.coerceIn(0.0, 1.0)).toLong()
+            carriedToPrevious = split
+            todayDelta = delta - split
+            Log.i(TAG, "split " + delta + " across midnight: " + split + " before, " + todayDelta + " after")
+        }
+
+        var steps: Int
         if (storedDay != day) {
-            // Midnight: keep the finished day, start the new one at zero. The
-            // raw reading is left alone, so the first difference of the new day
-            // is the walking done since the last reading.
+            // Midnight: keep the finished day, start the new one at zero.
             if (storedDay.isNotEmpty()) {
                 stored.edit().putInt(KEY_DAY_PREFIX + storedDay, intOf(context, KEY_TODAY, 0)).apply()
-                Log.i(TAG, "day rolled over to $day")
+                Log.i(TAG, "day rolled over to " + day)
             }
             steps = 0
             stored.edit().putString(KEY_DAY, day).putInt(KEY_TODAY, 0).apply()
@@ -155,26 +188,36 @@ object StepsStore {
             steps = intOf(context, KEY_TODAY, 0)
         }
 
-        val lastRaw = longOf(context, KEY_LAST_RAW, -1L)
-        when {
-            lastRaw < 0L -> {
-                // First reading ever: this is the baseline, not the day's start.
-                Log.i(TAG, "baseline reading $raw")
+        if (carriedToPrevious > 0) {
+            val previousDay = if (storedDay.isNotEmpty() && storedDay != day) {
+                storedDay
+            } else {
+                dayKey(midnight - 1L)
             }
-            raw < lastRaw -> {
-                // Counter went backwards: reboot. Steps since boot are today's.
-                steps += raw.toInt()
-                Log.i(TAG, "counter reset ($lastRaw -> $raw), keeping $steps")
-            }
-            else -> steps += (raw - lastRaw).toInt()
+            val previous = intOf(context, KEY_DAY_PREFIX + previousDay, 0) + carriedToPrevious.toInt()
+            stored.edit().putInt(KEY_DAY_PREFIX + previousDay, previous).apply()
         }
+
+        steps += todayDelta.toInt()
 
         stored.edit()
             .putLong(KEY_LAST_RAW, raw)
+            .putLong(KEY_LAST_RAW_AT, now)
             .putInt(KEY_TODAY, steps)
             .putInt(KEY_DAY_PREFIX + day, steps)
             .apply()
         return steps
+    }
+
+    /** Local midnight that starts the day containing [at]. */
+    private fun startOfDay(at: Long): Long {
+        val calendar = java.util.Calendar.getInstance()
+        calendar.timeInMillis = at
+        calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        calendar.set(java.util.Calendar.MINUTE, 0)
+        calendar.set(java.util.Calendar.SECOND, 0)
+        calendar.set(java.util.Calendar.MILLISECOND, 0)
+        return calendar.timeInMillis
     }
 
     /**

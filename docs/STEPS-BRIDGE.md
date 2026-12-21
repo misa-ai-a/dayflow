@@ -23,6 +23,7 @@ If it is null, the browser build has no step data. Do not fake a number.
 | `DayflowSteps.startWatching()` | nothing; turns all-day counting on |
 | `DayflowSteps.stopWatching()` | nothing; turns it off |
 | `DayflowSteps.setManualSteps(3240)` | nothing; phones with no counter only |
+| `DayflowSteps.openBatterySettings()` | `true` when a battery/autostart screen opened, `false` when none exists |
 
 `permission` is one of:
 
@@ -46,7 +47,9 @@ The switch state is stored, so the UI should call `permissionState()` (or
 `todaySteps()`) and render `watching` rather than assuming it.
 
 Phones with aggressive battery managers (Xiaomi, Oppo, Vivo and similar) kill
-foreground services too. A periodic job reads the counter every half hour while
+foreground services too. `openBatterySettings()` opens the maker's own autostart
+screen so the user can exempt the app; it returns false when the phone has no
+such screen, and the Settings UI can say so instead of doing nothing. A periodic job reads the counter every half hour while
 the switch is on, so the count stays right and the steps milestone can still
 fire; it also asks the service to come back, which Android 12+ may refuse. The
 one thing no design can recover is a reboot while the switch was off.
