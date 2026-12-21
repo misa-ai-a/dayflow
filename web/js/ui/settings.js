@@ -1,7 +1,15 @@
 /** Settings: profile, goals, tracking, appearance, reminders, backup, privacy, diagnostics. */
 import { h } from './dom.js';
-import { Surface, Button, Chip, Alert, TextField, NumberField, TimeField, SelectField, Sheet, EmptyState } from './components.js';
+import { Surface, PageHeader, Button, Chip, Alert, TextField, NumberField, TimeField, SelectField, Sheet, EmptyState } from './components.js';
 import { humanDuration, formatClock } from '../core/time.js';
+import { GOALS, normalizeIntent } from '../core/intent.js';
+import { renderIntent } from './intent.js';
+
+const THEMES = [
+  { id: 'gold', name: 'Obsidian Gold', note: 'Warm and quiet' },
+  { id: 'violet', name: 'Midnight Violet', note: 'Cool and luminous' },
+  { id: 'monolith', name: 'Monolith', note: 'Black, white, ember' },
+];
 
 export function renderSettings(ctx) {
   const { app, state, T } = ctx;
@@ -11,6 +19,7 @@ export function renderSettings(ctx) {
   wrap.append(wide, side);
 
   // profile
+  wide.append(PageHeader(T('nav.settings'), { kicker: 'On this device', aside: '' }));
   const profile = Surface(T('settings.profile'));
   const roles = ['student', 'working', 'business', 'homemaker', 'mixed', 'custom'];
   const roleRow = h('div', { class: 'row-flex' });
@@ -32,23 +41,49 @@ export function renderSettings(ctx) {
     { value: 'light', label: 'Light' }, { value: 'balanced', label: 'Balanced' }, { value: 'intense', label: 'Intense (more detail, not more pressure)' },
   ], (v) => app.saveProfile({ effort: v })));
   profile.append(grid);
-  const consent = h('label', { class: 'row-flex small' });
+  const consent = h('label', { class: 'switch-row' });
   const consentBox = h('input', { type: 'checkbox' });
   consentBox.checked = state.profile.wakeConsent === true;
   consentBox.addEventListener('change', () => app.saveProfile({ wakeConsent: consentBox.checked }));
-  consent.append(consentBox, h('span', { text: 'I agree to try an earlier wake when sleep supports it.' }));
+  consent.append(h('span', { text: 'I agree to try an earlier wake when sleep supports it.' }), consentBox);
   profile.append(consent);
   wide.append(profile);
+
+  // what you are here for: the first question, answered again
+  const intent = normalizeIntent(state.profile.intent);
+  const intentSurface = Surface('What you are here for', { aside: intent.goals.length ? '' : 'Not answered' });
+  const intentRow = h('div', { class: 'field' });
+  intentRow.append(h('span', { class: 'field-label', text: 'Goals' }));
+  intentRow.append(h('span', {
+    class: 'field-value',
+    text: intent.goals.length
+      ? intent.goals.map((key) => (GOALS.find((goal) => goal.key === key) || { label: key }).label).join(', ')
+      : 'Nothing picked yet',
+  }));
+  intentSurface.append(intentRow);
+  intentSurface.append(h('p', { class: 'field-hint', text: 'This decides which block leads Home, the habits you start with and what your next plan adds.' }));
+  let intentDialog = null;
+  intentSurface.append(Button('Change', () => {
+    intentDialog = Sheet('What are you here for?', renderIntent(ctx, () => {
+      if (intentDialog) intentDialog.close();
+    }, { inline: true }));
+  }, { small: true, kind: 'ghost' }));
+  wide.append(intentSurface);
 
   // goals
   const goals = Surface(T('settings.goals'), { subtitle: T('settings.goalsHint') });
   for (const goal of state.goals) {
-    const row = h('div', { class: 'spread' });
-    row.append(h('span', { text: goal.title + (goal.state === 'parked' ? ' (parked)' : '') }));
-    const actions = h('div', { class: 'row-flex' });
-    actions.append(NumberField('Weight', goal.weight, async (v) => { await app.setGoalWeight(goal.id, v); }, { min: 0, max: 100 }));
-    actions.append(Button(goal.state === 'parked' ? 'Unpark' : 'Park', () => app.parkGoal(goal.id), { small: true, kind: 'ghost' }));
-    row.append(actions);
+    const row = h('div', { class: 'goal-row' });
+    row.append(h('div', { class: 'goal-main' },
+      h('span', { class: 'goal-title', text: goal.title }),
+      h('span', { class: 'goal-meta', text: goal.state === 'parked' ? 'Parked' : 'Active' })));
+    const weight = h('input', {
+      class: 'goal-weight', type: 'number', min: '0', max: '100', value: String(goal.weight),
+      'aria-label': 'Weight for ' + goal.title,
+    });
+    weight.addEventListener('change', async () => { await app.setGoalWeight(goal.id, Number(weight.value)); });
+    row.append(weight);
+    row.append(Button(goal.state === 'parked' ? 'Unpark' : 'Park', () => app.parkGoal(goal.id), { small: true, kind: 'ghost' }));
     goals.append(row);
   }
   const draft = { title: '', weight: 70 };
@@ -66,11 +101,11 @@ export function renderSettings(ctx) {
   // tracking
   const tracking = Surface(T('settings.tracking'), { subtitle: T('settings.trackingHint') });
   for (const key of Object.keys(state.prefs.tracking)) {
-    const row = h('label', { class: 'spread' });
+    const row = h('label', { class: 'switch-row' });
     const box = h('input', { type: 'checkbox' });
     box.checked = state.prefs.tracking[key] === true;
     box.addEventListener('change', () => app.setTracking(key, box.checked));
-    row.append(h('span', { class: 'small', text: key }), box);
+    row.append(h('span', { text: key }), box);
     tracking.append(row);
   }
   wide.append(tracking);
@@ -82,11 +117,27 @@ export function renderSettings(ctx) {
     themeRow.append(Chip(T('settings.theme' + value[0].toUpperCase() + value.slice(1)), { selected: state.theme === value, onClick: () => app.setTheme(value) }));
   }
   appearance.append(h('p', { class: 'field-label', text: T('settings.theme') }), themeRow);
-  const surfaceRow = h('div', { class: 'row-flex' });
-  for (const value of ['glass', 'flat', 'soft']) {
-    surfaceRow.append(Chip(T('settings.surface' + value[0].toUpperCase() + value.slice(1)), { selected: state.surface === value, onClick: () => app.setSurface(value) }));
+
+  // Theme picker: three shipped looks, each previewing itself in miniature.
+  const active = state.prefs.skin || 'violet';
+  const skinGrid = h('div', { class: 'theme-grid' });
+  for (const skin of THEMES) {
+    const isOn = active === skin.id;
+    const card = h('button', {
+      class: 'theme-card' + (isOn ? ' is-active' : ''),
+      type: 'button',
+      'aria-pressed': isOn ? 'true' : 'false',
+      'aria-label': skin.name,
+    });
+    const thumb = h('span', { class: 'theme-thumb', 'data-skin': skin.id, 'aria-hidden': 'true' });
+    const hero = h('span', { class: 'tt-hero' }, h('span', { class: 'tt-line w70' }), h('span', { class: 'tt-line w45' }), h('span', { class: 'tt-btn' }));
+    thumb.append(h('span', { class: 'tt-head' }), hero, h('span', { class: 'tt-row' }), h('span', { class: 'tt-row' }));
+    card.append(thumb, h('span', { class: 'theme-name', text: skin.name }), h('span', { class: 'theme-note', text: skin.note }));
+    card.addEventListener('click', () => app.setSkin(skin.id));
+    skinGrid.append(card);
   }
-  appearance.append(h('p', { class: 'field-label', text: T('settings.surface') }), surfaceRow);
+  appearance.append(h('p', { class: 'field-label', text: 'Theme' }), skinGrid);
+
   const langRow = h('div', { class: 'row-flex' });
   for (const [code, label] of [['en', 'English'], ['hi-Latn', 'Hinglish']]) {
     langRow.append(Chip(label, { selected: state.locale === code, onClick: () => app.setLocale(code) }));
@@ -104,6 +155,10 @@ export function renderSettings(ctx) {
     if (result === 'granted') { app.toast(T('settings.notificationsOn')); await app.savePrefs({ reminders: { ...state.prefs.reminders, enabled: true } }); }
     else app.toast(T('settings.notificationsDenied'), { kind: 'warn' });
   }, { small: true, kind: 'ghost' }));
+  const quiet = h('div', { class: 'form-grid' });
+  quiet.append(TimeField('Quiet hours from', state.prefs.reminders.quietFrom || '22:00', (v) => app.setQuietHours(v, state.prefs.reminders.quietTo || '07:00')));
+  quiet.append(TimeField('Quiet hours to', state.prefs.reminders.quietTo || '07:00', (v) => app.setQuietHours(state.prefs.reminders.quietFrom || '22:00', v)));
+  reminders.append(quiet);
   wide.append(reminders);
 
   // backup
@@ -150,7 +205,9 @@ export function renderSettings(ctx) {
     ['Events', String(state.events.length)],
     ['Habits', String(state.habits.length)],
   ];
-  for (const [label, value] of rows) diag.append(h('p', { class: 'small muted', text: label + ': ' + value }));
+  for (const [label, value] of rows) {
+    diag.append(h('div', { class: 'diag-row' }, h('span', { text: label }), h('span', { text: value })));
+  }
   if (state.storageWarning) diag.append(Alert('warn', state.storageWarning));
   if (state.error) diag.append(Alert('error', String(state.error.message || state.error)));
   side.append(diag);

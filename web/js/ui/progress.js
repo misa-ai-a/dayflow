@@ -1,6 +1,6 @@
 /** Progress: period switch, coverage vs completion, pillars, sleep, table, journal, changes. */
 import { h } from './dom.js';
-import { Surface, Button, Chip, Meter, EmptyState, ProgressRing } from './components.js';
+import { Surface, PageHeader, Button, Chip, Meter, EmptyState, ProgressRing } from './components.js';
 import { humanDuration } from '../core/time.js';
 
 const PERIODS = [
@@ -17,7 +17,8 @@ export function renderProgress(ctx) {
   const side = h('div', { class: 'col-side stack' });
   wrap.append(wide, side);
 
-  const head = Surface(T('progress.title'), { aside: state.progressPeriod });
+  wide.append(PageHeader(T('progress.title')));
+  const head = Surface('');
   const chips = h('div', { class: 'row-flex' });
   for (const [key, label] of PERIODS) {
     chips.append(Chip(T(label), { selected: state.progressPeriod === key, onClick: () => app.setPeriod(key) }));

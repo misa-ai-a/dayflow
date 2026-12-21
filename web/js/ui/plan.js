@@ -1,6 +1,7 @@
 /** Plan: timeline, add / move / split / remove, unscheduled list, conflicts, revisions. */
 import { h } from './dom.js';
-import { Surface, Button, Chip, Alert, EmptyState, TimelineRow, TextField, NumberField, TimeField, Sheet, SelectField } from './components.js';
+import { Surface, PageHeader, Button, Chip, Alert, EmptyState, TimelineRow, TextField, NumberField, TimeField, Sheet, SelectField } from './components.js';
+import { openChecklistSheet } from './home.js';
 import { formatClock, addDays, dayKey, weekdayOf, humanDuration, fromDayKey } from '../core/time.js';
 import { REASON_TEXT } from '../core/rules.js';
 
@@ -12,6 +13,7 @@ function labels(T) {
     locked: T('plan.locked'), manual: T('plan.add'), minutes: (m) => humanDuration(m),
     reason: (code) => REASON_TEXT[code] || code,
     move: T('plan.move'), split: T('plan.split'), remove: T('plan.remove'),
+    start: 'Start', stop: 'Stop', more: T('common.more'),
   };
 }
 
@@ -25,7 +27,15 @@ export function renderPlan(ctx) {
   wrap.append(wide, side);
 
   // date navigation
-  const nav = Surface(T('plan.title'), { aside: day.planRevision ? T('plan.revision', { n: day.planRevision }) : '' });
+  let longDate = date;
+  try {
+    longDate = new Date(date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  } catch (error) { /* keep the ISO date */ }
+  wide.append(PageHeader(T('plan.title'), {
+    kicker: longDate,
+    aside: day.planRevision ? T('plan.revision', { n: day.planRevision }) : '',
+  }));
+  const nav = Surface('');
   const strip = h('div', { class: 'week-strip' });
   for (let i = -3; i <= 3; i += 1) {
     const key = addDays(date, i);
@@ -40,7 +50,6 @@ export function renderPlan(ctx) {
   navRow.append(Button('◀', () => app.setDate(addDays(date, -1)), { small: true, kind: 'ghost', ariaLabel: 'Previous day' }));
   navRow.append(Button(T('common.today'), () => app.setDate(state.today), { small: true, kind: 'ghost' }));
   navRow.append(Button('▶', () => app.setDate(addDays(date, 1)), { small: true, kind: 'ghost', ariaLabel: 'Next day' }));
-  navRow.append(h('span', { class: 'muted small', text: date }));
   nav.append(navRow);
   wide.append(nav);
 
@@ -63,9 +72,14 @@ export function renderPlan(ctx) {
         { ...block, startLabel: formatClock(block.start), endLabel: formatClock(block.end) },
         {
           onMark: block.locked ? null : (status) => app.markBlock(block.id, status, date),
+          onStart: block.locked ? null : (b) => app.startTimer(b.id, date),
+          onStop: block.locked ? null : (b) => app.stopTimer(b.id, date),
+          onAddRep: block.locked ? null : (b) => app.addRep(b.id, date),
+          onChecklist: block.locked ? null : (b) => openChecklistSheet(ctx, b),
           onMove: block.locked ? null : (b) => openMoveSheet(ctx, b),
           onSplit: block.locked ? null : (b) => openSplitSheet(ctx, b),
           onRemove: block.locked ? null : (b) => app.removeBlock(b.id, date),
+          elapsedLabel: () => 'running',
         },
         labels(T),
       ));

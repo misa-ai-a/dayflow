@@ -1,6 +1,6 @@
 /** Habits: chosen cards, library, custom editor, unit-aware log, curve decisions. */
 import { h } from './dom.js';
-import { Surface, Button, Chip, Meter, TextField, NumberField, SelectField, Sheet, EmptyState, Alert } from './components.js';
+import { Surface, PageHeader, Button, Chip, Meter, TextField, NumberField, SelectField, Sheet, EmptyState, Alert } from './components.js';
 import { humanDuration } from '../core/time.js';
 import { createLibraryHabits, validateHabitDraft } from '../core/habits.js';
 
@@ -15,7 +15,8 @@ export function renderHabits(ctx) {
   const decisions = app.habitDecisions();
   const today = state.selectedDate;
 
-  const yours = Surface(T('habits.yours'), { aside: String(habits.length) });
+  const yours = Surface('');
+  wide.append(PageHeader(T('nav.habits'), { aside: String(habits.length) }));
   if (!habits.length) {
     yours.append(EmptyState(T('habits.library'), Button('Load the starter library', async () => { await app.ensureHabits(); app.emit(); }, { small: true, kind: 'primary' })));
   }
@@ -27,17 +28,30 @@ export function renderHabits(ctx) {
     head.append(h('h3', { text: habit.label }));
     head.append(h('span', { class: 'tag', text: habit.unit }));
     card.append(head);
-    card.append(h('p', { class: 'small muted', text: T('habits.current', { value: habit.current, unit: habit.unit }) + ' · ' + T('habits.target', { value: habit.target, unit: habit.unit }) }));
     const progress = habit.direction === 'decrease'
       ? Math.max(0, Math.min(1, habit.target / Math.max(1, habit.current)))
       : Math.max(0, Math.min(1, habit.current / Math.max(1, habit.target)));
-    card.append(Meter({ value: progress, label: habit.current + ' of ' + habit.target + ' ' + habit.unit, tone: 'quiet' }));
+    card.append(h('p', { class: 'small muted', text: T('habits.current', { value: habit.current, unit: habit.unit }) + ' · ' + T('habits.target', { value: habit.target, unit: habit.unit }) + ' · ' + Math.round(progress * 100) + '%' }));
 
-    const logRow = h('div', { class: 'row-flex' });
-    logRow.append(Button(T('habits.done'), () => app.logHabit(habit.id, 'done', habit.current), { small: true, kind: logged && logged.status === 'done' ? 'primary' : 'ghost' }));
-    logRow.append(Button(T('habits.partial'), () => app.logHabit(habit.id, 'partial', Math.round(habit.current / 2)), { small: true, kind: logged && logged.status === 'partial' ? 'primary' : 'ghost' }));
-    logRow.append(Button(T('habits.skipped'), () => app.logHabit(habit.id, 'skipped'), { small: true, kind: logged && logged.status === 'skipped' ? 'primary' : 'ghost' }));
-    logRow.append(Button(T('habits.unknown'), () => app.logHabit(habit.id, 'unknown'), { small: true, kind: 'ghost' }));
+    // Three states of one thing, side by side: no row of competing buttons.
+    const logRow = h('div', { class: 'segmented', role: 'group', 'aria-label': habit.label });
+    const states = [
+      ['done', T('habits.done'), habit.current],
+      ['partial', T('habits.partial'), Math.round(habit.current / 2)],
+      ['skipped', T('habits.skipped'), undefined],
+      ['unknown', T('habits.unknown'), undefined],
+    ];
+    for (const [status, label, value] of states) {
+      const on = Boolean(logged && logged.status === status);
+      const seg = h('button', {
+        class: 'seg' + (on ? ' is-on seg-accent' : ''),
+        type: 'button',
+        'aria-pressed': on ? 'true' : 'false',
+        text: label,
+      });
+      seg.addEventListener('click', () => app.logHabit(habit.id, status, value));
+      logRow.append(seg);
+    }
     card.append(logRow);
 
     if (decision) {

@@ -1,16 +1,19 @@
-/** Home: one next action, priorities, check-in, evening card, energy, insights. */
+/** Home: one hero (next action + progress), then check-in, priorities, side cards. */
 import { h } from './dom.js';
-import { Surface, Button, Chip, Meter, Alert, ProgressRing, TimeField, NumberField, SelectField, TextField, EmptyState, TimelineRow, Sheet } from './components.js';
+import { Surface, PageHeader, Button, Chip, Meter, Alert, ProgressRing, TimeField, NumberField, SelectField, TextField, EmptyState, TimelineRow, Sheet, RowMenu } from './components.js';
 import { formatClock, minutesOfDay, humanDuration } from '../core/time.js';
 import { REASON_TEXT } from '../core/rules.js';
+import { icon } from './icons.js';
+import { homeOrder, primaryGoal } from '../core/intent.js';
 
 const drafts = new Map();
 
 export function checkinDraft(state, date, clock) {
   if (!drafts.has(date)) {
     const day = state.days[date];
+    const stored = state.prefs && state.prefs.drafts ? state.prefs.drafts[date] : null;
     const now = clock();
-    drafts.set(date, {
+    const base = {
       wake: (day && day.input && day.input.wake) || state.profile.wake || formatClock(minutesOfDay(now)),
       bed: (day && day.input && day.input.bed) || state.profile.bed || '22:00',
       from: (day && day.input && day.input.from) || formatClock(minutesOfDay(now)),
@@ -19,10 +22,13 @@ export function checkinDraft(state, date, clock) {
       mode: (day && day.input && day.input.mode) || 'normal',
       energy: day && day.input ? day.input.energy : null,
       quality: day && day.input ? day.input.quality : null,
+      mood: (day && day.input && day.input.mood) || '',
       condition: (day && day.input && day.input.condition) || 'fine',
       context: (day && day.input && day.input.context) || 'home',
       focusMinutes: day && day.input && day.input.focusMinutes ? day.input.focusMinutes : 90,
-    });
+      commuteMinutes: day && day.input && day.input.commuteMinutes ? day.input.commuteMinutes : 40,
+    };
+    drafts.set(date, stored ? { ...base, ...stored } : base);
   }
   return drafts.get(date);
 }
@@ -39,108 +45,141 @@ export function renderHome(ctx) {
   const colWide = h('div', { class: 'col-wide stack' });
   const colSide = h('div', { class: 'col-side stack' });
   wrap.append(colWide, colSide);
+  const summary = app.summaryFor(date);
+  const next = app.nextAction(date);
 
+  // Screen header: date on top, the word for the day as the title.
+  let longDate = date;
+  try {
+    longDate = new Date(date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  } catch (error) { /* keep the ISO date */ }
+  colWide.append(PageHeader(T('common.today'), {
+    kicker: longDate,
+    aside: state.mode.type && state.mode.type !== 'normal' ? state.mode.type : '',
+  }));
+
+  let gapBanner = null;
   const gaps = app.gaps();
-  if (gaps.length >= 1) {
-    const banner = Surface(T('return.welcome'));
-    banner.append(h('p', { class: 'muted', text: T('return.gap', { days: gaps.length }) }));
+  if (gaps.length) {
+    const banner = h('div', { class: 'notice' });
+    banner.append(h('p', { text: T('return.gap', { days: gaps.length }) }));
+    banner.append(Button(T('common.more'), () => openGapSheet(ctx, gaps), { small: true, kind: 'ghost' }));
+    gapBanner = banner;
+  }
+
+  const draft = app.loadDraft(date);
+  if (draft && !day.input) {
+    const restore = Alert('info', 'A check-in draft was saved on this device. Restore it?');
     const row = h('div', { class: 'row-flex' });
-    row.append(Button(T('common.more'), () => openGapSheet(ctx, gaps), { small: true, kind: 'primary' }));
-    row.append(Button(T('return.leaveUnknown'), () => app.toast(T('tone.unknown')), { small: true, kind: 'ghost' }));
-    banner.append(row);
-    colWide.append(banner);
+    row.append(Button('Restore draft', async () => {
+      await app.runCheckin({ date, ...draft }, { now: minutesOfDay(new Date()) });
+      await app.clearDraft(date);
+    }, { small: true, kind: 'primary' }));
+    row.append(Button('Discard', async () => { await app.clearDraft(date); }, { small: true, kind: 'ghost' }));
+    restore.append(row);
+    colWide.append(restore);
   }
 
   if (state.mode.type === 'recovery' || state.mode.type === 'illness') {
     colWide.append(Alert('info', T('home.recoveryNotice'), Button(T('tone.fit'), () => app.toast(T('tone.rest')), { small: true, kind: 'ghost' })));
   }
 
-  // ---- next action ---------------------------------------------------------
-  const next = app.nextAction(date);
-  const hero = Surface(T('home.next'), { className: 'hero', aside: day.blocks.length ? T('common.today') : '' });
+  // ---- hero: the one thing to do now -------------------------------------
+  const hero = Surface('', { className: 'hero' });
+  hero.append(h('p', { class: 'eyebrow', text: T('home.next') }));
   if (next) {
-    hero.append(h('h3', { class: 'next-title', text: next.label }));
-    const when = Number.isInteger(next.start) ? formatClock(next.start) + ' – ' + formatClock(next.end) : 'flexible';
-    hero.append(h('p', { class: 'muted', text: when + ' · ' + humanDuration(next.end - next.start) }));
-    const actions = h('div', { class: 'row-flex' });
-    actions.append(Button(T('home.markDone'), () => app.markBlock(next.id, 'done'), { kind: 'primary' }));
-    actions.append(Button(T('home.markPartial'), () => app.markBlock(next.id, 'partial'), { kind: 'ghost' }));
-    actions.append(Button(T('home.markSkipped'), () => app.markBlock(next.id, 'skipped'), { kind: 'ghost' }));
-    actions.append(Button(T('home.why'), () => openWhySheet(ctx, next), { kind: 'ghost' }));
-    hero.append(actions);
-  } else if (day.blocks.length) {
-    hero.append(h('p', { class: 'muted', text: T('home.nothingPending') }));
-    hero.append(Button(T('plan.title'), () => app.setView('plan'), { small: true, kind: 'ghost' }));
+    hero.append(h('h1', { class: 'hero-title', text: next.label }));
+    const when = Number.isInteger(next.start) ? formatClock(next.start) + ' – ' + formatClock(next.end) : T('common.unknown');
+    hero.append(h('p', { class: 'hero-time', text: when + ' · ' + humanDuration(next.end - next.start) }));
+    if (next.timer && next.timer.startedAt) {
+      hero.append(h('p', { class: 'small dim', text: 'Running since ' + next.timer.startedAt.slice(11, 16) }));
+    }
   } else {
-    hero.append(h('p', { class: 'muted', text: T('home.startHere') }));
-    hero.append(Button(T('checkin.build'), () => { openCheckinSheet(ctx); }, { kind: 'primary' }));
+    hero.append(h('h1', { class: 'hero-title', text: day.blocks.length ? T('home.nothingPending') : T('checkin.build') }));
+    hero.append(h('p', { class: 'hero-time', text: T('home.startHere') }));
   }
-  colWide.append(hero);
+  // One measured line for the day, not a ring and a bar saying different things.
+  const planned = day.blocks.length || 0;
+  const progress = h('div', { class: 'hero-progress' });
+  progress.append(Meter({ value: planned ? summary.done / planned : 0 }));
+  progress.append(h('span', { text: T('home.heroProgress', { done: summary.done, total: planned }) }));
+  hero.append(progress);
 
-  // ---- check-in summary (the form itself opens in a sheet) -----------------
-  const checkin = Surface(T('checkin.title'), { aside: day.input ? T('checkin.rebuild') : '' });
-  if (day.input && day.input.punctuality) {
-    const status = day.input.punctuality.status;
-    const label = status === 'early' ? 'Early' : status === 'late' ? 'Late' : 'On time';
-    checkin.append(h('p', { class: 'small muted', text: label + ' vs your ' + state.profile.wake + ' target (' + day.input.punctuality.deltaMinutes + ' min)' }));
+  const actions = h('div', { class: 'hero-actions' });
+  if (next) {
+    const running = Boolean(next.timer && next.timer.startedAt);
+    actions.append(Button(running ? 'Stop' : T('home.markDone'), async () => {
+      if (running) await app.stopTimer(next.id);
+      else await app.markBlock(next.id, 'done');
+    }, { kind: 'primary' }));
+    if (!running && !next.locked) {
+      actions.append(Button('Start timer', () => app.startTimer(next.id), { kind: 'ghost' }));
+    }
+    actions.append(RowMenu(next, [
+      [T('home.markPartial'), () => app.markBlock(next.id, 'partial')],
+      [T('home.markSkipped'), () => app.markBlock(next.id, 'skipped')],
+      ['Add a rep', () => app.addRep(next.id)],
+      [T('home.why'), () => openWhySheet(ctx, next)],
+    ], { more: T('common.more') }));
+  } else {
+    actions.append(Button(T('checkin.build'), () => openCheckinSheet(ctx), { kind: 'primary' }));
   }
+  hero.append(actions);
+  colWide.append(hero);
+  if (gapBanner) colWide.append(gapBanner);
+
+  // ---- check-in as a compact bar ----------------------------------------
+  const checkin = Surface(T('checkin.title'), { aside: day.input ? T('checkin.rebuild') : '' });
   if (day.input) {
     const mode = day.input.mode && day.input.mode !== 'normal'
       ? T('checkin.modeActive', { mode: day.input.mode })
       : T('checkin.modeNormal');
-    const summary = day.input.classes != null
+    const line = day.input.classes != null
       ? T('checkin.summary', { wake: day.input.wake, bed: day.input.bed, classes: day.input.classes, mode })
       : T('checkin.summaryNoClasses', { wake: day.input.wake, bed: day.input.bed, mode });
-    checkin.append(h('p', { class: 'muted', text: summary }));
+    checkin.append(h('p', { class: 'muted', text: line }));
+    if (day.input.punctuality) {
+      const status = day.input.punctuality.status;
+      const label = status === 'early' ? 'Early' : status === 'late' ? 'Late' : 'On time';
+      checkin.append(h('p', { class: 'small dim', text: label + ' vs your ' + state.profile.wake + ' target (' + day.input.punctuality.deltaMinutes + ' min)' }));
+    }
     checkin.append(Button(T('checkin.rebuild'), () => openCheckinSheet(ctx), { small: true, kind: 'ghost' }));
   } else {
     checkin.append(h('p', { class: 'muted', text: T('home.startHere') }));
     checkin.append(Button(T('checkin.build'), () => openCheckinSheet(ctx), { small: true, kind: 'primary' }));
   }
-  colWide.append(checkin);
-
-  // ---- priorities ----------------------------------------------------------
-  const priorities = Surface(T('home.priorities'));
+  // ---- priorities -------------------------------------------------------
+  const priorities = Surface(T('home.priorities'), { aside: String(day.blocks.length) });
   const pending = day.blocks.filter((b) => b.status !== 'done' && b.status !== 'skipped' && (!next || b.id !== next.id)).slice(0, 3);
   if (!pending.length) {
     priorities.append(EmptyState(T('home.prioritiesEmpty'), Button(T('checkin.build'), () => openCheckinSheet(ctx), { small: true, kind: 'ghost' })));
   } else {
     const list = h('div', { class: 'timeline' });
-    for (const block of pending) {
-      list.append(TimelineRow(
-        { ...block, startLabel: formatClock(block.start), endLabel: formatClock(block.end) },
-        { onMark: (status) => app.markBlock(block.id, status) },
-        {
-          done: T('home.markDone'), partial: T('home.markPartial'), skip: T('home.markSkipped'),
-          locked: T('plan.locked'), manual: T('plan.add'), minutes: (m) => humanDuration(m),
-          reason: (code) => REASON_TEXT[code] || code,
-        },
-      ));
-    }
+    for (const block of pending) list.append(blockRow(ctx, block));
     priorities.append(list);
   }
-  colWide.append(priorities);
 
-  // ---- side column ---------------------------------------------------------
-  const summary = app.summaryFor(date);
-  const ring = Surface(T('home.progressRing', { done: summary.done, known: summary.known }));
-  ring.append(ProgressRing(summary.completion, T('progress.completion', { percent: '' }).replace(' %', ''), T('progress.coverage', { percent: Math.round((summary.coverage || 0) * 100) })));
-  ring.append(Meter({ value: summary.coverage, label: T('progress.coverage', { percent: Math.round((summary.coverage || 0) * 100) }), tone: 'quiet' }));
-  colSide.append(ring);
+  // Order under the hero comes from the first question's answers.
+  const lead = renderGoalLead(ctx, day, next);
+  const sections = { goal: lead, priorities, checkin };
+  for (const key of homeOrder(state.profile.intent)) {
+    const section = sections[key];
+    if (section) colWide.append(section);
+  }
+
+  if (state.prefs.tracking.journal) colWide.append(renderJournalEntry(ctx, date));
+
+  // ---- side -------------------------------------------------------------
 
   if (state.prefs.tracking.energy) {
     const energy = Surface(T('home.energySample'));
     const chips = h('div', { class: 'row-flex' });
-    for (let i = 1; i <= 10; i += 1) {
-      chips.append(Chip(String(i), { onClick: () => app.addSample(i), tone: i <= 3 ? 'warn' : undefined }));
-    }
+    for (let i = 1; i <= 10; i += 1) chips.append(Chip(String(i), { onClick: () => app.addSample(i), tone: i <= 3 ? 'warn' : undefined }));
     energy.append(chips);
     const insight = app.insights();
-    if (insight.peak.peak) {
-      energy.append(h('p', { class: 'small muted', text: T('insights.peak', { time: insight.peak.peak.label, samples: insight.peak.peak.samples, dates: insight.peak.peak.dates }) }));
-    } else {
-      energy.append(h('p', { class: 'small dim', text: T('insights.sparse') }));
-    }
+    energy.append(h('p', { class: 'small dim', text: insight.peak.peak
+      ? T('insights.peak', { time: insight.peak.peak.label, samples: insight.peak.peak.samples, dates: insight.peak.peak.dates })
+      : T('insights.sparse') }));
     colSide.append(energy);
   }
 
@@ -161,20 +200,17 @@ export function renderHome(ctx) {
         illness: 'Held while you are unwell.',
         fatigue: 'Held while you are tired.',
       };
-      card.append(h('p', { class: 'muted', text: map[wake.held] || ('Held: ' + wake.held) }));
+      card.append(h('p', { class: 'small muted', text: map[wake.held] || ('Held: ' + wake.held) }));
     }
     colSide.append(card);
   }
 
-  if (state.prefs.tracking.journal) {
-    colSide.append(renderEveningCard(ctx, date));
-  }
 
   const insights = app.insights();
   if (state.prefs.widgetVisibility.insights && insights.skips.length) {
     const card = Surface(T('insights.title'));
     for (const suggestion of insights.skips.slice(0, 2)) {
-      card.append(h('p', { text: T('insights.skips', { count: suggestion.skipped, label: suggestion.taskKey }) }));
+      card.append(h('p', { class: 'small', text: T('insights.skips', { count: suggestion.skipped, label: suggestion.taskKey }) }));
       const row = h('div', { class: 'row-flex' });
       row.append(Button(T('insights.accept'), () => app.decideSuggestion(suggestion, 'accepted'), { small: true, kind: 'primary' }));
       row.append(Button(T('insights.ignore'), () => app.decideSuggestion(suggestion, 'ignored'), { small: true, kind: 'ghost' }));
@@ -186,13 +222,146 @@ export function renderHome(ctx) {
   return wrap;
 }
 
+function blockRow(ctx, block) {
+  const { app, T } = ctx;
+  return TimelineRow(
+    { ...block, startLabel: formatClock(block.start), endLabel: formatClock(block.end) },
+    {
+      onMark: (status) => app.markBlock(block.id, status),
+      onStart: (b) => app.startTimer(b.id),
+      onStop: (b) => app.stopTimer(b.id),
+      onAddRep: (b) => app.addRep(b.id),
+      onChecklist: (b) => openChecklistSheet(ctx, b),
+      elapsedLabel: (b) => 'running',
+    },
+    {
+      done: T('home.markDone'), partial: T('home.markPartial'), skip: T('home.markSkipped'),
+      locked: T('plan.locked'), minutes: (m) => humanDuration(m), reason: (code) => REASON_TEXT[code] || code,
+      start: 'Start', stop: 'Stop', more: T('common.more'),
+    },
+  );
+}
+
+
+const LEAD_LABEL = { study: 'Study', focus: 'Focus', habits: 'Habits', fitness: 'Movement', sleep: 'Sleep' };
+const isDone = (block) => block.status === 'done';
+const minutesOf = (block) => Math.max(0, (block.end || 0) - (block.start || 0));
+
+/**
+ * The block that leads the screen, under the hero. Which one it is comes from
+ * the answer to "what are you here for?"; the numbers come from the real day.
+ */
+function renderGoalLead(ctx, day, next) {
+  const { app, state } = ctx;
+  const primary = primaryGoal(state.profile.intent);
+  if (!primary) return null;
+  const section = Surface(LEAD_LABEL[primary] || 'Today');
+  const blocks = day.blocks || [];
+  const today = state.selectedDate;
+  const logged = (habitId) => state.events.find((event) => event.habitId === habitId && event.date === today) || null;
+
+  if (primary === 'study') {
+    const study = blocks.filter((b) => /recall|revision|study|practice|class|homework|exam|lecture|school/i.test(b.label || ''));
+    const nextStudy = study.find((b) => !isDone(b) && b.status !== 'skipped' && (!next || b.id !== next.id));
+    const doneCount = study.filter(isDone).length;
+    if (nextStudy) {
+      const row = h('div', { class: 'lead-row' },
+        h('span', { class: 'lead-time', text: formatClock(nextStudy.start) }),
+        h('span', { class: 'lead-title', text: nextStudy.label }),
+        Button('Done', () => app.markBlock(nextStudy.id, 'done'), { small: true, kind: 'ghost' }));
+      section.append(row);
+    } else {
+      section.append(h('p', { class: 'lead-line', text: study.length ? 'Study is clear for today.' : 'No study block in today\u2019s plan.' }));
+      section.append(Button('Open the plan', () => app.setView('plan'), { small: true, kind: 'ghost' }));
+    }
+    section.append(h('p', { class: 'lead-meta', text: doneCount + ' of ' + study.length + ' study blocks done' }));
+    return section;
+  }
+
+  if (primary === 'focus') {
+    const focus = blocks.filter((b) => /focus|deep work|work block|client/i.test(b.label || ''));
+    const doneMinutes = focus.filter(isDone).reduce((sum, b) => sum + minutesOf(b), 0);
+    const totalMinutes = focus.reduce((sum, b) => sum + minutesOf(b), 0);
+    section.append(h('p', { class: 'lead-figure', text: humanDuration(doneMinutes) }));
+    section.append(h('p', { class: 'lead-meta', text: totalMinutes ? 'of ' + humanDuration(totalMinutes) + ' planned focus' : 'No focus block in the plan yet' }));
+    const nextFocus = focus.find((b) => !isDone(b) && b.status !== 'skipped');
+    if (nextFocus) {
+      const running = Boolean(nextFocus.timer && nextFocus.timer.startedAt);
+      section.append(Button(running ? 'Stop timer' : 'Start ' + nextFocus.label,
+        () => (running ? app.stopTimer(nextFocus.id) : app.startTimer(nextFocus.id)),
+        { small: true, kind: 'primary' }));
+    }
+    return section;
+  }
+
+  if (primary === 'habits') {
+    const list = h('div', { class: 'lead-habits' });
+    for (const habit of state.habits.slice(0, 3)) {
+      const entry = logged(habit.id);
+      const row = h('button', { class: 'lead-habit' + (entry && entry.status === 'done' ? ' is-done' : ''), type: 'button' });
+      row.append(h('span', { class: 'lead-habit-dot', 'aria-hidden': 'true' }));
+      row.append(h('span', { class: 'lead-habit-name', text: habit.label }));
+      row.append(h('span', { class: 'lead-habit-value', text: entry ? String(entry.value == null ? 'done' : entry.value + ' ' + (habit.unit || '')) : habit.target + ' ' + (habit.unit || '') }));
+      row.addEventListener('click', () => app.logHabit(habit.id, 'done', habit.target));
+      list.append(row);
+    }
+    section.append(list);
+    section.append(Button('All habits', () => app.setView('habits'), { small: true, kind: 'ghost' }));
+    return section;
+  }
+
+  if (primary === 'fitness') {
+    const move = blocks.filter((b) => /walk|run|train|gym|move|yoga|stretch/i.test(b.label || '') || b.kind === 'movement');
+    const doneMinutes = move.filter(isDone).reduce((sum, b) => sum + minutesOf(b), 0);
+    const totalMinutes = move.reduce((sum, b) => sum + minutesOf(b), 0);
+    section.append(h('p', { class: 'lead-figure', text: humanDuration(doneMinutes) }));
+    section.append(h('p', { class: 'lead-meta', text: totalMinutes ? 'moved of ' + humanDuration(totalMinutes) + ' planned' : 'Nothing planned to move today' }));
+    const walk = state.habits.find((habit) => /walk|move/i.test(habit.label));
+    if (walk) {
+      const entry = logged(walk.id);
+      section.append(Button(entry ? 'Walk logged' : 'Log a walk', () => app.logHabit(walk.id, 'done', walk.target), { small: true, kind: entry ? 'ghost' : 'primary', disabled: Boolean(entry) }));
+    }
+    return section;
+  }
+
+  if (primary === 'sleep') {
+    const nights = state.events.filter((event) => event.kind === 'sleep' && Number.isFinite(event.value)).sort((a, b) => (a.date < b.date ? 1 : -1));
+    const last = nights[0];
+    section.append(h('p', { class: 'lead-figure', text: last ? humanDuration(last.value) : 'No night logged' }));
+    section.append(h('p', { class: 'lead-meta', text: last ? 'last night, ' + last.date + ' \u00b7 bed ' + (state.profile.bed || '22:00') : 'Bed target ' + (state.profile.bed || '22:00') }));
+    section.append(Button('Open progress', () => app.setView('progress'), { small: true, kind: 'ghost' }));
+    return section;
+  }
+
+  return null;
+}
+
+/** Journal on Home: a door to the screen, not a form in a box. */
+function renderJournalEntry(ctx, date) {
+  const { app } = ctx;
+  const entries = app.journalEntries();
+  const entry = app.journalFor(date);
+  const section = Surface('Journal', { aside: entries.length ? String(entries.length) : '' });
+  const fields = (entry && entry.fields) || null;
+  if (fields && (fields.best || fields.improve || fields.tomorrow || fields.mood)) {
+    if (fields.best) section.append(h('p', { class: 'lead-line', text: fields.best }));
+    const row = h('div', { class: 'row-flex' });
+    row.append(Button('Open journal', () => app.setView('journal'), { small: true, kind: 'ghost' }));
+    row.append(Button('Edit today', () => app.setView('journal'), { small: true, kind: 'ghost' }));
+    section.append(row);
+    return section;
+  }
+  section.append(h('p', { class: 'lead-line', text: 'One minute. Three questions: best moment, one improvement, tomorrow\u2019s first thing.' }));
+  section.append(Button('Write today\u2019s entry', () => app.setView('journal'), { small: true, kind: 'primary' }));
+  return section;
+}
+
 function renderCheckinForm(ctx, date) {
   const { app, state, T } = ctx;
   const draft = checkinDraft(state, date, () => new Date());
   const form = h('div', { class: 'stack' });
   const grid = h('div', { class: 'form-grid' });
-
-  const set = (key) => (value) => { draft[key] = value; };
+  const set = (key) => (value) => { draft[key] = value; app.saveDraft(date, draft); };
 
   grid.append(TimeField(T('checkin.wake'), draft.wake, set('wake'), { hint: 'Estimate from this device' }));
   grid.append(TimeField(T('checkin.bed'), draft.bed, set('bed')));
@@ -207,37 +376,33 @@ function renderCheckinForm(ctx, date) {
     { value: 'off', label: 'Day off' },
   ], set('mode')));
   grid.append(SelectField(T('checkin.condition'), draft.condition, [
-    { value: 'fine', label: 'Fine' },
-    { value: 'tired', label: 'Tired' },
-    { value: 'unwell', label: 'Unwell' },
-    { value: 'unknown', label: T('common.unknown') },
+    { value: 'fine', label: 'Fine' }, { value: 'tired', label: 'Tired' },
+    { value: 'unwell', label: 'Unwell' }, { value: 'unknown', label: T('common.unknown') },
   ], set('condition')));
   grid.append(SelectField(T('checkin.context'), draft.context, [
-    { value: 'home', label: 'Home' },
-    { value: 'college', label: 'College' },
-    { value: 'commute', label: 'Commuting' },
-    { value: 'other', label: 'Somewhere else' },
+    { value: 'home', label: 'Home' }, { value: 'college', label: 'College' },
+    { value: 'office', label: 'Office' }, { value: 'commute', label: 'Commuting' }, { value: 'other', label: 'Somewhere else' },
   ], set('context')));
-
   if ((state.profile.roles || []).includes('student')) {
     grid.append(SelectField(T('checkin.classes'), String(draft.classes), [
       { value: '0', label: '0' }, { value: '1', label: '1' }, { value: '2', label: '2' },
       { value: '3', label: '3' }, { value: '4', label: '4' }, { value: '5', label: '5+' },
-    ], (value) => { draft.classes = Number(value); }));
+    ], (value) => { draft.classes = Number(value); app.saveDraft(date, draft); }));
   } else {
     grid.append(NumberField('Focus minutes available', draft.focusMinutes, set('focusMinutes'), { min: 0, max: 600, step: 15 }));
+    grid.append(NumberField('Commute minutes', draft.commuteMinutes, set('commuteMinutes'), { min: 0, max: 180, step: 5 }));
   }
   grid.append(NumberField(T('checkin.energy'), draft.energy, set('energy'), { min: 1, max: 10, hint: T('common.unknown') + ' = leave blank' }));
   grid.append(SelectField(T('checkin.quality'), draft.quality == null ? 'unknown' : String(draft.quality), [
     { value: 'unknown', label: T('common.unknown') },
     { value: '1', label: '1 · very poor' }, { value: '2', label: '2' }, { value: '3', label: '3' },
     { value: '4', label: '4' }, { value: '5', label: '5 · very good' },
-  ], (value) => { draft.quality = value === 'unknown' ? null : Number(value); }));
-  grid.append(TextField(T('checkin.mood'), draft.mood || '', (v) => { draft.mood = v; }, { placeholder: 'steady / anxious / good' }));
+  ], (value) => { draft.quality = value === 'unknown' ? null : Number(value); app.saveDraft(date, draft); }));
+  grid.append(TextField(T('checkin.mood'), draft.mood || '', set('mood'), { placeholder: 'steady / anxious / good' }));
 
   form.append(grid);
   const row = h('div', { class: 'row-flex' });
-  row.append(Button(draft.mode === 'normal' && !app.currentDay(date).blocks.length ? T('checkin.build') : T('checkin.rebuild'), async () => {
+  row.append(Button(dayHasPlan(app, date) ? T('checkin.rebuild') : T('checkin.build'), async () => {
     try {
       await app.runCheckin({
         date,
@@ -247,7 +412,8 @@ function renderCheckinForm(ctx, date) {
         until: draft.until,
         classes: (state.profile.roles || []).includes('student') ? draft.classes : null,
         focusMinutes: draft.focusMinutes,
-          mode: draft.mode,
+        commuteMinutes: draft.commuteMinutes,
+        mode: draft.mode,
         energy: draft.energy,
         quality: draft.quality,
         mood: draft.mood,
@@ -255,14 +421,20 @@ function renderCheckinForm(ctx, date) {
         context: draft.context,
       }, { now: date === state.today ? minutesOfDay(new Date()) : 0 });
       clearDraft(date);
+      await app.clearDraft(date);
+      document.querySelector('dialog.sheet')?.close();
       app.setView('plan');
     } catch (error) {
       app.toast(error.message, { kind: 'error' });
     }
   }, { kind: 'primary' }));
-  row.append(Button(T('common.cancel'), () => { clearDraft(date); app.emit(); }, { kind: 'ghost' }));
+  row.append(Button(T('common.cancel'), () => { document.querySelector('dialog.sheet')?.close(); }, { kind: 'ghost' }));
   form.append(row);
   return form;
+}
+
+function dayHasPlan(app, date) {
+  return Boolean(app.currentDay(date).blocks.length);
 }
 
 function openCheckinSheet(ctx) {
@@ -279,10 +451,8 @@ function openWhySheet(ctx, block) {
   const body = h('div', { class: 'stack' });
   body.append(h('p', { text: block.label + ' · ' + formatClock(block.start) + ' – ' + formatClock(block.end) }));
   body.append(h('p', { class: 'muted', text: 'Placed by rule version ' + day.ruleVersion + '. ' + (block.reason ? (REASON_TEXT[block.reason] || block.reason) : 'It was the next thing in the sequence and a window fit.') }));
-  if (day.unplaced.length) {
-    body.append(h('p', { class: 'muted', text: 'Not scheduled today: ' + day.unplaced.map((u) => u.label + ' (' + (REASON_TEXT[u.reason] || u.reason) + ')').join(', ') }));
-  }
-  body.append(h('p', { class: 'dim small', text: 'Precedence: safety and recovery, then sleep and meals, then fixed commitments, then essential work and recall, then movement, then optional things.' }));
+  if (day.unplaced.length) body.append(h('p', { class: 'small muted', text: 'Not scheduled today: ' + day.unplaced.map((u) => u.label + ' (' + (REASON_TEXT[u.reason] || u.reason) + ')').join(', ') }));
+  body.append(h('p', { class: 'small dim', text: 'Precedence: safety and recovery, then sleep and meals, then fixed commitments, then essential work and recall, then movement, then optional things.' }));
   Sheet(T('home.why'), body);
 }
 
@@ -291,7 +461,7 @@ function openGapSheet(ctx, gaps) {
   const body = h('div', { class: 'stack' });
   body.append(h('p', { class: 'muted', text: T('return.gap', { days: gaps.length }) }));
   const chosen = new Set(gaps);
-  const list = h('div', { class: 'stack' });
+  const list = h('div', { class: 'row-flex' });
   for (const date of gaps) {
     const chip = Chip(date, { selected: true, onClick: () => { if (chosen.has(date)) chosen.delete(date); else chosen.add(date); chip.classList.toggle('is-selected'); } });
     list.append(chip);
@@ -309,15 +479,44 @@ function openGapSheet(ctx, gaps) {
   Sheet(T('return.welcome'), body);
 }
 
+export function openChecklistSheet(ctx, block) {
+  const { app, T } = ctx;
+  const date = ctx.state.selectedDate;
+  const body = h('div', { class: 'stack' });
+  const current = app.currentDay(date).blocks.find((b) => b.id === block.id);
+  const items = (current && current.checklist) || [];
+  if (!items.length) body.append(h('p', { class: 'muted', text: 'No items yet. Add the steps inside this block.' }));
+  for (const item of items) {
+    const label = h('label', { class: 'row-flex small' });
+    const box = h('input', { type: 'checkbox' });
+    box.checked = item.done;
+    box.addEventListener('change', async () => { await app.toggleChecklistItem(block.id, item.id); document.querySelector('dialog.sheet')?.close(); openChecklistSheet(ctx, block); });
+    label.append(box, h('span', { text: item.label }));
+    body.append(label);
+  }
+  let value = '';
+  body.append(TextField('Add an item', '', (v) => { value = v; }));
+  body.append(Button('Add', async () => {
+    try {
+      await app.addChecklistItem(block.id, value);
+      document.querySelector('dialog.sheet')?.close();
+      openChecklistSheet(ctx, block);
+    } catch (error) { app.toast(error.message, { kind: 'error' }); }
+  }, { kind: 'primary' }));
+  Sheet('Checklist · ' + block.label, body);
+}
+
 function renderEveningCard(ctx, date) {
-  const { app, state, T } = ctx;
+  const { app, T } = ctx;
   const existing = app.journalFor(date);
   const card = Surface(T('home.evening'), { subtitle: T('home.eveningHint') });
-  if (existing) {
-    const fields = existing.fields || {};
-    card.append(h('p', { text: (fields.best || '—') }));
-    card.append(h('p', { class: 'small muted', text: (fields.improve || '') }));
-    card.append(Button('Edit', () => openJournalSheet(ctx, date), { small: true, kind: 'ghost' }));
+  if (existing && existing.fields) {
+    card.append(h('p', { text: existing.fields.best || existing.fields.emoji || '—' }));
+    if (existing.fields.improve) card.append(h('p', { class: 'small muted', text: existing.fields.improve }));
+    const row = h('div', { class: 'row-flex' });
+    row.append(Button('Edit', () => openJournalSheet(ctx, date), { small: true, kind: 'ghost' }));
+    row.append(Button(T('common.delete'), async () => { await app.deleteJournal(date); }, { small: true, kind: 'ghost' }));
+    card.append(row);
     return card;
   }
   card.append(Button('Open', () => openJournalSheet(ctx, date), { small: true, kind: 'primary' }));
@@ -325,12 +524,23 @@ function renderEveningCard(ctx, date) {
   return card;
 }
 
+const EMOJI = ['🙂', '😌', '😐', '😕', '😴', '🔥'];
+
 export function openJournalSheet(ctx, date) {
   const { app, T } = ctx;
   const existing = app.journalFor(date);
   const fields = (existing && existing.fields) || {};
-  const draft = { best: fields.best || '', improve: fields.improve || '', tomorrow: fields.tomorrow || '', mood: fields.mood || '', obstacle: fields.obstacle || '', lesson: fields.lesson || '', plannedBed: fields.plannedBed || '' };
+  const draft = {
+    best: fields.best || '', improve: fields.improve || '', tomorrow: fields.tomorrow || '',
+    mood: fields.mood || '', obstacle: fields.obstacle || '', lesson: fields.lesson || '',
+    plannedBed: fields.plannedBed || '', emoji: fields.emoji || '',
+  };
   const body = h('div', { class: 'stack' });
+  const emojiRow = h('div', { class: 'row-flex' });
+  for (const symbol of EMOJI) {
+    emojiRow.append(Chip(symbol, { selected: draft.emoji === symbol, onClick: () => { draft.emoji = draft.emoji === symbol ? '' : symbol; } }));
+  }
+  body.append(h('p', { class: 'field-label', text: 'How did today feel?' }), emojiRow);
   body.append(TextField(T('journal.best'), draft.best, (v) => { draft.best = v; }, { multiline: true }));
   body.append(TextField(T('journal.improve'), draft.improve, (v) => { draft.improve = v; }, { multiline: true }));
   body.append(TextField(T('journal.tomorrow'), draft.tomorrow, (v) => { draft.tomorrow = v; }));
@@ -343,6 +553,9 @@ export function openJournalSheet(ctx, date) {
     await app.saveJournal(draft, date);
     document.querySelector('dialog.sheet')?.close();
   }, { kind: 'primary' }));
+  if (existing && existing.fields) {
+    row.append(Button(T('common.delete'), async () => { await app.deleteJournal(date); document.querySelector('dialog.sheet')?.close(); }, { kind: 'ghost' }));
+  }
   row.append(Button(T('journal.skip'), () => { document.querySelector('dialog.sheet')?.close(); }, { kind: 'ghost' }));
   body.append(row);
   Sheet(T('journal.title'), body);

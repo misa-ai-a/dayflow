@@ -1,7 +1,7 @@
 /** First-run setup. Every step is optional and revisitable; nothing is saved as
  *  the user's data until they confirm the preview. */
 import { h } from './dom.js';
-import { Surface, Button, Chip, NumberField, TimeField, TextField, Alert } from './components.js';
+import { Surface, PageHeader, Button, Chip, NumberField, TimeField, TextField, Alert } from './components.js';
 import { formatClock, minutesOfDay } from '../core/time.js';
 import { buildStudentDay } from '../core/student.js';
 import { planDay } from '../core/rules.js';
@@ -22,10 +22,11 @@ export function renderOnboarding(ctx, onDone) {
 
   const render = () => {
     host.replaceChildren();
+    host.append(PageHeader(T('onboarding.title'), { aside: T('onboarding.step', { current: draft.step + 1, total: steps }) }));
     const dots = h('div', { class: 'steps' });
     for (let i = 0; i < steps; i += 1) dots.append(h('div', { class: 'step-dot' + (i <= draft.step ? ' is-done' : '') }));
     host.append(dots);
-    const card = Surface(T('onboarding.title'), { aside: T('onboarding.step', { current: draft.step + 1, total: steps }) });
+    const card = Surface('');
 
     if (draft.step === 0) {
       card.append(h('p', { class: 'muted', text: T('app.tagline') }));
@@ -79,7 +80,7 @@ export function renderOnboarding(ctx, onDone) {
       card.append(list);
     }
 
-    const nav = h('div', { class: 'row-flex' });
+    const nav = h('div', { class: 'row-flex onboarding-nav' });
     if (draft.step > 0) nav.append(Button(T('onboarding.back'), () => { draft.step -= 1; render(); }, { kind: 'ghost' }));
     nav.append(Button(T('onboarding.skip'), async () => {
       await app.saveProfile({ onboardingDone: true, startDate: state.today });

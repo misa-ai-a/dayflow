@@ -1,5 +1,7 @@
 /** Semantic components: Surface, Button, Chip, TimeField, Sheet, TimelineRow, Meter, Alert, UndoToast. */
 import { h } from './dom.js';
+import { icon } from './icons.js';
+import { ripple, attachSheetDrag, attachRowSwipe } from './motion.js';
 
 export function Surface(title, options = {}) {
   const section = h('section', { class: 'surface' + (options.className ? ' ' + options.className : ''), 'aria-label': title || undefined });
@@ -11,6 +13,17 @@ export function Surface(title, options = {}) {
   }
   if (options.subtitle) section.append(h('p', { class: 'muted', text: options.subtitle }));
   return section;
+}
+
+/** Screen header: the one place a view names itself. */
+export function PageHeader(title, options = {}) {
+  const head = h('header', { class: 'page-head' });
+  const left = h('div');
+  if (options.kicker) left.append(h('span', { class: 'page-kicker', text: options.kicker }));
+  left.append(h('h1', { class: 'page-title', text: title }));
+  head.append(left);
+  if (options.aside) head.append(h('span', { class: 'page-aside', text: options.aside }));
+  return head;
 }
 
 export function Button(label, onClick, options = {}) {
@@ -26,6 +39,7 @@ export function Button(label, onClick, options = {}) {
     'aria-label': options.ariaLabel || undefined,
     title: options.title || undefined,
   }, options.busy ? label + '…' : label);
+  if (options.kind === 'primary') button.addEventListener('pointerdown', ripple);
   if (onClick) button.addEventListener('click', async (event) => {
     event.preventDefault();
     if (button.disabled) return;
@@ -137,6 +151,7 @@ export function Sheet(title, body, options = {}) {
   document.getElementById('sheet-host').append(dialog);
   if (typeof dialog.showModal === 'function') dialog.showModal();
   else dialog.setAttribute('open', '');
+  attachSheetDrag(dialog);
   return dialog;
 }
 
@@ -172,27 +187,93 @@ export function TimelineRow(block, handlers, labels) {
   const time = block.startLabel || '';
   const end = block.endLabel || '';
   const status = block.status || 'unknown';
-  const row = h('article', { class: 'row row-' + status + (block.locked ? ' is-locked' : ''), 'aria-label': (time ? time + ' ' : '') + block.label });
+  const running = Boolean(block.timer && block.timer.startedAt);
+  const row = h('article', {
+    class: 'row row-' + status + (block.locked ? ' row-lock' : '') + (running ? ' row-running' : ''),
+    'aria-label': (time ? time + ' ' : '') + block.label,
+  });
   const timeEl = h('div', { class: 'row-time' }, h('strong', { text: time || '--:--' }), h('span', { class: 'muted', text: end ? '–' + end : '' }));
   const main = h('div', { class: 'row-main' });
-  main.append(h('div', { class: 'row-title' }, h('span', { text: block.label }), block.locked ? h('span', { class: 'tag', text: labels.locked }) : null));
+  const title = h('div', { class: 'row-title' }, h('span', { text: block.label }));
+  if (block.locked) title.append(h('span', { class: 'tag', text: labels.locked }));
+  main.append(title);
   const meta = [];
   if (block.minutes) meta.push(labels.minutes(block.minutes));
   if (block.reason) meta.push(labels.reason(block.reason));
-  if (block.source === 'manual') meta.push(labels.manual || 'added');
+  if (running && handlers.elapsedLabel) meta.push(handlers.elapsedLabel(block));
+  if (block.checklist && block.checklist.length) meta.push(block.checklist.filter((c) => c.done).length + '/' + block.checklist.length);
+  if (block.reps && block.reps.length) meta.push(block.reps.length + ' reps');
   if (meta.length) main.append(h('p', { class: 'row-meta', text: meta.join(' · ') }));
-  const actions = h('div', { class: 'row-actions' });
-  if (handlers.onMark) {
-    actions.append(Button(labels.done, () => handlers.onMark('done'), { small: true, kind: status === 'done' ? 'primary' : 'ghost', ariaLabel: labels.done + ': ' + block.label }));
-    actions.append(Button(labels.partial, () => handlers.onMark('partial'), { small: true, kind: status === 'partial' ? 'primary' : 'ghost', ariaLabel: labels.partial + ': ' + block.label }));
-    actions.append(Button(labels.skip, () => handlers.onMark('skipped'), { small: true, kind: 'ghost', ariaLabel: labels.skip + ': ' + block.label }));
+
+  // One control per row: a check that reads as a check, not a button that
+  // shouts. Everything else lives behind the row menu.
+  const endCol = h('div', { class: 'row-end' });
+  if (handlers.onMark && !block.locked) {
+    const check = h('button', {
+      class: 'row-check',
+      type: 'button',
+      'aria-pressed': status === 'done' ? 'true' : 'false',
+      'aria-label': (running ? (labels.stop || 'Stop') : labels.done) + ': ' + block.label,
+    });
+    check.innerHTML = icon(running ? 'stop' : 'check');
+    check.addEventListener('click', () => {
+      if (running) { if (handlers.onStop) handlers.onStop(block); return; }
+      handlers.onMark('done');
+    });
+    endCol.append(check);
+    const secondary = [];
+    secondary.push([labels.partial, () => handlers.onMark('partial')]);
+    secondary.push([labels.skip, () => handlers.onMark('skipped')]);
+    if (!running && handlers.onStart && status !== 'done') secondary.push([labels.start || 'Start timer', () => handlers.onStart(block)]);
+    if (handlers.onAddRep) secondary.push(['Add a rep', () => handlers.onAddRep(block)]);
+    if (handlers.onChecklist) secondary.push(['Checklist', () => handlers.onChecklist(block)]);
+    if (handlers.onMove) secondary.push([labels.move, () => handlers.onMove(block)]);
+    if (handlers.onSplit) secondary.push([labels.split, () => handlers.onSplit(block)]);
+    if (handlers.onRemove) secondary.push([labels.remove, () => handlers.onRemove(block)]);
+    endCol.append(RowMenu(block, secondary, labels));
   }
-  if (handlers.onMove) actions.append(Button(labels.move, () => handlers.onMove(block), { small: true, kind: 'ghost' }));
-  if (handlers.onSplit) actions.append(Button(labels.split, () => handlers.onSplit(block), { small: true, kind: 'ghost' }));
-  if (handlers.onRemove) actions.append(Button(labels.remove, () => handlers.onRemove(block), { small: true, kind: 'ghost' }));
-  main.append(actions);
-  row.append(timeEl, main);
+  row.append(timeEl, main, endCol);
+  if (handlers.onMark && !block.locked && status !== 'done') {
+    attachRowSwipe(row, () => handlers.onMark('done'));
+  }
   return row;
+}
+
+/** Overflow menu: secondary row actions live behind one button. */
+export function RowMenu(block, items, labels) {
+  const wrap = h('div', { class: 'row-menu' });
+  const trigger = h('button', {
+    class: 'btn btn-ghost btn-small btn-icon', type: 'button',
+    'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-label': (labels.more || 'More actions') + ': ' + block.label,
+  });
+  trigger.innerHTML = icon('more');
+  let menu = null;
+  const close = () => {
+    if (!menu) return;
+    menu.remove();
+    menu = null;
+    trigger.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('click', outside, true);
+  };
+  const outside = (event) => {
+    if (menu && !menu.contains(event.target) && !trigger.contains(event.target)) close();
+  };
+  trigger.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (menu) { close(); return; }
+    menu = h('div', { class: 'menu', role: 'menu' });
+    for (const [label, action] of items) {
+      const item = h('button', { type: 'button', role: 'menuitem', text: label });
+      item.addEventListener('click', () => { close(); action(); });
+      menu.append(item);
+    }
+    wrap.append(menu);
+    trigger.setAttribute('aria-expanded', 'true');
+    document.addEventListener('click', outside, true);
+  });
+  trigger.addEventListener('keydown', (event) => { if (event.key === 'Escape') close(); });
+  wrap.append(trigger);
+  return wrap;
 }
 
 export function ProgressRing(percent, label, sublabel) {
@@ -217,7 +298,12 @@ export function ProgressRing(percent, label, sublabel) {
   fill.setAttribute('stroke-dashoffset', String(circumference * (1 - value)));
   fill.setAttribute('transform', 'rotate(-90 ' + size / 2 + ' ' + size / 2 + ')');
   svg.append(track, fill);
-  const wrap = h('div', { class: 'ring-wrap' }, svg, h('div', { class: 'ring-label' }, h('strong', { text: percent == null ? '—' : Math.round(value * 100) + '%' }), sublabel ? h('span', { class: 'muted', text: sublabel }) : null));
+  const number = h('strong', { text: percent == null ? '—' : Math.round(value * 100) + '%' });
+  if (percent != null) {
+    number.dataset.count = String(Math.round(value * 100));
+    number.dataset.countSuffix = '%';
+  }
+  const wrap = h('div', { class: 'ring-wrap' }, svg, h('div', { class: 'ring-label' }, number, sublabel ? h('span', { class: 'muted', text: sublabel }) : null));
   return wrap;
 }
 

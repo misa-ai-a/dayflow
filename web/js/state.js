@@ -15,6 +15,7 @@ import { energyPeak, repeatedSkips, decide as decideInsight, isQuiet } from './c
 import { daySummary, periodSummary, reportWindows, graceDays, pillarLevel, PILLARS, sleepReport, pillarForKind, activitySummary } from './core/progress.js';
 import { validateBackup, mergeBackups, emptyBackup, BACKUP_FORMAT, BACKUP_VERSION, byteSize } from './core/backup.js';
 import { t } from './core/i18n.js';
+import { normalizeIntent, suggestedHabits as intentHabits, goalTitles as intentGoalTitles } from './core/intent.js';
 
 const DEFAULT_PROFILE = {
   roles: ['student'],
@@ -26,11 +27,16 @@ const DEFAULT_PROFILE = {
   locale: 'en',
   teen: null,
   onboardingDone: false,
+  intent: null,
+  intentDone: false,
   createdAt: null,
 };
 
 const DEFAULT_PREFS = {
   theme: 'dark',
+  skin: 'violet',
+  accent: 'mint',
+  drafts: {},
   surface: 'glass',
   density: 'comfortable',
   locale: 'en',
@@ -165,6 +171,22 @@ export function createApp(env) {
     emit();
   }
 
+  /**
+   * The first question's answers. They are load-bearing: the habits a fresh
+   * install starts with, the goals to weight, the extra tasks the next plan
+   * gets, and which block leads Home.
+   */
+  async function applyIntent(raw) {
+    const intent = normalizeIntent({ ...raw, setAt: new Date().toISOString() });
+    await saveProfile({ intent, intentDone: true });
+    if (!state.habits.length) await ensureHabits();
+    for (const title of intentGoalTitles(intent)) {
+      if (state.goals.some((goal) => goal.title.toLowerCase() === title.toLowerCase())) continue;
+      try { await addGoal(title, 70); } catch (error) { /* the goal limit is reported in Settings */ }
+    }
+    return intent;
+  }
+
   async function setLocale(locale) {
     await savePrefs({ locale });
     await saveProfile({ locale });
@@ -193,6 +215,7 @@ export function createApp(env) {
       deadline: input.deadline,
       locks: input.locks,
       tasks: input.customTasks,
+      intent: state.profile.intent,
     });
     return {
       tasks: built.tasks,
@@ -431,6 +454,124 @@ export function createApp(env) {
     toast(T('plan.removed', { label }), { actionLabel: T('home.undo'), action: () => undo() });
   }
 
+  /** Running timer. The start time is persisted, so a reload keeps counting. */
+  async function startTimer(blockId, date = state.selectedDate) {
+    await updateDay(date, (draft) => {
+      const block = draft.blocks.find((b) => b.id === blockId);
+      if (!block) throw new Error('Unknown block');
+      block.timer = { startedAt: clock().toISOString() };
+      block.occurredAt = block.occurredAt || clock().toISOString();
+    }, { undoLabel: 'timer' });
+    emit();
+  }
+
+  async function stopTimer(blockId, date = state.selectedDate) {
+    const day = currentDay(date);
+    const block = day.blocks.find((b) => b.id === blockId);
+    if (!block || !block.timer) return null;
+    const elapsed = Math.max(1, Math.round((clock().getTime() - new Date(block.timer.startedAt).getTime()) / 60000));
+    await updateDay(date, (draft) => {
+      const target = draft.blocks.find((b) => b.id === blockId);
+      target.actualMinutes = (target.actualMinutes || 0) + elapsed;
+      target.timer = null;
+      target.status = target.status === 'done' ? 'done' : (elapsed >= Math.round(target.minutes * 0.8) ? 'done' : 'partial');
+      target.completedAt = clock().toISOString();
+    }, { undoLabel: 'timer' });
+    const event = {
+      id: 'ev:' + date + ':' + blockId,
+      date,
+      taskKey: blockId,
+      label: block.label,
+      kind: block.kind,
+      minutes: elapsed,
+      pillar: pillarForKind(block.kind),
+      status: 'partial',
+      occurredAt: block.timer.startedAt,
+      recordedAt: clock().toISOString(),
+      source: 'timer',
+    };
+    state.events = state.events.filter((e) => e.id !== event.id).concat([event]);
+    await store.putEvents([event]);
+    toast(T('common.saved'));
+    return elapsed;
+  }
+
+  /** Interval capture: one tap adds a timestamped rep. */
+  async function addRep(blockId, date = state.selectedDate) {
+    await updateDay(date, (draft) => {
+      const block = draft.blocks.find((b) => b.id === blockId);
+      if (!block) throw new Error('Unknown block');
+      block.reps = (block.reps || []).concat([clock().toISOString()]);
+    }, { undoLabel: 'rep' });
+    const block = currentDay(date).blocks.find((b) => b.id === blockId);
+    toast(block.reps.length + ' reps');
+  }
+
+  /** Checklist capture: sub-items inside one block. */
+  async function addChecklistItem(blockId, label, date = state.selectedDate) {
+    if (!label || !label.trim()) throw new Error('Give the item a name');
+    await updateDay(date, (draft) => {
+      const block = draft.blocks.find((b) => b.id === blockId);
+      if (!block) throw new Error('Unknown block');
+      const nextId = 'c' + Date.now().toString(36) + '-' + ((block.checklist || []).length + 1);
+      block.checklist = (block.checklist || []).concat([{ id: nextId, label: label.trim(), done: false }]);
+    }, { undoLabel: 'checklist' });
+  }
+
+  async function toggleChecklistItem(blockId, itemId, date = state.selectedDate) {
+    await updateDay(date, (draft) => {
+      const block = draft.blocks.find((b) => b.id === blockId);
+      const item = block && (block.checklist || []).find((c) => c.id === itemId);
+      if (!item) throw new Error('Unknown item');
+      item.done = !item.done;
+      if (block.checklist.every((c) => c.done)) block.status = 'done';
+    }, { undoLabel: 'checklist' });
+  }
+
+  async function deleteJournal(date = state.selectedDate) {
+    await store.putJournal({ date, fields: null, deletedAt: clock().toISOString() });
+    delete state.journal[date];
+    emit();
+    toast(T('common.saved'));
+  }
+
+  async function setAccent(accent) {
+    if (!['mint', 'violet', 'amber'].includes(accent)) throw new Error('Unknown accent');
+    await savePrefs({ accent });
+  }
+
+  /** The shipped themes. One of these is always active; 'violet' is the default. */
+  const SKINS = ['gold', 'violet', 'monolith'];
+
+  async function setSkin(skin) {
+    if (!SKINS.includes(skin)) throw new Error('Unknown theme');
+    await savePrefs({ skin });
+  }
+
+  async function setQuietHours(from, to) {
+    await savePrefs({ reminders: { ...state.prefs.reminders, quietFrom: from, quietTo: to } });
+  }
+
+  /** A draft survives process death; it is only applied when the user says so. */
+  async function saveDraft(date, draft) {
+    const drafts = { ...(state.prefs.drafts || {}), [date]: { ...draft, savedAt: clock().toISOString() } };
+    state.prefs = { ...state.prefs, drafts };
+    await store.putPreferences(state.prefs);
+  }
+
+  function loadDraft(date) {
+    const drafts = state.prefs.drafts || {};
+    return drafts[date] || null;
+  }
+
+  async function clearDraft(date) {
+    const drafts = { ...(state.prefs.drafts || {}) };
+    delete drafts[date];
+    state.prefs = { ...state.prefs, drafts };
+    await store.putPreferences(state.prefs);
+    emit();
+  }
+
   async function undo() {
     if (!state.undo) return false;
     const { date, before } = state.undo;
@@ -451,7 +592,7 @@ export function createApp(env) {
   async function ensureHabits() {
     if (!state.habits.length) {
       const all = createLibraryHabits();
-      const suggested = ['Reading', 'Walking', 'Recall'];
+      const suggested = intentHabits(state.profile.intent);
       state.habits = all.filter((habit) => suggested.includes(habit.label));
       await store.putHabits(state.habits);
     }
@@ -591,6 +732,13 @@ export function createApp(env) {
 
   function journalFor(date = state.selectedDate) {
     return state.journal[date] || null;
+  }
+
+  /** Entries newest first, for the journal screen and for Home. */
+  function journalEntries() {
+    return Object.values(state.journal || {})
+      .filter((entry) => entry && entry.date)
+      .sort((a, b) => (a.date < b.date ? 1 : -1));
   }
 
   // ---- energy samples & insights -------------------------------------------
@@ -814,6 +962,7 @@ export function createApp(env) {
     habitDecisions,
     habitHistory,
     journalFor,
+    journalEntries,
     goalAllocation,
     goalReviews,
     activity,
@@ -833,6 +982,7 @@ export function createApp(env) {
     setTracking,
     saveProfile,
     savePrefs,
+    applyIntent,
     runCheckin,
     markBlock,
     addBlock,
@@ -861,6 +1011,18 @@ export function createApp(env) {
     restoreSnapshot,
     eraseAll,
     acceptWakeStep,
+    startTimer,
+    stopTimer,
+    addRep,
+    addChecklistItem,
+    toggleChecklistItem,
+    deleteJournal,
+    setAccent,
+    setSkin,
+    setQuietHours,
+    saveDraft,
+    loadDraft,
+    clearDraft,
     setMode: (type, until) => {
       state.mode = { type, until: until || null, setAt: clock().toISOString() };
       if (type !== 'normal') toast(T('home.modeLabel') + ': ' + type + (until ? ' (' + until + ')' : ''));

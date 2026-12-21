@@ -6,41 +6,49 @@ import { openStore } from './core/store.js';
 import { createApp } from './state.js';
 import { h, clear } from './ui/dom.js';
 import { ToastHost } from './ui/components.js';
+import { ICONS } from './ui/icons.js';
 import { renderHome } from './ui/home.js';
 import { renderPlan } from './ui/plan.js';
 import { renderHabits } from './ui/habits.js';
 import { renderProgress } from './ui/progress.js';
 import { renderSettings } from './ui/settings.js';
 import { renderOnboarding } from './ui/onboarding.js';
+import { renderIntent } from './ui/intent.js';
+import { renderJournal } from './ui/journal.js';
+import { animateCounts, transitionTheme } from './ui/motion.js';
 
 const VIEWS = {
   home: { render: renderHome, key: 'nav.home' },
   plan: { render: renderPlan, key: 'nav.plan' },
+  journal: { render: renderJournal, key: 'nav.journal' },
   habits: { render: renderHabits, key: 'nav.habits' },
   progress: { render: renderProgress, key: 'nav.progress' },
   settings: { render: renderSettings, key: 'nav.settings' },
 };
 
-const ICONS = {
-  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5"/><path d="M6.5 10.5V20h11v-9.5"/></svg>',
-  plan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/></svg>',
-  habits: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>',
-  progress: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>',
-  settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.5M12 18.5V21M4.2 7.5l2.2 1.3M17.6 15.2l2.2 1.3M4.2 16.5l2.2-1.3M17.6 8.8l2.2-1.3"/></svg>',
-};
-
 const scrollMemory = new Map();
 let app = null;
 let currentView = null;
+let previousView = null;
 let toastTimer = null;
+
+let lastSkin = null;
 
 function applyTheme(state) {
   const root = document.documentElement;
   root.dataset.theme = state.theme || 'dark';
   root.dataset.surface = state.surface || 'glass';
   root.dataset.density = state.density || 'comfortable';
+  root.dataset.accent = state.prefs.accent || 'mint';
+  const skin = state.prefs.skin || 'violet';
+  if (lastSkin && lastSkin !== skin) {
+    transitionTheme(root, () => { root.dataset.skin = skin; });
+  } else {
+    root.dataset.skin = skin;
+  }
+  lastSkin = skin;
   const themeColor = document.querySelector('meta[name="theme-color"]');
-  if (themeColor) themeColor.setAttribute('content', state.theme === 'light' ? '#eef5fa' : '#0a2418');
+  if (themeColor) themeColor.setAttribute('content', state.theme === 'light' ? '#f1f4f6' : '#0b0e12');
 }
 
 function renderTabs(state) {
@@ -75,11 +83,18 @@ function render() {
   const bar = document.getElementById('statusbar');
   clear(bar);
   const mode = state.mode.type && state.mode.type !== 'normal' ? state.mode.type : null;
-  bar.append(h('span', { class: 'chip' + (mode ? ' chip-warn' : ''), text: mode ? 'Mode: ' + mode : state.selectedDate }));
-  bar.append(h('span', { class: 'spacer' }));
-  bar.append(h('span', { class: 'chip', text: state.storageKind }));
+  if (mode) bar.append(h('span', { class: 'chip chip-warn', text: 'Mode: ' + mode }));
   if (!navigator.onLine) bar.append(h('span', { class: 'chip chip-warn', text: 'Offline' }));
+  bar.append(h('span', { class: 'spacer' }));
 
+  // First open: one question, then setup. Both are skipped once there is a day.
+  const needsIntent = !state.profile.intentDone && !state.days[state.today];
+  if (needsIntent) {
+    clear(view);
+    view.append(renderIntent({ app, state, T: app.T }, () => app.emit()));
+    document.getElementById('tabbar').hidden = true;
+    return;
+  }
   const needsOnboarding = !state.profile.onboardingDone && !state.days[state.today];
   if (needsOnboarding) {
     clear(view);
@@ -92,6 +107,11 @@ function render() {
   if (currentView) scrollMemory.set(currentView, window.scrollY);
   currentView = state.view;
   const renderer = VIEWS[state.view] || VIEWS.home;
+  const order = Object.keys(VIEWS);
+  const direction = previousView && previousView !== state.view
+    ? (order.indexOf(state.view) > order.indexOf(previousView) ? 'forward' : 'back')
+    : null;
+  previousView = state.view;
   clear(view);
   try {
     view.append(renderer.render({ app, state, T: app.T }));
@@ -99,6 +119,13 @@ function render() {
     console.error(error);
     view.append(h('div', { class: 'alert alert-error' }, h('p', { class: 'alert-text', text: app.T('error.generic') }), h('pre', { class: 'mono', text: String(error && error.message ? error.message : error) })));
   }
+  if (direction) {
+    view.dataset.dir = direction;
+    view.classList.remove('view-enter');
+    void view.offsetWidth;
+    view.classList.add('view-enter');
+  }
+  animateCounts(view);
   renderTabs(state);
   const toastHost = document.getElementById('toast-host');
   clear(toastHost);
@@ -135,6 +162,7 @@ async function boot() {
   }
   if (params.get('theme')) await app.setTheme(params.get('theme'));
   if (params.get('surface')) await app.setSurface(params.get('surface'));
+  if (params.get('accent')) await app.setAccent(params.get('accent'));
   if (params.get('locale')) await app.setLocale(params.get('locale'));
   const requested = params.get('view') || location.hash.replace(/^#/, '');
   if (VIEWS[requested]) app.state.view = requested;

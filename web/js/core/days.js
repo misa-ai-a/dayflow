@@ -4,6 +4,7 @@
  * re-exported here so the app has a single entry point per role.
  */
 import { buildStudentDay } from './student.js';
+import { planSeeds } from './intent.js';
 
 export { buildStudentDay };
 
@@ -88,8 +89,23 @@ export function buildCustomDay(opts = {}) {
   return { tasks, locks: opts.locks || [], variant: { key: 'custom', label: 'Custom day', load: 'normal' }, heavy: false, breaks: [] };
 }
 
+/** Add the intent's tasks on top of the role template, without duplicates. */
+function withIntentSeeds(built, intent) {
+  const seeds = planSeeds(intent);
+  if (!seeds.length) return built;
+  const seen = new Set(built.tasks.map((task) => String(task.label).toLowerCase()));
+  const ids = new Set(built.tasks.map((task) => task.id));
+  const extra = seeds.filter((seed) => !seen.has(seed.label.toLowerCase()) && !ids.has(seed.id));
+  if (!extra.length) return built;
+  return { ...built, tasks: built.tasks.concat(extra) };
+}
+
 /** Pick the builder from the profile's roles. */
 export function buildDayForRoles(roles, opts = {}) {
+  return withIntentSeeds(pickRoleDay(roles, opts), opts.intent);
+}
+
+function pickRoleDay(roles, opts) {
   const list = Array.isArray(roles) ? roles : [];
   if (list.includes('student') && opts.classes != null) return { ...buildStudentDay(opts), role: 'student' };
   if (list.includes('mixed')) return { ...buildMixedDay(opts), role: 'mixed' };
