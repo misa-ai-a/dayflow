@@ -211,3 +211,66 @@ test('app: activity totals count only confirmed minutes', async () => {
   assert.ok(activity.movementMinutes >= 5, 'the walk counts as movement minutes');
   assert.equal(activity.status, 'ok');
 });
+
+test('app: a running timer survives a reload and records actual minutes', async () => {
+  const store = createStore(createMemoryBackend());
+  const app = createApp({ store, clock: () => new Date('2026-12-21T09:30:00+05:30') });
+  await app.init();
+  await app.saveProfile({ roles: ['student'], onboardingDone: true, startDate: '2026-12-21' });
+  const day = await app.runCheckin({ date: '2026-12-21', classes: 1 }, { now: 420 });
+  const block = day.blocks.find((b) => b.kind === 'class');
+  await app.startTimer(block.id);
+  const reopened = createApp({ store, clock: () => new Date('2026-12-21T10:30:00+05:30') });
+  await reopened.init();
+  assert.ok(reopened.currentDay('2026-12-21').blocks.find((b) => b.id === block.id).timer, 'the timer is still running after a reload');
+  const elapsed = await reopened.stopTimer(block.id);
+  assert.equal(elapsed, 60);
+  const after = reopened.currentDay('2026-12-21').blocks.find((b) => b.id === block.id);
+  assert.equal(after.timer, null);
+  assert.equal(after.actualMinutes, 60);
+  assert.equal(after.status, 'partial', '60 of 120 minutes is not done');
+});
+
+test('app: interval reps and checklist items are captured and complete the block', async () => {
+  const app = await makeApp();
+  const day = await app.runCheckin({ date: '2026-12-21', classes: 1 }, { now: 420 });
+  const block = day.blocks.find((b) => b.kind === 'class');
+  await app.addRep(block.id);
+  await app.addRep(block.id);
+  assert.equal(app.currentDay('2026-12-21').blocks.find((b) => b.id === block.id).reps.length, 2);
+  await app.addChecklistItem(block.id, 'Watch part 1');
+  await app.addChecklistItem(block.id, 'Watch part 2');
+  const withItems = app.currentDay('2026-12-21').blocks.find((b) => b.id === block.id);
+  assert.equal(withItems.checklist.length, 2);
+  for (const item of withItems.checklist) await app.toggleChecklistItem(block.id, item.id);
+  const done = app.currentDay('2026-12-21').blocks.find((b) => b.id === block.id);
+  assert.ok(done.checklist.every((c) => c.done));
+  assert.equal(done.status, 'done', 'a fully ticked checklist completes the block');
+});
+
+test('app: a journal entry can be deleted', async () => {
+  const app = await makeApp();
+  await app.saveJournal({ best: 'A good day', emoji: '🙂' }, '2026-12-21');
+  assert.ok(app.journalFor('2026-12-21'));
+  await app.deleteJournal('2026-12-21');
+  assert.equal(app.journalFor('2026-12-21'), null);
+});
+
+test('app: accent and quiet hours persist as preferences', async () => {
+  const app = await makeApp();
+  await app.setAccent('violet');
+  await app.setQuietHours('21:30', '06:30');
+  assert.equal(app.state.prefs.accent, 'violet');
+  assert.equal(app.state.prefs.reminders.quietFrom, '21:30');
+  await assert.rejects(() => app.setAccent('neon'));
+});
+
+test('app: a check-in draft is stored and can be restored or discarded', async () => {
+  const app = await makeApp();
+  await app.saveDraft('2026-12-21', { wake: '06:45', bed: '21:45', classes: 3, mode: 'normal' });
+  const draft = app.loadDraft('2026-12-21');
+  assert.equal(draft.wake, '06:45');
+  assert.ok(draft.savedAt);
+  await app.clearDraft('2026-12-21');
+  assert.equal(app.loadDraft('2026-12-21'), null);
+});

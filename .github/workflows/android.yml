@@ -3,6 +3,14 @@ name: Android Build
 on:
   push:
     branches: [ main ]
+    # Test-, tool- and doc-only changes do not need a new APK; the checks
+    # workflow covers those. Anything under web/ or android/ still builds.
+    paths-ignore:
+      - 'tests/**'
+      - 'tools/**'
+      - 'docs/**'
+      - '**.md'
+      - '.github/**'
   workflow_dispatch:
 
 permissions:
