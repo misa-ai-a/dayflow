@@ -57,6 +57,12 @@ alerts.setPlan({
       group: "habit-read", actions: [{ kind: "done", label: "Ho gaya" },
                                      { kind: "snooze", label: "Snooze" }], snooze: 10 }
   ],
+  // sent once, two days after the app was last opened, instead of the routine
+  returnNudge: {
+    time: "10:00", title: "Wapas aa jao",
+    body: "Aaj ka plan ready hai", route: "today",
+    actions: [{ kind: "open", label: "Kholo" }]
+  },
   stepsMilestone: {
     thresholds: [7000, 10000], title: "Steps milestone",
     body: "Aaj {steps} steps ho gaye", route: "progress",
@@ -84,6 +90,15 @@ alerts.setSettings({
            evening: true, night: true, streak: true, steps: true, weekly: true }
 });
 ```
+
+## Backoff when the app is not opened
+
+Native records when the app was last opened. Two full days without an open and
+the routine stops completely: no brief, no block reminders, no habit nudges, no
+streak warning. Instead one gentle `returnNudge` is sent, once for that quiet
+stretch, and then nothing at all until the app is opened again. Opening the app
+resets the count, re-plans from now, and stale items (whose time has passed) are
+never armed, so nothing missed is queued up and fired late.
 
 ## Rules native enforces
 

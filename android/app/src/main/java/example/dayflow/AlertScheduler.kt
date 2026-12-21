@@ -36,6 +36,11 @@ import java.util.Locale
 object AlertScheduler {
 
     const val EXTRA_ITEM = "alertItem"
+    const val NUDGE_ID = "return-nudge"
+    const val NUDGE_TYPE = "nudge"
+
+    /** Quiet after this many days without the app being opened. */
+    private const val BACKOFF_DAYS = 2
 
     private const val SNOOZE_SHIFT = 0x5F5F
 
@@ -67,6 +72,7 @@ object AlertScheduler {
             "evening" -> 7
             "steps" -> 8
             "weekly" -> 9
+            "nudge" -> 3
             else -> 6
         }
     }
@@ -76,7 +82,7 @@ object AlertScheduler {
 
     private fun typeLimit(type: String): Int = when (type) {
         "blockSoon" -> 6
-        "steps", "weekly", "morning", "evening", "night", "streak" -> 1
+        "steps", "weekly", "morning", "evening", "night", "streak", "nudge" -> 1
         else -> 99
     }
 
@@ -93,6 +99,21 @@ object AlertScheduler {
         val today = StepsStore.dayKey()
         val cap = AlertStore.cap(settings)
         val now = System.currentTimeMillis()
+
+        // Two days without the app and the routine stops: one gentle nudge,
+        // once, and then silence until the app is opened again.
+        if (AlertStore.idleDays(context) >= BACKOFF_DAYS) {
+            if (AlertStore.nudgeSent(context)) {
+                Log.i(AlertStore.TAG, "backing off, nudge already sent")
+                return 0
+            }
+            val nudge = nudgeItem(context)
+            if (nudge == null) {
+                Log.i(AlertStore.TAG, "backing off, no nudge in the plan")
+                return 0
+            }
+            return if (arm(context, nudge, settings) != null) 1 else 0
+        }
 
         val byDay = LinkedHashMap<String, MutableList<JSONObject>>()
         val triggers = HashMap<String, Long>()
@@ -138,6 +159,24 @@ object AlertScheduler {
         }
         Log.i(AlertStore.TAG, "armed $armed of " + list.length() + " alerts")
         return armed
+    }
+
+    /**
+     * The "come back" line, built from the plan so its words are the app's
+     * language: { time, title, body, route, actions }.
+     */
+    private fun nudgeItem(context: Context): JSONObject? {
+        val nudge = AlertStore.plan(context).optJSONObject("returnNudge") ?: return null
+        val item = JSONObject()
+            .put("id", NUDGE_ID)
+            .put("type", NUDGE_TYPE)
+            .put("time", nudge.optString("time", "10:00"))
+            .put("title", nudge.optString("title", "DAYFLOW"))
+            .put("body", nudge.optString("body", ""))
+            .put("route", nudge.optString("route", "today"))
+            .put("priority", 1)
+        nudge.optJSONArray("actions")?.let { item.put("actions", it) }
+        return item
     }
 
     fun cancelAll(context: Context) {

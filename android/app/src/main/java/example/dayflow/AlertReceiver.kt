@@ -21,11 +21,15 @@ class AlertReceiver : BroadcastReceiver() {
         }
         val settings = AlertStore.settings(context)
         val type = item.optString("type", "habit")
-        val allowed = AlertStore.typeEnabled(settings, type) &&
+        // While the app has not been opened for two days only the single nudge
+        // is allowed through; everything else would be stale news.
+        val backingOff = AlertStore.idleDays(context) >= 2 && id != AlertScheduler.NUDGE_ID
+        val allowed = !backingOff && AlertStore.typeEnabled(settings, type) &&
             !AlertStore.inQuietHoursNow(settings) &&
             AlertStore.firedToday(context) < AlertStore.cap(settings)
         if (allowed) {
             AlertStore.countFire(context)
+            if (type == AlertScheduler.NUDGE_TYPE) AlertStore.setNudgeSent(context, true)
             AlertNotifier.show(context, item)
         } else {
             Log.i(AlertStore.TAG, "dropped $id ($type)")

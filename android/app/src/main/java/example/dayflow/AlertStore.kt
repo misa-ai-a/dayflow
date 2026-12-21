@@ -26,12 +26,14 @@ object AlertStore {
     private const val KEY_COUNT = "count"
     private const val KEY_OUTBOX = "outbox"
     private const val KEY_STEP_DAY = "stepMilestoneDay"
+    private const val KEY_LAST_OPEN = "lastOpen"
+    private const val KEY_NUDGE_SENT = "nudgeSent"
     private const val KEY_STEP_AT = "stepMilestoneAt"
 
     /** One notification channel per type, so each can be switched off alone. */
     val TYPES = listOf(
         "morning", "blockSoon", "blockMissed", "habit",
-        "evening", "night", "streak", "steps", "weekly"
+        "evening", "night", "streak", "steps", "weekly", "nudge"
     )
 
     fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -112,6 +114,38 @@ object AlertStore {
         val day = StepsStore.dayKey()
         val count = if (stringOf(context, KEY_COUNT_DAY, "") == day) intOf(context, KEY_COUNT, 0) else 0
         prefs(context).edit().putString(KEY_COUNT_DAY, day).putInt(KEY_COUNT, count + 1).apply()
+    }
+
+    /**
+     * When the app was last opened. Two quiet days stop the routine
+     * notifications, because a plan nobody looked at is not news.
+     */
+    fun noteOpen(context: Context) {
+        prefs(context).edit()
+            .putLong(KEY_LAST_OPEN, System.currentTimeMillis())
+            .remove(KEY_NUDGE_SENT)
+            .apply()
+    }
+
+    fun idleDays(context: Context): Int {
+        val last = try {
+            prefs(context).getLong(KEY_LAST_OPEN, 0L)
+        } catch (error: Exception) {
+            0L
+        }
+        if (last <= 0L) return 0
+        val days = (System.currentTimeMillis() - last) / (24L * 60L * 60L * 1000L)
+        return maxOf(0, days.toInt())
+    }
+
+    fun nudgeSent(context: Context): Boolean = try {
+        prefs(context).getBoolean(KEY_NUDGE_SENT, false)
+    } catch (error: Exception) {
+        false
+    }
+
+    fun setNudgeSent(context: Context, sent: Boolean) {
+        prefs(context).edit().putBoolean(KEY_NUDGE_SENT, sent).apply()
     }
 
     /** Button presses waiting for the page: [{ id, type, action, route, at, payload }] */

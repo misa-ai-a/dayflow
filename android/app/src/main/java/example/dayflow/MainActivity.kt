@@ -45,6 +45,10 @@ class MainActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
 
+        // Opening the app ends any backoff and re-plans from now: whatever was
+        // missed while it was closed is not queued up.
+        AlertStore.noteOpen(this)
+
         loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", assetHandler())
             .build()
@@ -82,6 +86,9 @@ class MainActivity : Activity() {
         // alarms. Nothing here writes notification text.
         alerts = AlertsBridge(this, page)
         page.addJavascriptInterface(alerts, "DayflowAlerts")
+        // Stale alarms are dropped here; the page sends a fresh plan as soon as
+        // it has loaded its data.
+        AlertScheduler.rescheduleAll(this)
         page.webChromeClient = WebChromeClient()
         page.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
