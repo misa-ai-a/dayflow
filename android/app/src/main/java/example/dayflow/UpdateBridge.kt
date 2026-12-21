@@ -391,7 +391,7 @@ class UpdateBridge(
             )
         }
         val display = "dayflow-$name-$code.apk"
-        val location = saveLocation()
+        val location = JSONObject(saveLocation())
         val mode = location.optString("mode", "app")
         val entry = JSONObject()
             .put("id", "dl-" + System.currentTimeMillis())
