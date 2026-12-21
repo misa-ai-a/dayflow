@@ -89,4 +89,3 @@ jobs:
             Signed release build from commit ${{ github.sha }}.
             Signed with the DAYFLOW release key, so it installs over any earlier release build of this app.
           files: android/app/build/outputs/apk/release/*.apk
-          prerelease: true
