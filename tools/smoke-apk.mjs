@@ -7,14 +7,15 @@
  * the bridge classes and their methods, the services and receivers, the
  * permissions they need, the notification channels and the release signature.
  *
- * It answers "did the merge keep both halves" without a device:
- *   node tools/smoke-apk.mjs downloads/planora.apk
- *   node tools/smoke-apk.mjs downloads/planora.apk --expect-version 1.5.6 --expect-code 11
+ * To run the APK gate, first capture the compiled resource table with AAPT2:
+ *   aapt2 dump resources app-release.apk > resources.txt
+ *   node tools/smoke-apk.mjs app-release.apk --aapt2-dump resources.txt --expect-version 1.5.47 --expect-code 52
  *
- * Exit code 0 when every check passes, 1 otherwise. No dependencies.
+ * Exit code 0 when every check passes, 1 otherwise. AAPT2 is provided by Android build-tools.
  */
 import { readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
+import { launcherResourceCoverage, parseAapt2ResourceDump, resolveResourceId } from './aapt2-resource-table.mjs';
 
 /* ---------- zip ---------- */
 
@@ -267,7 +268,7 @@ const flag = (name) => {
   return at >= 0 ? args[at + 1] : null;
 };
 if (!apkPath) {
-  console.error('usage: node tools/smoke-apk.mjs <apk> [--expect-version 1.5.6] [--expect-code 11]');
+  console.error('usage: node tools/smoke-apk.mjs <apk> --aapt2-dump <resources.txt> [--expect-version 1.5.47] [--expect-code 52]');
   process.exit(2);
 }
 
@@ -282,6 +283,19 @@ try {
   process.exit(2);
 }
 check('apk is readable', buffer.length > 100000, buffer.length + ' bytes');
+
+const aapt2DumpPath = flag('aapt2-dump');
+let resourceEntries = [];
+if (!aapt2DumpPath) {
+  check('AAPT2 compiled resource table dump supplied', false, 'pass --aapt2-dump from the build-tools aapt2 command');
+} else {
+  try {
+    resourceEntries = parseAapt2ResourceDump(readFileSync(aapt2DumpPath, 'utf8'));
+    check('AAPT2 resource dump parsed', resourceEntries.length > 0, resourceEntries.length + ' named resource entries');
+  } catch (error) {
+    check('AAPT2 resource dump parsed', false, error.message);
+  }
+}
 
 const zip = readZip(buffer);
 check('apk is a zip', zip.names.length > 0, zip.names.length + ' entries');
@@ -307,17 +321,31 @@ for (const alias of launcherAliases) {
   check('Planora launcher alias ' + name, alias.attrs.label === 'Planora');
   check('launcher icon resource on ' + name, Number(alias.attrs.icon) > 0, String(alias.attrs.icon));
   check('round launcher icon resource on ' + name, Number(alias.attrs.roundIcon) > 0, String(alias.attrs.roundIcon));
+  check('launcher icon reference resolves to mipmap/ic_launcher on ' + name,
+    resolveResourceId(resourceEntries, alias.attrs.icon) === 'mipmap/ic_launcher', String(resolveResourceId(resourceEntries, alias.attrs.icon)));
+  check('round launcher icon reference resolves to mipmap/ic_launcher_round on ' + name,
+    resolveResourceId(resourceEntries, alias.attrs.roundIcon) === 'mipmap/ic_launcher_round', String(resolveResourceId(resourceEntries, alias.attrs.roundIcon)));
 }
 {
   const app = elements.find((e) => e.name === 'application');
-  check('application launcher icon resource is declared', Boolean(app) && Number(app.attrs.icon) > 0,
-    String(app && app.attrs.icon));
   const resourceTable = zip.read('resources.arsc');
   check('APK resource table is present', Boolean(resourceTable));
-  check('ic_stat_planora resolves in the compiled resource table',
-    Boolean(resourceTable) && resourceTable.includes(Buffer.from('ic_stat_planora')));
-  const mipmapFiles = zip.names.filter((name) => /^res\/mipmap[^/]*\//.test(name));
-  check('compiled launcher mipmap resources are present', mipmapFiles.length > 0, mipmapFiles.slice(0, 8).join(', '));
+  const coverage = launcherResourceCoverage(resourceEntries);
+  for (const item of coverage) {
+    const configFiles = Object.entries(item.values).map(([config, value]) => config + ':' + value).join(' | ');
+    const detail = 'id=' + item.ids.map((id) => '0x' + id.toString(16)).join(',') + '; configs=' + item.configs.join(',') + '; values=' + configFiles;
+    check('compiled resource ' + item.name + ' exists', item.exists, detail);
+    if (item.densityConfigs) {
+      check(item.name + ' has all five legacy launcher density configs', item.missingDensities.length === 0,
+        'configs=' + item.configs.join(',') + (item.missingDensities.length ? '; missing=' + item.missingDensities.join(',') : ''));
+      check(item.name + ' has the API 26+ adaptive config', item.hasAdaptive,
+        'configs=' + item.configs.join(','));
+    }
+  }
+  const appIcon = resolveResourceId(resourceEntries, app?.attrs.icon);
+  const appRoundIcon = resolveResourceId(resourceEntries, app?.attrs.roundIcon);
+  check('application android:icon resolves to mipmap/ic_launcher', appIcon === 'mipmap/ic_launcher', String(appIcon));
+  check('application android:roundIcon resolves to mipmap/ic_launcher_round', appRoundIcon === 'mipmap/ic_launcher_round', String(appRoundIcon));
 }
 for (const permission of PERMISSIONS) {
   check('permission ' + permission.replace('android.permission.', ''), permissionNames.has(permission));

@@ -185,6 +185,9 @@ test('kotlin: 24dp notification status glyph is a white transparent vector', () 
 test('kotlin: adaptive launcher icon layers and three aliases resolve', () => {
   const res = join(root, 'android', 'app', 'src', 'main', 'res');
   const manifest = readFileSync(join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
+  const application = manifest.match(/<application\b[\s\S]*?>/)?.[0] || '';
+  assert.match(application, /android:icon="@mipmap\/ic_launcher"/);
+  assert.match(application, /android:roundIcon="@mipmap\/ic_launcher_round"/);
   const aliases = [...manifest.matchAll(/<activity-alias\b[\s\S]*?<\/activity-alias>/g)].map((m) => m[0]);
   assert.equal(aliases.length, 3, 'three launcher aliases');
   for (const alias of aliases) {

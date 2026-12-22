@@ -78,7 +78,9 @@ jobs:
       - name: Smoke test package, manifest, and native components
         run: |
           APK=$(ls android/app/build/outputs/apk/release/*.apk)
-          node tools/smoke-apk.mjs "$APK" --expect-version "${{ steps.version.outputs.version }}" --expect-code "${{ steps.version.outputs.versionCode }}"
+          AAPT2="$ANDROID_HOME/build-tools/35.0.0/aapt2"
+          "$AAPT2" dump resources "$APK" > "$RUNNER_TEMP/planora-aapt2-resources.txt"
+          node tools/smoke-apk.mjs "$APK" --aapt2-dump "$RUNNER_TEMP/planora-aapt2-resources.txt" --expect-version "${{ steps.version.outputs.version }}" --expect-code "${{ steps.version.outputs.versionCode }}"
 
       - name: Upload APK artifact
         if: github.ref == 'refs/heads/main'
