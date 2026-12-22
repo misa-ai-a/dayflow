@@ -137,8 +137,8 @@ export function renderPlan(ctx) {
         {
           onMark: block.locked || block.kind === 'break' ? null : (status) => {
             if (status !== 'done') { app.markBlock(block.id, status, date); return; }
-            app.markBlock(block.id, 'done', date, { silent: true })
-              .then(() => openDoneFlow(ctx, block, { date }));
+            // The flow writes the tick when it finishes, never before it opens.
+            openDoneFlow(ctx, block, { date });
           },
           onStart: block.locked ? null : (b) => app.startTimer(b.id, date),
           onStop: block.locked ? null : (b) => app.stopTimer(b.id, date),

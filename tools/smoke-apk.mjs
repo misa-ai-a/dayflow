@@ -163,17 +163,40 @@ function parseDex(buffer) {
   const types = [];
   for (let i = 0; i < typeCount; i++) types.push(strings[buffer.readUInt32LE(typeIdsOff + i * 4)]);
 
+  const protoCount = buffer.readUInt32LE(72);
+  const protoIdsOff = buffer.readUInt32LE(76);
+  const protoArguments = [];
+  const protoReturns = [];
+  for (let i = 0; i < protoCount; i++) {
+    const at = protoIdsOff + i * 12;
+    protoReturns.push(buffer.readUInt32LE(at + 4));
+    const parametersOff = buffer.readUInt32LE(at + 8);
+    const args = [];
+    if (parametersOff > 0) {
+      const count = buffer.readUInt32LE(parametersOff);
+      for (let j = 0; j < count; j++) args.push(buffer.readUInt16LE(parametersOff + 4 + j * 2));
+    }
+    protoArguments.push(args);
+  }
+
   const methodNames = [];
   const methodClasses = [];
+  const methodDescriptors = [];
   for (let i = 0; i < methodCount; i++) {
     const at = methodIdsOff + i * 8;
     const classIdx = buffer.readUInt16LE(at);
+    const protoIdx = buffer.readUInt16LE(at + 2);
     const nameIdx = buffer.readUInt32LE(at + 4);
-    methodNames.push(strings[nameIdx]);
+    const name = strings[nameIdx];
+    const args = (protoArguments[protoIdx] || []).map((idx) => types[idx]).join('');
+    const returns = types[protoReturns[protoIdx]];
+    methodNames.push(name);
     methodClasses.push(types[classIdx]);
+    methodDescriptors.push(types[classIdx] + '->' + name + '(' + args + ')' + returns);
   }
 
   const classes = new Map();
+  const methodCodeOffsets = new Map();
   for (let i = 0; i < classCount; i++) {
     const at = classDefsOff + i * 32;
     const typeIdx = buffer.readUInt32LE(at);
@@ -207,6 +230,7 @@ function parseDex(buffer) {
           [value, cursor] = uleb128(buffer, cursor); // access flags
           [value, cursor] = uleb128(buffer, cursor); // code offset
           methods.add(methodNames[index]);
+          methodCodeOffsets.set(methodDescriptors[index], value);
         }
       };
       skipFields(staticFields);
@@ -216,23 +240,23 @@ function parseDex(buffer) {
     }
     classes.set(name, methods);
   }
-  return { strings, classes };
+  return { strings, classes, methodCodeOffsets };
 }
 
 /* ---------- expectations ---------- */
 
 const CLASS_METHODS = {
-  'Lcom/planora/app/AlertsBridge;': ['setPlan', 'setSettings', 'getSettings', 'pendingActions', 'clearActions', 'firedToday', 'permissionState', 'requestPermission', 'exactAlarmSettings', 'testNotification', 'deliver'],
+  'Lcom/planora/app/AlertsBridge;': ['setPlan', 'setSettings', 'getSettings', 'pendingActions', 'clearActions', 'firedToday', 'permissionState', 'requestPermission', 'notificationState', 'openNotificationSettings', 'openBatterySettings', 'exactAlarmSettings', 'testNotification', 'onAppResumed', 'deliver'],
   'Lcom/planora/app/StepsBridge;': ['permissionState', 'requestPermission', 'todaySteps', 'stepsFor', 'startWatching', 'stopWatching', 'setManualSteps', 'setNotificationText', 'detach'],
   'Lcom/planora/app/StepsService;': ['onStartCommand', 'onSensorChanged', 'onDestroy'],
   'Lcom/planora/app/StepsStore;': ['record', 'stepsToday', 'stepsFor', 'setManual', 'notificationStrings', 'isEnabled'],
-  'Lcom/planora/app/AlertScheduler;': ['rescheduleAll', 'checkSteps', 'snooze', 'nextTrigger', 'cancelAll', 'priorityOf'],
+  'Lcom/planora/app/AlertScheduler;': ['rescheduleAll', 'scheduledCount', 'checkSteps', 'snooze', 'nextTrigger', 'cancelAll', 'priorityOf'],
   'Lcom/planora/app/AlertStore;': ['plan', 'settings', 'firedToday', 'countFire', 'outbox', 'addAction', 'noteOpen', 'idleDays'],
   'Lcom/planora/app/AlertNotifier;': ['show', 'ensureChannels', 'channelId'],
   'Lcom/planora/app/AlertReceiver;': ['onReceive'],
   'Lcom/planora/app/AlertActionReceiver;': ['onReceive'],
   'Lcom/planora/app/BootReceiver;': ['onReceive', 'replayReminders', 'restartSteps', 'replayAlerts'],
-  'Lcom/planora/app/MainActivity;': ['onCreate', 'onDestroy', 'onRequestPermissionsResult'],
+  'Lcom/planora/app/MainActivity;': ['onCreate', 'onResume', 'onDestroy', 'onRequestPermissionsResult'],
 };
 
 const PERMISSIONS = [
@@ -254,7 +278,8 @@ const COMPONENTS = {
 
 const STRINGS = [
   'PlanoraAlerts', 'PlanoraSteps', 'PlanoraUpdate', 'PlanoraNotify', 'ic_stat_planora', 'Planora reminders', 'Planora steps',
-  'dayflow-alert-', 'return-nudge', 'dayflow-steps',
+  'dayflow-alert-', 'return-nudge', 'dayflow-steps', 'createNotificationChannel', 'NotificationChannel',
+  'planora-test-notification', 'Test notification', 'postNotificationsDenials',
   'example.planora.action.ALERT', 'example.planora.action.ALERT_ACTION',
   'planora.action.STEPS_START',
 ];
@@ -354,6 +379,14 @@ for (const [kind, names] of Object.entries(COMPONENTS)) {
   const declared = new Set(elements.filter((e) => e.name === kind).map((e) => String(e.attrs.name).replace(/^\./, 'com.planora.app.')));
   for (const name of names) check(kind + ' ' + name.split('.').pop(), declared.has(name));
 }
+const manifestActions = new Set(elements.filter((e) => e.name === 'action').map((e) => String(e.attrs.name)));
+for (const action of [
+  'android.intent.action.BOOT_COMPLETED',
+  'android.intent.action.MY_PACKAGE_REPLACED',
+  'android.intent.action.TIME_SET',
+  'android.intent.action.TIMEZONE_CHANGED',
+  'android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED',
+]) check('re-arm receiver action ' + action.split('.').pop(), manifestActions.has(action));
 {
   const application = elements.find((e) => e.name === 'application');
   check('application label is Planora', Boolean(application) && application.attrs.label === 'Planora');
@@ -380,10 +413,12 @@ if (expectedCode) check('versionCode is ' + expectedCode, String(versionCode) ==
 // dex
 const dexFiles = zip.names.filter((n) => /^classes\d*\.dex$/.test(n));
 const classes = new Map();
+const methodCodeOffsets = new Map();
 const allStrings = new Set();
 for (const name of dexFiles) {
   const dex = parseDex(zip.read(name));
   for (const [className, methods] of dex.classes) classes.set(className, methods);
+  for (const [signature, offset] of dex.methodCodeOffsets) methodCodeOffsets.set(signature, offset);
   for (const value of dex.strings) allStrings.add(value);
 }
 // A Kotlin companion object compiles to its own class, so its methods are
@@ -406,10 +441,27 @@ for (const [className, methods] of Object.entries(CLASS_METHODS)) {
   const missing = methods.filter((m) => !declared.has(m));
   check(short + ' methods', missing.length === 0, missing.length ? 'missing: ' + missing.join(', ') : methods.length + ' checked');
 }
+check('AlertsBridge.testNotification(String):boolean has DEX code',
+  Number(methodCodeOffsets.get('Lcom/planora/app/AlertsBridge;->testNotification(Ljava/lang/String;)Z')) > 0,
+  String(methodCodeOffsets.get('Lcom/planora/app/AlertsBridge;->testNotification(Ljava/lang/String;)Z') ?? 'missing'));
 const stringList = [...allStrings];
 for (const value of STRINGS) {
   check('string ' + value, stringList.some((candidate) => candidate.includes(value)));
 }
+const assetText = (path) => {
+  const contents = zip.read('assets/' + path);
+  return contents ? contents.toString('utf8') : null;
+};
+const doneflowAsset = assetText('js/ui/doneflow.js');
+check('doneflow custom start/end controls packaged', Boolean(doneflowAsset) && doneflowAsset.includes('startCustom') && doneflowAsset.includes('endCustom'));
+for (const path of ['js/ui/home.js', 'js/ui/plan.js']) {
+  const source = assetText(path) || '';
+  check(path + ' opens done flow before marking done',
+    source.includes('openDoneFlow') && !/markBlock\s*\([^)]*['"]done['"]/.test(source));
+}
+const stateAsset = assetText('js/state.js') || '';
+check('meal/task identity dedupe packaged',
+  stateAsset.includes('One identity, one row') && stateAsset.includes('mealRank') && stateAsset.includes('byIdentity'));
 
 // report
 let failed = 0;

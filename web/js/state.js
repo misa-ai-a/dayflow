@@ -636,7 +636,10 @@ export function createApp(env) {
     const built = tasksFor({ ...input, date });
     const locks = (built.locks || []).concat(input.locks || []).map((l, i) => ({ ...l, id: l.id || 'lock-' + i }));
     // A skip is a real answer about the day: rebuilding must not quietly undo it.
-    const doneBlocks = day.blocks.filter((b) => b.status === 'done' || b.status === 'partial' || b.source === 'manual');
+    // A setup sketch is not history: its rows are dropped before the first real
+    // build, not carried along as "manual" work that was already there.
+    const sketch = Boolean(day.needsBuild);
+    const doneBlocks = day.blocks.filter((b) => b.status === 'done' || b.status === 'partial' || (b.source === 'manual' && !sketch));
     const doneIds = new Set(doneBlocks.map((b) => b.id));
     // A skip is not a decision to never do it again: the app handles it by
     // bringing the block back shorter later in the day, and says so. The
@@ -745,7 +748,12 @@ export function createApp(env) {
       }
       return b;
     });
-    const manual = day.blocks.filter((b) => b.source === 'manual' && !merged.some((m) => m.id === b.id));
+    // A setup sketch is a shape the person accepted before answering the day's
+    // own questions, not a second set of tasks. Keeping it next to the real plan
+    // is what put two Breakfasts and two Lunches on the screen.
+    const manual = sketch
+      ? []
+      : day.blocks.filter((b) => b.source === 'manual' && !merged.some((m) => m.id === b.id));
     const manualMerged = manual.map((b) => ({ ...b, source: 'manual' }));
 
     // The skip handling is written where every other plan decision is written.
@@ -840,6 +848,43 @@ export function createApp(env) {
     // simply not scheduled a second time.
     const history = doneBlocks.filter((b) => !next.blocks.some((row) => row.id === b.id));
     if (history.length) next.blocks = next.blocks.concat(history).sort((a, b) => (a.start || 0) - (b.start || 0));
+
+    // One identity, one row. Two blocks with the same id are the same task; two
+    // meals with the same name are the same meal, whichever build made them. A
+    // meal that already happened outranks a fresh copy of itself, so a ticked
+    // lunch is not joined by a second lunch from the rebuild.
+    const mealRank = (b) => {
+      if (b.status === 'done' || b.status === 'partial') return 0;
+      if (b.source === 'manual') return 3;
+      return b.past ? 2 : 1;
+    };
+    const byIdentity = new Map();
+    const order = [];
+    for (const block of next.blocks) {
+      const mealKey = block.kind === 'meal' ? 'meal:' + String(block.label || '').trim().toLowerCase() : null;
+      const keys = mealKey ? [block.id, mealKey] : [block.id];
+      let replaced = false;
+      for (const key of keys) {
+        const existing = byIdentity.get(key);
+        if (!existing) continue;
+        if (mealKey && mealRank(block) < mealRank(existing)) {
+          // This one is the better copy: swap it in where the other one sat.
+          const at = order.indexOf(existing);
+          if (at >= 0) order[at] = block;
+          for (const k of (existing.kind === 'meal' ? [existing.id, 'meal:' + String(existing.label || '').trim().toLowerCase()] : [existing.id])) {
+            if (byIdentity.get(k) === existing) byIdentity.delete(k);
+          }
+          for (const k of keys) byIdentity.set(k, block);
+        }
+        replaced = true;
+        break;
+      }
+      if (replaced) continue;
+      for (const key of keys) byIdentity.set(key, block);
+      order.push(block);
+    }
+    next.blocks = order.sort((a, b) => (a.start || 0) - (b.start || 0));
+
     if (options.reanchor) {
       const studyAfter = next.blocks
         .filter((b) => b.kind === 'study' && b.status !== 'done' && b.status !== 'partial')

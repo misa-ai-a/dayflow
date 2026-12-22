@@ -19,9 +19,12 @@ const alerts = window.PlanoraAlerts || null;   // null in a browser
 | `alerts.clearActions()` | nothing; call after applying them |
 | `alerts.firedToday()` | how many notifications have fired today |
 | `alerts.permissionState()` | `{ permission, exactAlarms, platform }` |
-| `alerts.requestPermission()` | asks for POST_NOTIFICATIONS; answer as a `permission` event |
+| `alerts.requestPermission()` | asks for POST_NOTIFICATIONS; after repeated denial, routes to app notification settings |
 | `alerts.exactAlarmSettings()` | opens the system screen for exact alarms (Android 12+) |
-| `alerts.testNotification(type)` | shows the next planned item of that type now |
+| `alerts.notificationState()` | permission, enabled state, muted channels, scheduled alarms, and device brand |
+| `alerts.openNotificationSettings()` | opens the app's notification settings |
+| `alerts.openBatterySettings()` | tries the device's OEM autostart screen, then app battery settings |
+| `alerts.testNotification(value)` | returns whether a real notification was posted/scheduled. A numeric value is a delay in seconds (0 = now); a type string posts a planned item of that type now, or a generic test item if none exists |
 
 ## Events
 

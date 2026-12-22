@@ -49,6 +49,18 @@ object AlertScheduler {
 
     fun items(context: Context): JSONArray = AlertStore.plan(context).optJSONArray("items") ?: JSONArray()
 
+    /** How many of the plan's alarms have a PendingIntent currently registered. */
+    fun scheduledCount(context: Context): Int {
+        var count = 0
+        val list = items(context)
+        for (i in 0 until list.length()) {
+            val id = list.optJSONObject(i)?.optString("id").orEmpty()
+            if (id.isNotEmpty() && pending(context, id, PendingIntent.FLAG_NO_CREATE) != null) count++
+        }
+        if (pending(context, NUDGE_ID, PendingIntent.FLAG_NO_CREATE) != null) count++
+        return count
+    }
+
     fun findItem(context: Context, id: String): JSONObject? {
         val list = items(context)
         for (i in 0 until list.length()) {

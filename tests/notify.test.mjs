@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ALERT_TYPES, ALERT_DEFAULTS, ALERT_CAP, notificationSpec, notificationSettings, alertPlan, applyNotifications, capOf } from '../web/js/core/notify.js';
+import { ALERT_TYPES, ALERT_DEFAULTS, ALERT_CAP, notificationSpec, notificationSettings, alertPlan, applyNotifications, capOf, sendTestNotification } from '../web/js/core/notify.js';
 import { STRINGS, hasKey } from '../web/js/core/i18n.js';
 
 const TYPES = [...ALERT_TYPES];
@@ -76,6 +76,19 @@ test('with the native bridge, settings and plan are handed over', () => {
   assert.equal(settings.quietFrom, '22:00');
   assert.equal(settings.types.streak, undefined, 'there is no streak alert to switch on');
   assert.equal(plan.items[0].type, 'morning');
+});
+
+test('test notification passes its delay and respects the native result', () => {
+  const calls = [];
+  globalThis.window = { PlanoraAlerts: {
+    setSettings: () => {},
+    testNotification: (value) => { calls.push(value); return false; },
+  } };
+  assert.equal(sendTestNotification(10), false, 'a native failure is not reported as success');
+  assert.deepEqual(calls, [10], 'the web keeps the requested delay');
+  globalThis.window.PlanoraAlerts.testNotification = () => true;
+  assert.equal(sendTestNotification(0), true, 'native success reaches the caller');
+  delete globalThis.window;
 });
 
 test('settings use the native keys: quietFrom/quietTo, volume kam|normal|zyada, flat booleans', () => {

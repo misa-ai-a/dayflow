@@ -36,6 +36,48 @@ test('app: rebuilding a plan preserves completed rows and manual rows', async ()
   assert.ok(rebuilt.planRevision >= 2);
 });
 
+test('app: a rebuild never doubles a meal', async () => {
+  // His report: breakfast twice, two lunches, dinner twice - one stale copy from
+  // an earlier build sitting next to the new one.
+  const app = await makeApp('2026-12-21T16:19:00+05:30');
+  // Morning: a plan with no classes (its lunch is "self-lunch" at 12:45).
+  const morning = await app.runCheckin({ date: '2026-12-21', wake: '07:00', bed: '22:00', classes: 0, mode: 'normal' }, { now: 7 * 60 });
+  const lunch = morning.blocks.find((b) => b.kind === 'meal' && /lunch/i.test(b.label));
+  assert.ok(lunch);
+  await app.markBlock(lunch.id, 'done');
+  // Afternoon: recovery day with classes. Different ids, same meals.
+  const rebuilt = await app.runCheckin({ date: '2026-12-21', wake: '07:00', bed: '22:00', classes: 3, classStart: '08:00', classMinutes: 120, mode: 'recovery' }, { now: 16 * 60 + 19 });
+  const meals = rebuilt.blocks.filter((b) => b.kind === 'meal');
+  const names = meals.map((b) => String(b.label).trim().toLowerCase());
+  assert.equal(new Set(names).size, names.length, 'one row per meal: ' + names.join(','));
+  assert.equal(names.filter((n) => n === 'lunch').length, 1, 'exactly one lunch');
+  // The lunch that already happened is the one that stays.
+  const kept = meals.find((b) => /lunch/i.test(b.label));
+  assert.equal(kept.status, 'done');
+  // Ids stay unique too.
+  const ids = rebuilt.blocks.map((b) => b.id);
+  assert.equal(new Set(ids).size, ids.length, 'no block id appears twice');
+});
+
+test('app: the setup sketch does not survive the first real plan', async () => {
+  // Onboarding writes a preview as the person's own rows. When the builder runs
+  // for real, those rows are a shape, not a second set of tasks.
+  const app = await makeApp();
+  await app.updateDay('2026-12-21', (day) => {
+    day.needsBuild = true;
+    day.blocks = [
+      { id: 'ob-0', label: 'Breakfast', kind: 'meal', minutes: 25, start: 450, end: 475, startLabel: '07:30', endLabel: '07:55', status: 'unknown', source: 'manual', date: '2026-12-21' },
+      { id: 'ob-1', label: 'Lunch', kind: 'meal', minutes: 40, start: 765, end: 805, startLabel: '12:45', endLabel: '13:25', status: 'unknown', source: 'manual', date: '2026-12-21' },
+      { id: 'ob-2', label: 'Study', kind: 'study', minutes: 40, start: 900, end: 940, startLabel: '15:00', endLabel: '15:40', status: 'unknown', source: 'manual', date: '2026-12-21' },
+    ];
+  });
+  const built = await app.runCheckin({ date: '2026-12-21', classes: 3, classStart: '08:00', classMinutes: 120, wake: '07:00', bed: '22:00' }, { now: 8 * 60 });
+  const names = built.blocks.filter((b) => b.kind === 'meal').map((b) => String(b.label).trim().toLowerCase());
+  assert.equal(names.filter((n) => n === 'lunch').length, 1, 'one lunch: ' + names.join(','));
+  assert.equal(names.filter((n) => n === 'breakfast').length, 1, 'one breakfast: ' + names.join(','));
+  assert.ok(!built.blocks.some((b) => String(b.id).startsWith('ob-')), 'sketch rows are gone');
+});
+
 test('app: marking a block writes an event with occurredAt and recordedAt', async () => {
   const app = await makeApp();
   const day = await app.runCheckin({ date: '2026-12-21', classes: 1, wake: '07:00', bed: '22:00' }, { now: 420 });

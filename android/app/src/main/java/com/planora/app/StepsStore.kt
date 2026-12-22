@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -158,8 +159,19 @@ object StepsStore {
                 delta = raw - lastRaw
             }
         } else {
-            // First reading ever: this is the baseline, not the day's start.
-            Log.i(TAG, "baseline reading " + raw)
+            // On a fresh install, the sensor's first cumulative value includes
+            // steps since boot. If this boot started today and no total for today
+            // exists yet, those steps are all today's and must not be discarded.
+            val bootTime = now - SystemClock.elapsedRealtime()
+            if (storedDay != day && bootTime >= midnight) {
+                delta = maxOf(0L, raw)
+                rebooted = true
+                Log.i(TAG, "fresh install after today's boot; crediting " + delta + " steps")
+            } else {
+                // If boot predates today, raw may include yesterday's steps, so
+                // the first reading remains a baseline rather than today's delta.
+                Log.i(TAG, "baseline reading " + raw)
+            }
         }
 
         // A reading that spans midnight carries two days inside it. Credit the

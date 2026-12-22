@@ -341,7 +341,7 @@ export function openAlertSettings() {
 export function sendTestNotification(seconds = 10) {
   const bridge = alertBridge();
   if (!bridge || typeof bridge.testNotification !== 'function') return false;
-  try { bridge.testNotification(seconds); return true; } catch (error) { return false; }
+  try { return bridge.testNotification(seconds) === true; } catch (error) { return false; }
 }
 
 /** { permission, exactAlarms, platform } from native, or a safe default. */

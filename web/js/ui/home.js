@@ -213,7 +213,8 @@ export function renderHome(ctx) {
     const running = Boolean(next.timer && next.timer.startedAt);
     actions.append(Button(running ? 'Stop' : T('home.markDone'), async () => {
       if (running) await app.stopTimer(next.id);
-      else await app.markBlock(next.id, 'done');
+      // Same rule as the row: the tick is written by the flow, after it answers.
+      else openDoneFlow(ctx, next, { date: state.selectedDate });
     }, { kind: 'primary' }));
     if (!running && !next.locked) {
       actions.append(Button(T('ui.startTimer'), () => app.startTimer(next.id), { kind: 'ghost' }));
@@ -388,10 +389,9 @@ function blockRow(ctx, block) {
     {
       onMark: (status) => {
         if (status !== 'done') { app.markBlock(block.id, status); return; }
-        // The tick lands silently; the flow asks the one thing a tick cannot
-        // say. "Abhi" is the whole thing in one tap.
-        app.markBlock(block.id, 'done', state.selectedDate, { silent: true })
-          .then(() => openDoneFlow(ctx, block, { date: state.selectedDate }));
+        // Nothing is written before the flow answers: the tick lands when the
+        // flow finishes, so cancel and back leave the block untouched.
+        openDoneFlow(ctx, block, { date: state.selectedDate });
       },
       onStart: (b) => app.startTimer(b.id),
       onStop: (b) => app.stopTimer(b.id),
@@ -598,17 +598,22 @@ function checkinSteps(ctx, date, draft, repaint, advance) {
       const near = [-30, 0, 30].map((d) => Math.max(0, Math.min(1439, usual + d)));
       const options = near.map((value) => ({ key: value, label: formatClock(value) }));
       options.push({ key: 'custom', label: T('checkin.wakeCustom') });
+      // A flag, not a comparison: the custom chip must open its field even when
+      // the draft already holds one of the offered times.
+      if (draft.wakeCustom == null) draft.wakeCustom = !near.map(formatClock).includes(draft.wake);
       const isOn = (item) => (item.key === 'custom'
-        ? !near.map(formatClock).includes(draft.wake)
-        : formatClock(item.key) === draft.wake);
+        ? draft.wakeCustom === true
+        : draft.wakeCustom !== true && formatClock(item.key) === draft.wake);
       const row = chips(options, isOn, (item) => {
-        if (item.key !== 'custom') draft.wake = formatClock(item.key);
+        if (item.key === 'custom') { draft.wakeCustom = true; save(); return; }
+        draft.wakeCustom = false;
+        draft.wake = formatClock(item.key);
         save();
       }, T('checkin.wakeTomorrow'));
       const wrap = h('div', { class: 'stack' });
       wrap.append(row);
-      wrap.append(isOn({ key: 'custom' })
-        ? TimeField('', draft.wake, (v) => { draft.wake = v; save(); })
+      wrap.append(draft.wakeCustom === true
+        ? TimeField('', draft.wake, (v) => { draft.wake = v; draft.wakeCustom = true; save(); })
         : h('p', { class: 'small dim', text: T('checkin.wakeChosen', { time: draft.wake }) }));
       return wrap;
     }
@@ -620,17 +625,20 @@ function checkinSteps(ctx, date, draft, repaint, advance) {
       label: back === 0 ? T('checkin.wakeNow', { time: at(0) }) : T('checkin.wakeAgo', { n: back / 60, time: at(back) }),
     }));
     options.push({ key: 'custom', label: T('checkin.wakeCustom') });
+    if (draft.wakeCustom == null) draft.wakeCustom = !backs.some((back) => draft.wake === at(back));
     const isOn = (item) => (item.key === 'custom'
-      ? !backs.some((back) => draft.wake === at(back))
-      : draft.wake === at(item.key));
+      ? draft.wakeCustom === true
+      : draft.wakeCustom !== true && draft.wake === at(item.key));
     const row = chips(options, isOn, (item) => {
-      if (item.key !== 'custom') draft.wake = at(item.key);
+      if (item.key === 'custom') { draft.wakeCustom = true; save(); return; }
+      draft.wakeCustom = false;
+      draft.wake = at(item.key);
       save();
     }, T('checkin.wake'));
     const wrap = h('div', { class: 'stack' });
     wrap.append(row);
-    wrap.append(isOn({ key: 'custom' })
-      ? TimeField('', draft.wake, (v) => { draft.wake = v; save(); })
+    wrap.append(draft.wakeCustom === true
+      ? TimeField('', draft.wake, (v) => { draft.wake = v; draft.wakeCustom = true; save(); })
       : h('p', { class: 'small dim', text: T('checkin.wakeChosen', { time: draft.wake }) }));
     return wrap;
   };

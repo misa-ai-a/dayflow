@@ -1,6 +1,6 @@
 {
   "name": "dayflow",
-  "version": "1.5.52",
+  "version": "1.5.53",
   "private": true,
   "type": "module",
   "description": "DAYFLOW - local-first adaptive daily routine PWA (no accounts, no server data).",

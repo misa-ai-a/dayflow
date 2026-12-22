@@ -57,20 +57,32 @@ export function openDoneFlow(ctx, block, options = {}) {
     const times = chipTimes(planned != null ? planned : draft[field], role);
     const options = times.map((value) => ({ key: value, label: formatClock(value) }));
     options.push({ key: 'custom', label: T('done.custom') });
+    // An explicit flag, not a comparison: a custom time that happens to match a
+    // chip is still custom, and tapping "my own time" has to actually open the
+    // field. Comparing the clock made the chip dead whenever the draft already
+    // held one of the offered times.
+    const flag = field === 'start' ? 'startCustom' : 'endCustom';
+    if (draft[flag] == null) draft[flag] = !times.map(formatClock).includes(formatClock(draft[field]));
     const isOn = (item) => (item.key === 'custom'
-      ? !times.map(formatClock).includes(formatClock(draft[field]))
-      : formatClock(item.key) === formatClock(draft[field]));
+      ? draft[flag] === true
+      : draft[flag] !== true && formatClock(item.key) === formatClock(draft[field]));
     const row = flowChips(options, isOn, (item) => {
-      if (item.key !== 'custom') draft[field] = item.key;
-      if (item.key !== 'custom' && last()) { finish(); return; }
+      if (item.key === 'custom') { draft[flag] = true; paint(); return; }
+      draft[flag] = false;
+      draft[field] = item.key;
+      if (last()) { finish(); return; }
       paint();
-      if (item.key !== 'custom') go(1);
+      go(1);
     }, T(role === 'start' ? 'done.startQ' : 'done.endQ'));
     const wrap = h('div', { class: 'stack' });
     wrap.append(row);
     // The chosen chip already says the time; only a custom answer needs a field.
-    if (isOn({ key: 'custom' })) {
-      wrap.append(TimeField('', formatClock(draft[field]), (v) => { draft[field] = toMinutes(v); paint(); }));
+    if (draft[flag] === true) {
+      wrap.append(TimeField('', formatClock(draft[field]), (v) => {
+        draft[field] = toMinutes(v);
+        draft[flag] = true;
+        paint();
+      }));
     }
     return wrap;
   }
@@ -94,6 +106,9 @@ export function openDoneFlow(ctx, block, options = {}) {
     if (minutes != null) {
       await app.setBlockTiming(block.id, { start, end, source: draft.now ? 'now' : 'asked' }, date);
     }
+    // The tick is the flow's result, not its precondition: a cancel or a back
+    // out of here leaves the block exactly as it was.
+    await app.markBlock(block.id, 'done', date, { silent: true });
     if (typeof app.toast === 'function') {
       app.toast(T('plan.markedDone', { label: block.label }), {
         actionLabel: T('home.undo'),

@@ -89,7 +89,7 @@ class MainActivity : Activity() {
         }
         // Proactive notifications: the page sends the plan, native keeps the
         // alarms. Nothing here writes notification text.
-        alerts = AlertsBridge(this, page)
+        alerts = AlertsBridge(this, page, steps)
         page.addJavascriptInterface(alerts, "PlanoraAlerts")
         // Stale alarms are dropped here; the page sends a fresh plan as soon as
         // it has loaded its data.
@@ -150,6 +150,15 @@ class MainActivity : Activity() {
                 }
             }
         }
+
+    override fun onResume() {
+        super.onResume()
+        if (::alerts.isInitialized) {
+            AlertStore.noteOpen(this)
+            AlertScheduler.rescheduleAll(this)
+            alerts.onAppResumed()
+        }
+    }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)

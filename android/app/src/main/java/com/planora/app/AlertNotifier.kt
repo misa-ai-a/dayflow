@@ -49,7 +49,7 @@ object AlertNotifier {
         if (manager.getNotificationChannel(stale) != null) manager.deleteNotificationChannel(stale)
     }
 
-    fun show(context: Context, item: JSONObject) {
+    fun show(context: Context, item: JSONObject): Boolean {
         val type = item.optString("type", "habit")
         val id = item.optString("id", type)
         val route = item.optString("route", "home")
@@ -75,10 +75,12 @@ object AlertNotifier {
             }
         }
         try {
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
             manager.notify(notificationId, builder.build())
+            return true
         } catch (error: Exception) {
             Log.e(AlertStore.TAG, "could not post an alert", error)
+            return false
         }
     }
 

@@ -96,7 +96,7 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.version.outputs.version }}-build${{ steps.version.outputs.versionCode }}
+          tag_name: planora-v${{ steps.version.outputs.version }}-build${{ steps.version.outputs.versionCode }}
           name: Planora ${{ steps.version.outputs.version }} (build ${{ steps.version.outputs.versionCode }})
           body: |
             Signed release build from commit ${{ github.sha }}.

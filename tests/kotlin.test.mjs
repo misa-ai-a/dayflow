@@ -144,3 +144,33 @@ test('kotlin: every native method the web calls exists on a bridge', () => {
   }
   assert.deepEqual(missing, [], 'the web calls native methods that no bridge exposes:\n' + missing.join('\n'));
 });
+
+test('kotlin: PlanoraAlerts testNotification accepts delays and legacy type strings', () => {
+  const source = readFileSync(join(android, 'com', 'planora', 'app', 'AlertsBridge.kt'), 'utf8');
+  assert.match(source, /@JavascriptInterface\s+fun testNotification\(value: String\?\): Boolean/);
+  assert.match(source, /input\.toIntOrNull\(\)/, 'numeric JS seconds are parsed from the bridge String');
+  assert.match(source, /mainHandler\.postDelayed\(post, delaySeconds \* 1000L\)/);
+  assert.match(source, /AlertNotifier\.ensureChannels\(activity, plan\)/);
+  assert.match(source, /AlertNotifier\.show\(activity, item\)/);
+  assert.match(source, /Test notification/);
+  assert.doesNotMatch(source, /fun testNotification\([^)]*Int/, 'do not expose an ambiguous same-arity overload');
+});
+
+test('kotlin: PlanoraAlerts permission, resume, and OEM settings paths are wired', () => {
+  const bridge = readFileSync(join(android, 'com', 'planora', 'app', 'AlertsBridge.kt'), 'utf8');
+  const main = readFileSync(join(android, 'com', 'planora', 'app', 'MainActivity.kt'), 'utf8');
+  assert.match(bridge, /activity\.runOnUiThread\s*\{[\s\S]*?requestPermissions/);
+  assert.match(bridge, /val denials = notificationDenials\(\)/);
+  assert.match(bridge, /denials >= 2/);
+  assert.match(bridge, /fun notificationState\(\)/);
+  assert.match(bridge, /fun openNotificationSettings\(\)/);
+  assert.match(bridge, /stepsBridge\.openAutostartSettings\(\)/);
+  assert.match(main, /override fun onResume\(\)[\s\S]*?AlertScheduler\.rescheduleAll\(this\)/);
+});
+
+test('kotlin: fresh same-day boot baseline counts steps already taken today', () => {
+  const source = readFileSync(join(android, 'com', 'planora', 'app', 'StepsStore.kt'), 'utf8');
+  assert.match(source, /now - SystemClock\.elapsedRealtime\(\)/);
+  assert.match(source, /storedDay != day && bootTime >= midnight/);
+  assert.match(source, /delta = maxOf\(0L, raw\)/);
+});
