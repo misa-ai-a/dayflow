@@ -6,7 +6,7 @@ import { createLibraryHabits, validateHabitDraft } from '../core/habits.js';
 import { icon } from './icons.js';
 import { habitName } from '../core/i18n.js';
 import { trackerOn } from '../core/trackers.js';
-import { stepsState, todaySteps, setWatching, requestStepsPermission, setManualSteps, openAppSettings } from '../core/steps.js';
+import { stepsState, todaySteps, setWatching, requestStepsPermission, setManualSteps, openAppSettings, stepsDebug } from '../core/steps.js';
 import { movementFor, linkedMovementHabit } from '../core/metrics.js';
 
 export function renderHabits(ctx) {
@@ -42,7 +42,7 @@ export function renderHabits(ctx) {
       // A tap always answers something. Either the phone's dialog appears, or
       // the line says why it cannot, with the one button that can fix it.
       const note = h('p', { class: 'small dim' });
-      if (reading.canAsk === false) {
+      if (reading.denied === true || reading.canAsk === false) {
         note.textContent = T('habits.stepsDenied');
         card.append(note);
         card.append(Button(T('habits.stepsOpenSettings'), () => {
@@ -74,6 +74,24 @@ export function renderHabits(ctx) {
       switchRow.append(h('span', { class: 'small', text: T('habits.countAllDay') }), box);
       card.append(switchRow);
       if (!reading.watching) card.append(h('p', { class: 'small dim', text: T('habits.countHint') }));
+    }
+    // Plain facts under the card while the phone will not count: no warning
+    // styling, no guess, exactly what the native side reports.
+    const dbg = typeof stepsDebug === 'function' ? stepsDebug() : null;
+    if (dbg && reading.permission !== 'granted') {
+      let parsed = null;
+      try { parsed = typeof dbg === 'string' ? JSON.parse(dbg) : dbg; } catch (error) { parsed = null; }
+      if (parsed) {
+        const yes = (v) => (v ? T('common.yes') : T('common.no'));
+        card.append(h('p', { class: 'small dim steps-debug' },
+          T('habits.stepsDebug', {
+            declared: yes(parsed.declared),
+            state: parsed.state,
+            sensor: parsed.sensor ? parsed.sensorType : T('common.no'),
+            error: parsed.lastError || 'none',
+            callback: yes(parsed.callbackFired),
+          })));
+      }
     }
     wide.append(card);
   }

@@ -1996,3 +1996,6 @@ dialog.sheet.flow-screen .ob-actions .btn-primary { flex: 0 1 auto; min-width: 5
 .row-past { opacity: .62; }
 .row-past .row-title span { font-weight: var(--fw-regular); }
 .tag-past { color: var(--text-dim); border-color: var(--line); }
+
+/* The facts behind a dead button, small and plain: not a warning, just truth. */
+.steps-debug { margin-top: var(--space-2); font-size: 11px; line-height: 1.45; color: var(--text-dim); }

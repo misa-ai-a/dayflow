@@ -44,6 +44,9 @@ class StepsBridge(
     private val sensors get() = activity.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
     private var registered = false
     private var lastEmit = 0L
+    // Facts the page can read back, so a phone that says no can say why.
+    private var lastError: String? = null
+    private var callbackFired = false
 
     private fun hasSensor(): Boolean = StepsStore.sensor(activity) != null
 
@@ -66,6 +69,9 @@ class StepsBridge(
             // has to say which one it is instead of showing a button that can
             // never work.
             .put("canAsk", canAsk())
+            // A refusal is remembered: the card then sends the person to the
+            // phone's own settings instead of asking the same question again.
+            .put("denied", wasDenied())
             .toString()
     }
 
@@ -96,6 +102,7 @@ class StepsBridge(
             try {
                 activity.requestPermissions(wanted.toTypedArray(), PERMISSION_REQUEST)
             } catch (error: Exception) {
+                lastError = "request: " + (error.message ?: "failed")
                 Log.w(TAG, "permission request failed: " + error.message)
                 emit("error", JSONObject().put("reason", error.message ?: "request-failed"))
             }
@@ -107,6 +114,15 @@ class StepsBridge(
         if (!StepsStore.hasPermission(activity)) return
         StepsStore.setEnabled(activity, true)
         StepsService.start(activity)
+    }
+
+    private fun prefs() = activity.getSharedPreferences("dayflow_steps", Context.MODE_PRIVATE)
+
+    private fun wasDenied(): Boolean =
+        !StepsStore.hasPermission(activity) && prefs().getBoolean("denied", false)
+
+    private fun setDenied(value: Boolean) {
+        prefs().edit().putBoolean("denied", value).apply()
     }
 
     /** True while Android would still show the permission dialog. */
@@ -133,8 +149,61 @@ class StepsBridge(
 
     /** Called from MainActivity.onRequestPermissionsResult. */
     fun onPermissionResult() {
+        // The result is the truth: granted turns counting on and clears any
+        // earlier refusal; a refusal is recorded so the card stops asking.
+        callbackFired = true
+        if (StepsStore.hasPermission(activity)) setDenied(false) else setDenied(true)
         startCounting()
+        // The listener registered before the grant may be dead: register again.
+        if (StepsStore.hasPermission(activity)) {
+            try {
+                if (!registered) register()
+                peek()
+            } catch (error: Exception) {
+                lastError = "listen: " + (error.message ?: "failed")
+            }
+        }
         emit("permission", JSONObject(permissionState()))
+    }
+
+    /**
+     * Everything the page needs to say why steps are not counting, straight
+     * from the phone: declared in the manifest, runtime state, the sensor, the
+     * last bridge error, and whether the permission callback ever fired.
+     */
+    @JavascriptInterface
+    fun stepsDebug(): String {
+        val declared = try {
+            val info = activity.packageManager.getPackageInfo(
+                activity.packageName,
+                PackageManager.GET_PERMISSIONS
+            )
+            (info.requestedPermissions ?: emptyArray()).contains(Manifest.permission.ACTIVITY_RECOGNITION)
+        } catch (error: Exception) {
+            lastError = "manifest: " + (error.message ?: "failed")
+            false
+        }
+        val sensor = StepsStore.sensor(activity)
+        val sensorType = when (sensor?.type) {
+            Sensor.TYPE_STEP_COUNTER -> "TYPE_STEP_COUNTER"
+            Sensor.TYPE_STEP_DETECTOR -> "TYPE_STEP_DETECTOR"
+            else -> "none"
+        }
+        val state = when {
+            !hasSensor() -> "no-sensor"
+            StepsStore.hasPermission(activity) -> "granted"
+            wasDenied() -> "denied"
+            else -> "not-asked"
+        }
+        return JSONObject()
+            .put("declared", declared)
+            .put("state", state)
+            .put("sensor", hasSensor())
+            .put("sensorType", sensorType)
+            .put("lastError", lastError ?: "none")
+            .put("callbackFired", callbackFired)
+            .put("sdk", Build.VERSION.SDK_INT)
+            .toString()
     }
 
     /** { date, steps, source, watching } */

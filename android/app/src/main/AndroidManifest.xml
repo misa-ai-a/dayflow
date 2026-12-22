@@ -39,6 +39,14 @@
       permission; without it the step counter cannot be read at all.
     -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <!--
+      The same permission under its pre-Android-10 name. minSdk is 21, and a
+      phone below API 29 only knows this one; without it the request on an older
+      device resolves as denied before any dialog.
+    -->
+    <uses-permission
+        android:name="com.google.android.gms.permission.ACTIVITY_RECOGNITION"
+        tools:ignore="Deprecated" />
 
     <!--
       All-day step counting runs in a foreground service so the sensor keeps

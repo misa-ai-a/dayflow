@@ -14,6 +14,17 @@
  */
 import { t } from './i18n.js';
 
+/**
+ * The native side answers with JSON strings (a JavascriptInterface cannot
+ * return an object), so every read goes through this before it is used.
+ * A browser stub that returns an object is passed through unchanged.
+ */
+function readJson(value) {
+  if (value == null) return null;
+  if (typeof value === 'object') return value;
+  try { return JSON.parse(String(value)); } catch (error) { return null; }
+}
+
 export function stepsBridge() {
   const bridge = typeof window !== 'undefined' ? window.DayflowSteps : null;
   return bridge && typeof bridge.todaySteps === 'function' ? bridge : null;
@@ -23,7 +34,7 @@ export function stepsState() {
   const bridge = stepsBridge();
   if (!bridge) return { available: false, permission: 'unavailable', hasSensor: false, source: 'none', watching: false, platform: 'web' };
   try {
-    const state = bridge.permissionState() || {};
+    const state = readJson(bridge.permissionState()) || {};
     return {
       available: true,
       permission: state.permission || 'prompt',
@@ -33,6 +44,7 @@ export function stepsState() {
       // False once Android will no longer show the dialog: the page then has to
       // send the person to the phone's settings instead of a dead button.
       canAsk: state.canAsk !== false,
+      denied: state.denied === true,
       platform: state.platform || 'android',
     };
   } catch (error) {
@@ -45,7 +57,7 @@ export function todaySteps() {
   const bridge = stepsBridge();
   if (!bridge) return null;
   try {
-    const reading = bridge.todaySteps();
+    const reading = readJson(bridge.todaySteps());
     if (!reading || !Number.isFinite(Number(reading.steps))) return null;
     return { date: reading.date, steps: Number(reading.steps), source: reading.source || 'sensor', watching: reading.watching === true };
   } catch (error) {
@@ -57,7 +69,8 @@ export function stepsFor(date) {
   const bridge = stepsBridge();
   if (!bridge || typeof bridge.stepsFor !== 'function') return null;
   try {
-    const value = Number(bridge.stepsFor(date));
+    const raw = readJson(bridge.stepsFor(date));
+    const value = Number(raw && typeof raw === 'object' ? raw.steps : raw);
     return Number.isFinite(value) ? value : null;
   } catch (error) {
     return null;
@@ -74,6 +87,21 @@ export function setWatching(on) {
     return true;
   } catch (error) {
     return false;
+  }
+}
+
+/**
+ * What the phone says about why steps are not counting. Plain facts, no guess:
+ * declared in the manifest, runtime state, the sensor, the last bridge error,
+ * and whether the permission callback ever came back in this session.
+ */
+export function stepsDebug() {
+  const bridge = stepsBridge();
+  if (!bridge || typeof bridge.stepsDebug !== 'function') return null;
+  try {
+    return readJson(bridge.stepsDebug());
+  } catch (error) {
+    return null;
   }
 }
 
