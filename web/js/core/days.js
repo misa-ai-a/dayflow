@@ -37,7 +37,13 @@ export function buildWorkerDay(opts = {}) {
     locks.push({ id: 'commute-out', label: 'Commute', start: opts.commuteOut || '08:00', end: minutesLater(opts.commuteOut || '08:00', commute) });
     locks.push({ id: 'commute-back', label: 'Commute home', start: opts.commuteBack || '18:00', end: minutesLater(opts.commuteBack || '18:00', commute) });
   }
+  const workStart = opts.workStart || '09:00';
+  const workEnd = opts.workEnd || '18:00';
   meetings.forEach((meeting, i) => {
+    // A meeting inside the working day is already inside the work block: a
+    // second block there would overlap it on the timeline.
+    const inside = meeting.start >= workStart && meeting.end <= workEnd && opts.workStart !== false;
+    if (inside) return;
     locks.push({ id: meeting.id || 'meeting-' + (i + 1), label: meeting.label || 'Meeting', start: meeting.start, end: meeting.end });
   });
   const tasks = [
@@ -159,7 +165,13 @@ function pickRoleDay(roles, opts) {
   if (list.includes('homemaker')) return { ...buildHomemakerDay(opts), role: 'homemaker' };
   if (list.includes('business')) return { ...buildBusinessDay(opts), role: 'business' };
   if (list.includes('working')) return { ...buildWorkerDay(opts), role: 'working' };
-  if (list.includes('custom')) return { ...buildCustomDay(opts), role: 'custom' };
+  if (list.includes('custom')) {
+    const custom = buildCustomDay(opts);
+    // "Apna" with nothing added yet is not an empty page: it is the light day,
+    // and the person's own blocks land on top of it.
+    if (!custom.tasks || custom.tasks.length === 0) return { ...buildLightDay(opts), role: 'custom' };
+    return { ...custom, role: 'custom' };
+  }
   // Habits only, fitness only, sleep only, or nothing chosen yet: a real day,
   // not the worker template and not an empty page.
   if (list.length === 0 || list.every((role) => ['habits', 'fitness', 'sleep', 'none'].includes(role))) {

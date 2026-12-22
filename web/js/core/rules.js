@@ -64,7 +64,7 @@ export const KIND_TIER = Object.freeze({
 // On a recovery day the day still ends: meals and the wind-down stay, work goes.
 const ESSENTIAL_ON_RECOVERY = new Set(['recovery', 'rest', 'meal', 'wind-down']);
 // A day off is a day without work, not a day without food.
-const ESSENTIAL_ON_OFF = new Set(['recovery', 'rest', 'meal']);
+const ESSENTIAL_ON_OFF = new Set(['recovery', 'rest', 'meal', 'wind-down']);
 
 function clampInt(value, min, max, label) {
   if (!Number.isInteger(value) || value < min || value > max) {
@@ -297,7 +297,8 @@ export function planDay(input) {
         changes.push({ id: task.id, type: 'dropped', reason: 'LOW_ENERGY', before: task.minutes, after: 0 });
         continue;
       }
-      task.minutes = Math.max(MIN_BLOCK, Math.round((task.minutes / 2) / 5) * 5);
+      // The length of a sitting is the person's capacity, not the day's mood:
+      // low energy means fewer sittings, never a 30-minute block cut to 15.
       task.microMinutes = Math.min(task.microMinutes || task.minutes, task.minutes);
     }
     active.push({
@@ -485,8 +486,22 @@ export function planDay(input) {
       free.sort((a, b) => a.start - b.start);
       const gap = free.find((g) => g.end - g.start > MAX_GAP);
       if (!gap) break;
-      const filler = fillers[fillerIndex % fillers.length];
-      fillerIndex += 1;
+      // Do not put the same activity straight after itself: a gap is filled
+      // with something else, not with more of the block that just ended.
+      let filler = null;
+      for (let attempt = 0; attempt < fillers.length; attempt += 1) {
+        const candidate = fillers[(fillerIndex + attempt) % fillers.length];
+        const before = placed.filter((b) => b.end === gap.start).map((b) => b.kind);
+        const after = placed.filter((b) => b.start === gap.end).map((b) => b.kind);
+        if (before.includes(candidate.kind) || after.includes(candidate.kind)) continue;
+        filler = candidate;
+        fillerIndex += attempt + 1;
+        break;
+      }
+      if (!filler) {
+        filler = fillers[fillerIndex % fillers.length];
+        fillerIndex += 1;
+      }
       // Never fill a stretch that has already gone by: what is past is past.
       const start = Math.max(gap.start, now);
       const available = gap.end - start;

@@ -10,7 +10,10 @@ test('worker: commute and meetings are fixed locks, focus is flexible', () => {
   const built = buildWorkerDay({ commuteMinutes: 45, focusMinutes: 90 });
   assert.ok(built.locks.some((l) => l.id === 'commute-out'));
   assert.ok(built.locks.some((l) => l.id === 'commute-back'));
-  assert.equal(built.locks.filter((l) => l.id.startsWith('meeting')).length, 2);
+  // A meeting that falls inside the working day is part of that day, so it is
+  // not a second block sitting on top of the work block.
+  assert.equal(built.locks.filter((l) => l.id.startsWith('meeting')).length, 0);
+  assert.ok(built.locks.some((l) => l.id === 'work-hours-am'), 'the working day is a block');
   assert.equal(built.tasks.find((t) => t.id === 'focus-1').splittable, true);
   const result = planDay({ ...BASE, tasks: built.tasks, locks: built.locks });
   assert.equal(result.placed.find((b) => b.id === 'meeting-1'), undefined, 'locks are not re-placed as tasks');
@@ -45,7 +48,8 @@ test('homemaker: every flexible block is splittable into 10-15 minute pieces', (
 });
 
 test('mixed: several calendars merge into one lock set', () => {
-  const built = buildMixedDay({ meetings: [{ label: 'Sync', start: '10:00', end: '10:30' }], locks: [{ label: 'School pickup', start: '15:00', end: '15:30' }] });
+  // A meeting outside working hours is its own lock; one inside is part of work.
+  const built = buildMixedDay({ meetings: [{ label: 'Sync', start: '20:00', end: '20:30' }], locks: [{ label: 'School pickup', start: '15:00', end: '15:30' }] });
   assert.ok(built.locks.some((l) => l.label === 'Sync'));
   assert.ok(built.locks.some((l) => l.label === 'School pickup'));
 });
@@ -71,7 +75,8 @@ test('buildDayForRoles picks the right builder and always returns tasks', () => 
     const opts = roles.includes('custom') ? { classes: 1, tasks: [{ id: 'a', label: 'Write', minutes: 30 }] } : { classes: 1 };
     assert.ok(buildDayForRoles(roles, opts).tasks.length > 0, roles.join(',') + ' has tasks');
   }
-  assert.equal(buildDayForRoles(['custom'], { tasks: [] }).tasks.length, 0, 'an empty custom day is allowed');
+  // "Apna" with nothing added yet still gets a real day, never a blank page.
+  assert.ok(buildDayForRoles(['custom'], { tasks: [] }).tasks.length >= 5, 'an empty custom day is still a day');
 });
 
 test('goals: a review is due after fourteen days', () => {
