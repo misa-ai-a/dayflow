@@ -222,7 +222,7 @@ function parseDex(buffer) {
 
 const CLASS_METHODS = {
   'Lexample/dayflow/AlertsBridge;': ['setPlan', 'setSettings', 'getSettings', 'pendingActions', 'clearActions', 'firedToday', 'permissionState', 'requestPermission', 'exactAlarmSettings', 'testNotification', 'deliver'],
-  'Lexample/dayflow/StepsBridge;': ['permissionState', 'requestPermission', 'todaySteps', 'stepsFor', 'startWatching', 'stopWatching', 'setManualSteps', 'setNotificationText', 'openBatterySettings', 'detach'],
+  'Lexample/dayflow/StepsBridge;': ['permissionState', 'requestPermission', 'todaySteps', 'stepsFor', 'startWatching', 'stopWatching', 'setManualSteps', 'setNotificationText', 'openBatterySettings', 'openAutostartSettings', 'detach'],
   'Lexample/dayflow/StepsService;': ['onStartCommand', 'onSensorChanged', 'onDestroy'],
   'Lexample/dayflow/StepsCatchupJob;': ['onStartJob', 'onStopJob', 'onSensorChanged', 'schedule', 'cancel'],
   'Lexample/dayflow/StepsStore;': ['record', 'stepsToday', 'stepsFor', 'setManual', 'notificationStrings', 'isEnabled'],
@@ -311,6 +311,18 @@ for (const [kind, names] of Object.entries(COMPONENTS)) {
   const declared = new Set(elements.filter((e) => e.name === kind).map((e) => String(e.attrs.name).replace(/^\./, 'example.dayflow.')));
   for (const name of names) check(kind + ' ' + name.split('.').pop(), declared.has(name));
 }
+// Boot registration: this is also what makes the app show up in the OEM
+// autostart / protected-apps lists.
+{
+  const actions = new Set(elements.filter((e) => e.name === 'action').map((e) => String(e.attrs.name)));
+  check('receiver handles BOOT_COMPLETED', actions.has('android.intent.action.BOOT_COMPLETED'));
+  check('receiver handles LOCKED_BOOT_COMPLETED', actions.has('android.intent.action.LOCKED_BOOT_COMPLETED'));
+  check('receiver handles MY_PACKAGE_REPLACED', actions.has('android.intent.action.MY_PACKAGE_REPLACED'));
+  const boot = elements.find((e) => e.name === 'receiver' && String(e.attrs.name).includes('BootReceiver'));
+  check('boot receiver is not exported', Boolean(boot) && boot.attrs.exported === false,
+    boot ? 'exported=' + boot.attrs.exported : 'receiver missing');
+}
+
 {
   const application = elements.find((e) => e.name === 'application');
   const service = elements.find((e) => e.name === 'service' && String(e.attrs.name).includes('StepsService'));

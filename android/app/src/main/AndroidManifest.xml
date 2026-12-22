@@ -106,11 +106,23 @@
             android:exported="false"
             android:foregroundServiceType="health" />
 
+        <!--
+          Boot receiver. RECEIVE_BOOT_COMPLETED plus this filter is also what makes
+          DAYFLOW appear in the OEM autostart / protected-apps lists (Xiaomi, Oppo,
+          Vivo, Transsion and friends): those lists are built from apps that register
+          for boot. exported=false is enough because these are protected system
+          broadcasts, which the system may deliver to a non-exported receiver.
+          directBootAware + LOCKED_BOOT_COMPLETED is for the window before the phone
+          is unlocked, where credential-encrypted storage is not readable yet, so the
+          receiver only logs there and does the real work on BOOT_COMPLETED.
+        -->
         <receiver
             android:name=".BootReceiver"
-            android:exported="true">
+            android:directBootAware="true"
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>

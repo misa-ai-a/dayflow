@@ -17,6 +17,7 @@ import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import org.json.JSONObject
+import java.util.Locale
 
 /**
  * The web side's view of step counting.
@@ -109,48 +110,71 @@ class StepsBridge(
     }
 
     /**
-     * Opens the phone maker's own screen for autostart and background limits.
+     * The phone maker's autostart / protected-apps list.
      *
-     * There is no public API for this, and the screen differs by maker, so the
-     * known entry points are tried in order and the app's own settings page is
-     * the last resort. Returns false when nothing could be opened, which the
-     * Settings screen can show as "khol nahi paye" instead of doing nothing.
+     * This is the screen where DAYFLOW has to be switched on for a Xiaomi, Oppo,
+     * Vivo or Transsion phone to keep the step service alive, and there is no
+     * public API for it: each maker ships its own activity name. The known ones
+     * are tried with this phone's own maker first, then the rest, and finally the
+     * app-info page, which carries the same toggles on several of them.
+     *
+     * Returns true when a screen opened, false when nothing on this phone did.
      */
     @JavascriptInterface
-    fun openBatterySettings(): Boolean {
-        val candidates = listOf(
-            ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
-            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
-            ComponentName("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"),
-            ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
-            ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"),
-            ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
-            ComponentName("com.samsung.android.lool", "com.samsung.android.sm.ui.battery.BatteryActivity"),
-            ComponentName("com.asus.mobilemanager", "com.asus.mobilemanager.autostart.AutoStartActivity"),
-        )
-        for (component in candidates) {
+    fun openAutostartSettings(): Boolean = openFirst(autostartIntents())
+
+    /** Battery optimisation / app battery settings, the non-maker-specific half. */
+    @JavascriptInterface
+    fun openBatterySettings(): Boolean = openFirst(batteryIntents())
+
+    private data class Autostart(val makers: List<String>, val component: ComponentName)
+
+    private val autostartScreens = listOf(
+        Autostart(listOf("xiaomi", "redmi", "poco"), ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")),
+        Autostart(listOf("oppo", "realme", "oneplus"), ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity")),
+        Autostart(listOf("oppo", "realme", "oneplus"), ComponentName("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity")),
+        Autostart(listOf("vivo", "iqoo"), ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity")),
+        Autostart(listOf("vivo", "iqoo"), ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity")),
+        Autostart(listOf("huawei", "honor"), ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity")),
+        Autostart(listOf("samsung"), ComponentName("com.samsung.android.lool", "com.samsung.android.sm.ui.battery.BatteryActivity")),
+        Autostart(listOf("oneplus"), ComponentName("com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity")),
+        Autostart(listOf("asus"), ComponentName("com.asus.mobilemanager", "com.asus.mobilemanager.autostart.AutoStartActivity")),
+        Autostart(listOf("meizu"), ComponentName("com.meizu.safe", "com.meizu.safe.permission.SmartBGActivity")),
+        Autostart(listOf("letv"), ComponentName("com.letv.android.letvsafe", "com.letv.android.letvsafe.AutobootManageActivity")),
+        Autostart(listOf("nokia"), ComponentName("com.evenwell.powersaving.g3", "com.evenwell.powersaving.g3.exception.PowerSaverExceptionActivity")),
+    )
+
+    private fun isThisMaker(makers: List<String>): Boolean {
+        val maker = (Build.MANUFACTURER + " " + Build.BRAND).lowercase(Locale.ROOT)
+        return makers.any { maker.contains(it) }
+    }
+
+    private fun autostartIntents(): List<Intent> {
+        val mine = autostartScreens.filter { isThisMaker(it.makers) }.map { Intent().setComponent(it.component) }
+        val others = autostartScreens.filterNot { isThisMaker(it.makers) }.map { Intent().setComponent(it.component) }
+        // The app-info page is the last resort: MIUI and ColorOS put the same
+        // autostart toggle inside it, so the user is never left with nothing.
+        val appInfo = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            .setData(Uri.parse("package:" + activity.packageName))
+        return mine + others + listOf(appInfo)
+    }
+
+    private fun batteryIntents(): List<Intent> = listOf(
+        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            .setData(Uri.parse("package:" + activity.packageName))
+    )
+
+    private fun openFirst(intents: List<Intent>): Boolean {
+        for (intent in intents) {
             try {
-                activity.startActivity(Intent().setComponent(component))
-                Log.i(StepsStore.TAG, "opened battery screen " + component.flattenToString())
+                activity.startActivity(intent)
                 return true
             } catch (error: Exception) {
                 // This phone does not have that screen; try the next one.
             }
         }
-        val fallbacks = listOf(
-            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                .setData(Uri.parse("package:" + activity.packageName)),
-        )
-        for (intent in fallbacks) {
-            try {
-                activity.startActivity(intent)
-                return true
-            } catch (error: Exception) {
-                // Nothing on this phone accepts it either.
-            }
-        }
-        Log.i(StepsStore.TAG, "no battery screen could be opened")
+        Log.i(StepsStore.TAG, "no settings screen could be opened")
         return false
     }
 

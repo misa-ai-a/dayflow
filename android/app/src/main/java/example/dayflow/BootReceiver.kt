@@ -13,10 +13,22 @@ class BootReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
+        // Before the phone is unlocked the credential-encrypted storage this
+        // receiver reads is not open yet, so there is nothing to reschedule.
+        // Registering for it still matters: the OEM autostart lists are built
+        // from apps that ask for boot, and this is part of asking.
+        if (action == Intent.ACTION_LOCKED_BOOT_COMPLETED) {
+            Log.i(StepsStore.TAG, "locked boot seen, waiting for the unlocked boot")
+            return
+        }
         if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        replayReminders(context, action)
-        restartSteps(context, action)
-        replayAlerts(context, action)
+        try {
+            replayReminders(context, action)
+            restartSteps(context, action)
+            replayAlerts(context, action)
+        } catch (error: Exception) {
+            Log.e(StepsStore.TAG, "boot replay failed", error)
+        }
     }
 
     private fun replayReminders(context: Context, action: String) {
