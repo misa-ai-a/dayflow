@@ -3,6 +3,7 @@ import { h } from './dom.js';
 import { Surface, Sheet } from './components.js';
 import { addDays, humanDuration } from '../core/time.js';
 import { metricDefs, metricSeries, metricSummary } from '../core/metrics.js';
+import { T } from '../core/i18n.js';
 
 function ratio(value, target) {
   if (value == null) return null;
@@ -52,10 +53,9 @@ function todayText(def, summary) {
   return value + ' of ' + def.format(summary.target, new Date().toISOString().slice(0, 10));
 }
 
-function streakText(summary) {
-  if (!summary.hit && !summary.streak) return 'No target hit yet this week';
-  if (summary.streak > 1) return summary.streak + '-day streak';
-  return summary.hit + ' of 7 days on target';
+function weekText(summary) {
+  if (!summary.hit) return T('progress.noWeekTarget');
+  return T('progress.daysOnTarget', { hit: summary.hit });
 }
 
 function detailSheet(ctx, def, today) {
@@ -63,7 +63,7 @@ function detailSheet(ctx, def, today) {
   const summary = metricSummary(state, def, today);
   const body = h('div', { class: 'stack' });
   body.append(h('p', { class: 'metric-detail-value', text: todayText(def, summary) }));
-  body.append(h('p', { class: 'small dim', text: streakText(summary) }));
+  body.append(h('p', { class: 'small dim', text: weekText(summary) }));
 
   const week = h('div', { class: 'metric-week' });
   for (const row of summary.week) {
@@ -84,7 +84,7 @@ function detailSheet(ctx, def, today) {
   addStat('average', summary.average == null ? 'not logged' : def.format(summary.average, today));
   addStat('best day', summary.best ? def.format(summary.best.value, summary.best.date) : 'not logged');
   addStat('days logged', summary.loggedDays + ' of 30');
-  addStat('streak', summary.streak ? summary.streak + ' days' : 'none');
+  addStat(T('progress.onTargetDays'), summary.hit ? T('progress.daysOnTarget', { hit: summary.hit }) : T('progress.noWeekTarget'));
   body.append(stats);
 
   const heat = h('div', { class: 'heat' });
@@ -123,7 +123,7 @@ export function MetricsSection(ctx) {
       h('div', { class: 'metric-row-main' },
         h('strong', { class: 'metric-row-name', text: def.label }),
         h('span', { class: 'metric-row-value', text: todayText(def, summary) }),
-        h('span', { class: 'metric-row-streak', text: streakText(summary) }),
+        h('span', { class: 'metric-row-streak', text: weekText(summary) }),
       ),
       sparkline(summary),
     );

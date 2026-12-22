@@ -313,18 +313,7 @@ function buildMetricSummary(state, def, today) {
   const logged = month.filter((row) => row.logged && row.value != null);
   const average = logged.length ? Math.round(logged.reduce((sum, row) => sum + row.value, 0) / logged.length) : null;
   const best = logged.slice().sort((a, b) => b.value - a.value)[0] || null;
-  // A streak counts back from the newest day. Today can still be met, so a day
-  // that is unlogged or under target so far does not read as a broken streak:
-  // the run is counted from the day before it.
-  let streak = 0;
-  let end = week.length - 1;
-  if (end >= 0 && !met(week[end])) end -= 1;
-  for (let i = end; i >= 0; i -= 1) {
-    const row = week[i];
-    if (!met(row)) break;
-    streak += 1;
-  }
-  return { today: todayValue, target, week, month, hit, average, best, streak, loggedDays: logged.length };
+  return { today: todayValue, target, week, month, hit, average, best, loggedDays: logged.length };
 }
 
 /** Completion for each of the last `days` days: done over known, null when unknown. */
@@ -401,28 +390,3 @@ function buildGoalSeries(state, goal, days, today) {
 }
 
 /** Longest run of days on target in a series, and the current run. */
-export function streaks(series, targetOf) {
-  let best = 0;
-  let run = 0;
-  for (const row of series) {
-    const target = targetOf ? targetOf(row) : row.target;
-    const hit = row.value != null && target && row.value >= target;
-    if (hit) { run += 1; best = Math.max(best, run); } else { run = 0; }
-  }
-  // Same rule as metricSummary: today still has time, so when the newest day has
-  // not hit its target yet the current run is the one ending yesterday.
-  let current = 0;
-  let end = series.length - 1;
-  if (end >= 0) {
-    const row = series[end];
-    const target = targetOf ? targetOf(row) : row.target;
-    if (!(row.value != null && target && row.value >= target)) end -= 1;
-  }
-  for (let i = end; i >= 0; i -= 1) {
-    const row = series[i];
-    const target = targetOf ? targetOf(row) : row.target;
-    if (row.value != null && target && row.value >= target) current += 1;
-    else break;
-  }
-  return { current, best };
-}

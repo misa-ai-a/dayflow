@@ -74,7 +74,7 @@ test('with the native bridge, settings and plan are handed over', () => {
   assert.equal(result.applied, true);
   assert.equal(settings.cap, 'normal');
   assert.equal(settings.quietFrom, '22:00');
-  assert.equal(settings.types.streak, true);
+  assert.equal(settings.types.streak, undefined, 'there is no streak alert to switch on');
   assert.equal(plan.items[0].type, 'morning');
 });
 
@@ -98,7 +98,7 @@ test('plan items carry the native fields', () => {
   const built = alertPlan(state, 'hi-Latn');
   const plan = built.items;
   assert.ok(plan.length > 0, 'plan has items');
-  assert.ok(built.channels.morning && built.channels.streak, 'channels are named');
+  assert.ok(built.channels.morning && built.channels.night, 'channels are named');
   assert.ok(built.stepsMilestone && built.stepsMilestone.thresholds.length, 'steps thresholds present');
   assert.ok(built.returnNudge && built.returnNudge.time, 'return nudge present');
   for (const item of plan) {
@@ -202,7 +202,6 @@ test('every time in the plan comes from the person', () => {
   assert.equal(at('morning'), '2026-12-22T06:30', 'morning follows the wake time');
   assert.equal(at('evening'), '2026-12-22T20:15', 'evening comes from settings');
   assert.equal(at('night'), '2026-12-22T22:55', 'night is fifteen minutes before bed');
-  assert.equal(at('streak'), '2026-12-22T22:25', 'streak is forty-five minutes before bed');
   const weekly = plan.items.find((item) => item.type === 'weekly');
   assert.equal(weekly.time, '18:00', 'weekly uses the saved time');
   assert.deepEqual(weekly.days, [0], 'weekly repeats on Sunday only');
@@ -217,7 +216,7 @@ test('the plan reaches past today so a closed app still reminds', () => {
   for (const date of dates) {
     assert.ok(items.some((i) => i.id === 'evening-' + date), 'evening on ' + date);
     assert.ok(items.some((i) => i.id === 'night-' + date), 'night on ' + date);
-    assert.ok(items.some((i) => i.id === 'streak-' + date), 'streak on ' + date);
+    assert.ok(!items.some((i) => i.id.startsWith('streak-')), 'no streak warning on ' + date);
   }
   // A day with no plan nudges the person to make one instead of briefing zero blocks.
   assert.ok(items.some((i) => i.id === 'morning-plan-2026-12-23'), 'unplanned day asks for a plan');

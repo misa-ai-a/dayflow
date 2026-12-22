@@ -56,13 +56,15 @@ test('rules: reproduces the documented two-class example', () => {
   // Lunch has a window, not just a start. Two back-to-back recordings fill
   // 12:15-17:30, so there is no 12:30-14:00 slot for lunch: it is dropped
   // rather than served at 14:45.
+  // A long sitting now leaves ten minutes after it, so the day keeps a real
+  // gap for a break instead of packing the next block straight on.
   assert.deepEqual(placed.filter((line) => /class|recall|dpp|meal/.test(line)), [
     '12:15-14:15 class',
-    '14:15-14:20 recall',
-    '14:20-14:45 dpp',
-    '14:45-16:45 class',
-    '16:45-16:50 recall',
-    '16:50-17:15 dpp',
+    '14:25-14:30 recall',
+    '14:30-14:55 dpp',
+    '14:55-16:55 class',
+    '17:05-17:10 recall',
+    '17:10-17:35 dpp',
   ]);
   assert.equal(result.ruleVersion, RULE_VERSION);
   assert.deepEqual(result.unplaced.map((u) => u.label), ['Lunch']);

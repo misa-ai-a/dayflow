@@ -35,7 +35,7 @@ export function buildWorkerDay(opts = {}) {
   const tasks = [
     { id: 'focus-1', label: 'Mindfulness block', kind: 'essential', minutes: focus, microMinutes: 25, order: 100, splittable: true, minChunk: 25 },
     { id: 'lunch', label: 'Lunch', kind: 'meal', minutes: 40, order: 90, notBefore: '12:30' },
-    { id: 'movement', label: 'Walk', kind: 'movement', minutes: 20, microMinutes: 8, order: 900, splittable: true, minChunk: 8 },
+    { id: 'movement', label: 'Walk', kind: 'movement', minutes: 20, microMinutes: 8, order: 10, splittable: true, minChunk: 8 },
     { id: 'shutdown', label: 'Shutdown and tomorrow', kind: 'optional', minutes: 10, microMinutes: 5, order: 940, droppableOnHeavy: false },
   ];
   return { tasks, locks, variant: { key: 'worker', label: 'Working day', load: 'normal' }, heavy: meetings.length >= 4, breaks: [] };
@@ -48,7 +48,7 @@ export function buildBusinessDay(opts = {}) {
     { id: 'client', label: 'Client work', kind: 'essential', minutes: client, microMinutes: 30, order: 100, splittable: true, minChunk: 30 },
     { id: 'admin', label: 'Admin and replies', kind: 'optional', minutes: 30, microMinutes: 10, order: 200, droppableOnHeavy: false },
     { id: 'lunch', label: 'Lunch', kind: 'meal', minutes: 40, order: 90, notBefore: '13:00' },
-    { id: 'movement', label: 'Walk', kind: 'movement', minutes: 15, microMinutes: 5, order: 900, splittable: true, minChunk: 5 },
+    { id: 'movement', label: 'Walk', kind: 'movement', minutes: 15, microMinutes: 5, order: 10, splittable: true, minChunk: 5 },
   ];
   if (opts.deadline) tasks.push({ id: 'deadline', label: opts.deadlineLabel || 'Deadline work', kind: 'essential', minutes: 90, microMinutes: 30, order: 50, deadline: opts.deadline });
   return { tasks, locks: opts.locks || [], variant: { key: 'business', label: 'Business day', load: 'normal' }, heavy: false, breaks: [] };
@@ -61,7 +61,7 @@ export function buildBusinessDay(opts = {}) {
 export function buildHomemakerDay(opts = {}) {
   const tasks = [
     { id: 'kitchen', label: 'Kitchen and meals', kind: 'meal', minutes: 45, order: 90, notBefore: '08:00' },
-    { id: 'tidy', label: 'Tidy and reset', kind: 'movement', minutes: 20, microMinutes: 10, order: 200, splittable: true, minChunk: 10 },
+    { id: 'tidy', label: 'Tidy and reset', kind: 'movement', minutes: 20, microMinutes: 10, order: 10, splittable: true, minChunk: 10 },
     { id: 'personal', label: 'Something for you', kind: 'optional', minutes: 30, microMinutes: 10, order: 300, splittable: true, minChunk: 10 },
     { id: 'lunch', label: 'Lunch', kind: 'meal', minutes: 40, order: 95, notBefore: '12:30' },
   ];

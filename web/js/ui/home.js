@@ -20,7 +20,11 @@ export function checkinDraft(state, date, clock) {
     const nowMinutes = minutesOfDay(now);
     const storedWake = day && day.input && day.input.wake ? parseClock(day.input.wake) : null;
     const profileWake = state.profile.wake ? parseClock(state.profile.wake) : null;
-    const estimate = Math.min(storedWake != null ? storedWake : (profileWake != null ? profileWake : nowMinutes), nowMinutes);
+    // A stored answer wins. Otherwise the estimate is "now", not the profile's
+    // nominal wake: the chips are relative to this minute, and a custom time
+    // must start from the same number the chips show.
+    const fromProfile = profileWake != null && nowMinutes - profileWake <= 15;
+    const estimate = Math.min(storedWake != null ? storedWake : (fromProfile ? profileWake : nowMinutes), nowMinutes);
     const base = {
       wake: formatClock(Math.floor(estimate / 5) * 5),
       bed: (day && day.input && day.input.bed) || state.profile.bed || '22:00',
@@ -113,7 +117,7 @@ export function renderHome(ctx) {
   // One measured line for the day, not a ring and a bar saying different things.
   // A locked block is a class or a shift: it counts as time, not as a task the
   // person can tick, so it stays out of the score on both sides.
-  const planned = (day.blocks || []).filter((b) => !b.locked && b.source !== 'lock').length;
+  const planned = (day.blocks || []).filter((b) => !b.locked && b.source !== 'lock' && b.kind !== 'break').length;
   const progress = h('div', { class: 'hero-progress' });
   progress.append(Meter({ value: planned ? summary.done / planned : 0 }));
   progress.append(h('span', { text: T('home.heroProgress', { done: summary.done, total: planned }) }));

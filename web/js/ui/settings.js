@@ -290,7 +290,6 @@ export function renderSettings(ctx) {
     ['habit', T('notify.labelHabit')],
     ['evening', T('notify.labelEvening')],
     ['night', T('notify.labelNight')],
-    ['streak', T('notify.labelStreak')],
     ['steps', T('notify.labelSteps')],
     ['weekly', T('notify.labelWeekly')],
   ];
@@ -325,7 +324,7 @@ export function renderSettings(ctx) {
 
   // The times are the person's, not the app's: the evening check and the weekly
   // summary are set here, the morning follows their wake time, and the night and
-  // streak warnings follow their bedtime.
+  // the night check-in follows their bedtime.
   const times = reminderTimes(state);
   const replan = async (patch) => {
     await app.savePrefs({ reminders: { ...state.prefs.reminders, ...patch } });

@@ -16,7 +16,7 @@ import { t } from './i18n.js';
 import { addDays } from './time.js';
 
 /** Native type names, in the order the priority table lists them. */
-export const ALERT_TYPES = Object.freeze(['morning', 'blockSoon', 'blockMissed', 'habit', 'evening', 'night', 'streak', 'steps', 'weekly']);
+export const ALERT_TYPES = Object.freeze(['morning', 'blockSoon', 'blockMissed', 'habit', 'evening', 'night', 'steps', 'weekly']);
 
 export const ALERT_DEFAULTS = Object.freeze({
   morning: true,
@@ -25,14 +25,13 @@ export const ALERT_DEFAULTS = Object.freeze({
   habit: true,
   evening: true,
   night: true,
-  streak: true,
   steps: true,
   weekly: true,
 });
 
 /** Fallback priority per type: 1 is the most important. */
 export const ALERT_PRIORITY = Object.freeze({
-  streak: 1, night: 2, blockMissed: 3, blockSoon: 4, morning: 5, habit: 6, evening: 7, steps: 8, weekly: 9,
+  night: 1, blockMissed: 3, blockSoon: 4, morning: 5, habit: 6, evening: 7, steps: 8, weekly: 9,
 });
 
 export const ALERT_CAP = Object.freeze({ kam: 3, normal: 6, zyada: 10 });
@@ -100,7 +99,7 @@ function clockOr(value, fallback) {
 /**
  * Every time in the plan comes from the person, not from this file: the morning
  * brief from their wake time, the night check-in fifteen minutes before bed, the
- * streak warning forty-five minutes before it, and the evening check and weekly
+ * and the evening check and weekly
  * summary from Settings.
  */
 export function reminderTimes(state) {
@@ -112,7 +111,6 @@ export function reminderTimes(state) {
     wake,
     evening: clockOr(reminders.evening, '19:30'),
     night: minutesClock(clockMinutes(bed) - 15),
-    streak: minutesClock(clockMinutes(bed) - 45),
     weekly: clockOr(reminders.weekly, '20:00'),
     weeklyDay: Number.isInteger(reminders.weeklyDay) ? reminders.weeklyDay : 0,
   };
@@ -190,7 +188,6 @@ export function alertPlan(state, locale = 'en', options = {}) {
 
     add({ id: 'evening-' + date, type: 'evening', at: date + 'T' + times.evening, title: T('title'), body: T('evening'), route: 'journal' });
     add({ id: 'night-' + date, type: 'night', at: date + 'T' + times.night, title: T('title'), body: T('night'), route: 'journal' });
-    add({ id: 'streak-' + date, type: 'streak', at: date + 'T' + times.streak, title: T('title'), body: T('streakPlain'), route: 'progress' });
   }
 
   if (settings.types.habit) {
@@ -220,7 +217,6 @@ export function alertPlan(state, locale = 'en', options = {}) {
       habit: T('chHabit'),
       evening: T('chEvening'),
       night: T('chNight'),
-      streak: T('chStreak'),
       steps: T('chSteps'),
       weekly: T('chWeekly'),
     },

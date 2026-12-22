@@ -275,3 +275,26 @@ test('app: a check-in draft is stored and can be restored or discarded', async (
   await app.clearDraft('2026-12-21');
   assert.equal(app.loadDraft('2026-12-21'), null);
 });
+
+test('app: a rebuild never schedules work that is already done', async () => {
+  const app = await makeApp();
+  const first = await app.runCheckin({ date: '2026-12-21', classes: 0, wake: '07:00', bed: '22:00' }, { now: 420 });
+  const walk = first.blocks.find((b) => b.kind === 'movement');
+  assert.ok(walk, 'the day starts with movement');
+  await app.markBlock(walk.id, 'done');
+
+  // 11:00: the day is rebuilt, but the walk already happened.
+  const rebuilt = await app.runCheckin({ date: '2026-12-21', classes: 0, wake: '07:00', bed: '22:00' }, { now: 660 });
+  const walks = rebuilt.blocks.filter((b) => b.kind === 'movement');
+  assert.equal(walks.length, 1, 'the walk is not planned a second time');
+  assert.equal(walks[0].status, 'done', 'and it still counts as done');
+  assert.ok(rebuilt.blocks.every((b) => b.status === 'done' || b.start >= 660), 'nothing new in the past');
+
+  // A ticked lunch is not served again either, and a passed window is dropped.
+  const lunch = rebuilt.blocks.find((b) => b.kind === 'meal');
+  if (lunch) {
+    await app.markBlock(lunch.id, 'done');
+    const later = await app.runCheckin({ date: '2026-12-21', classes: 0, wake: '07:00', bed: '22:00' }, { now: 900 });
+    assert.ok(!later.blocks.some((b) => /lunch/i.test(b.label) && b.status !== 'done'), 'no lunch at four');
+  }
+});

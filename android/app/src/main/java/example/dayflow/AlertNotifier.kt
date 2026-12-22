@@ -43,6 +43,10 @@ object AlertNotifier {
             }
             manager.createNotificationChannel(channel)
         }
+        // 1.5.18 dropped the streak warning, so its channel is removed rather
+        // than left sitting in Android's notification settings forever.
+        val stale = channelId("streak")
+        if (manager.getNotificationChannel(stale) != null) manager.deleteNotificationChannel(stale)
     }
 
     fun show(context: Context, item: JSONObject) {

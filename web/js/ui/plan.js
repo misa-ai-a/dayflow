@@ -96,7 +96,7 @@ export function renderPlan(ctx) {
   }
 
   // No engine jargon on the screen: the user sees how many blocks there are.
-  const placed = (day.blocks || []).filter((b) => !b.locked && b.source !== 'lock').length;
+  const placed = (day.blocks || []).filter((b) => !b.locked && b.source !== 'lock' && b.kind !== 'break').length;
   const timeline = Surface(T('plan.timeline'), { aside: placed ? placed + ' blocks' : '' });
   if (!day.blocks.length) {
     timeline.append(EmptyState(T('plan.empty'), Button(T('checkin.build'), () => app.setView('home'), { small: true, kind: 'primary' })));
@@ -118,7 +118,7 @@ export function renderPlan(ctx) {
       list.append(TimelineRow(
         { ...block, startLabel: formatClock(block.start), endLabel: formatClock(block.end) },
         {
-          onMark: block.locked ? null : (status) => app.markBlock(block.id, status, date),
+          onMark: block.locked || block.kind === 'break' ? null : (status) => app.markBlock(block.id, status, date),
           onStart: block.locked ? null : (b) => app.startTimer(b.id, date),
           onStop: block.locked ? null : (b) => app.stopTimer(b.id, date),
           onAddRep: block.locked ? null : (b) => app.addRep(b.id, date),

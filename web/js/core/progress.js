@@ -139,21 +139,6 @@ export function pillarLevel(successes, options = {}) {
 }
 
 /** Streak of days with at least one known outcome and no unexcused skip. */
-export function streak(days, today) {
-  let count = 0;
-  let cursor = today;
-  const byDate = new Map((days || []).map((d) => [d.date, d]));
-  for (let i = 0; i < 400; i += 1) {
-    const day = byDate.get(cursor);
-    if (!day) break; // unknown breaks nothing, but ends the counted run
-    const s = daySummary(day);
-    if (s.known === 0) break;
-    if (s.skipped > 2) break;
-    count += 1;
-    cursor = addDays(cursor, -1);
-  }
-  return count;
-}
 
 /**
  * Activity totals from confirmed events: focus and movement minutes, mood and

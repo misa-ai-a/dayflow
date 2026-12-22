@@ -249,19 +249,11 @@ export function createApp(env) {
     const studyMinutes = (list) => list.filter((b) => b.kind === 'study').reduce((sum, b) => sum + Math.max(0, (b.end || 0) - (b.start || 0)), 0);
     const studyBefore = studyMinutes(pendingBefore);
     const from = minutesOfDay(clock());
-    await runCheckin({ ...day.input, date }, { silent: true });
-    const after = state.days[date].blocks.filter((b) => b.status !== 'done' && b.status !== 'partial');
-    const studyAfter = studyMinutes(after);
-    const note = {
-      at: new Date().toISOString(),
-      from,
-      dropped: Math.max(0, pendingBefore.length - after.length),
-      studyBefore,
-      studyAfter,
-    };
-    state.days[date] = { ...state.days[date], reanchor: note };
-    await store.putDay(state.days[date]);
-    state.reanchorNote = note;
+    await runCheckin({ ...day.input, date }, {
+      silent: true,
+      reanchor: { at: new Date().toISOString(), from, studyBefore, dropped: pendingBefore.length },
+    });
+    state.reanchorNote = state.days[date].reanchor || null;
     emit();
     return true;
   }
@@ -361,6 +353,7 @@ export function createApp(env) {
     const locks = (built.locks || []).concat(input.locks || []).map((l, i) => ({ ...l, id: l.id || 'lock-' + i }));
     // A skip is a real answer about the day: rebuilding must not quietly undo it.
     const doneBlocks = day.blocks.filter((b) => b.status === 'done' || b.status === 'partial' || b.status === 'skipped' || b.source === 'manual');
+    const doneIds = new Set(doneBlocks.map((b) => b.id));
     const completed = doneBlocks.filter((b) => Number.isInteger(b.start) && Number.isInteger(b.end))
       .map((b) => ({ id: b.id, label: b.label, start: b.start, end: b.end }));
 
@@ -372,7 +365,11 @@ export function createApp(env) {
       windows: input.from && input.until ? [{ start: input.from, end: input.until }] : undefined,
       locks,
       completed,
-      tasks: filterByEffort(built.tasks, effort),
+      // What is already done today is not planned again: a walk that happened
+      // at seven does not reappear at noon.
+      tasks: filterByEffort(built.tasks, effort)
+        .filter((task) => !doneIds.has(task.id))
+        .map((task) => ({ ...task, deps: (task.deps || []).filter((dep) => !doneIds.has(dep)) })),
       mode: input.mode || activeMode(),
       heavy: built.heavy,
       date,
@@ -434,6 +431,44 @@ export function createApp(env) {
       built,
       updatedAt: new Date().toISOString(),
     };
+    // A long sitting gets a short break marker after it when the day leaves
+    // room. It is a marker, not a timer: nothing is forced, nothing is scored.
+    const withBreaks = [];
+    const ordered = next.blocks.slice().sort((a, b) => (a.start || 0) - (b.start || 0));
+    for (let i = 0; i < ordered.length; i += 1) {
+      const block = ordered[i];
+      withBreaks.push(block);
+      const length = (block.end || 0) - (block.start || 0);
+      const nextStart = ordered[i + 1] ? ordered[i + 1].start : null;
+      if (length < 50 || block.kind === 'meal' || block.kind === 'break' || block.kind === 'wind-down') continue;
+      if (nextStart == null || nextStart - block.end < 10) continue;
+      withBreaks.push({
+        id: 'break-' + block.id,
+        label: T('plan.break'),
+        kind: 'break',
+        start: block.end,
+        end: block.end + 10,
+        minutes: 10,
+        locked: false,
+        status: 'unknown',
+        source: 'plan',
+        optional: true,
+        after: block.id,
+      });
+    }
+    next.blocks = withBreaks;
+
+    // A finished row stays on the day as history: it happened, it counts, it is
+    // simply not scheduled a second time.
+    const history = doneBlocks.filter((b) => !next.blocks.some((row) => row.id === b.id));
+    if (history.length) next.blocks = next.blocks.concat(history).sort((a, b) => (a.start || 0) - (b.start || 0));
+    if (options.reanchor) {
+      const studyAfter = next.blocks
+        .filter((b) => b.kind === 'study' && b.status !== 'done' && b.status !== 'partial')
+        .reduce((sum, b) => sum + Math.max(0, (b.end || 0) - (b.start || 0)), 0);
+      const doneLabels = doneBlocks.filter((b) => b.status === 'done').map((b) => b.label);
+      next.reanchor = { ...options.reanchor, studyAfter, doneLabels };
+    }
     await store.putDay(next);
     state.days[date] = next;
     state.lastPlan = result;

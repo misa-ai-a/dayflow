@@ -280,7 +280,10 @@ export function planDay(input) {
         reason: reasonOverride || null,
         date: dateKey,
       };
-      free = occupy(free, block);
+      // A long sitting is followed by ten minutes that stay empty, so the plan
+      // itself leaves room for a break instead of packing the next block on.
+      const withGap = minutes >= 50 ? { start: block.start, end: block.end + 10 } : block;
+      free = occupy(free, withGap);
       placed.push(block);
       placedIds.add(task.id);
       placedById.set(task.id, block);
