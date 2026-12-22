@@ -65,6 +65,19 @@ export function addDays(key, delta) {
   return dayKey(d);
 }
 
+/**
+ * Which day a plan builder should fill, and whether that is tomorrow.
+ * Late in the evening there is nothing left to schedule today, so the honest
+ * target is tomorrow: same rule everywhere the builder opens.
+ */
+export function planTarget(today, wake, bed, nowMinutes) {
+  const bedMinutes = parseClock(bed || '22:00');
+  const now = Number(nowMinutes) || 0;
+  // Within two hours of bedtime there is no usable evening left to plan.
+  const late = now >= bedMinutes - 120;
+  return { date: late ? addDays(today, 1) : today, late, wake: wake || '07:00' };
+}
+
 /** Whole days from a to b (b - a). Both are local date keys. */
 export function daysBetween(a, b) {
   const ms = fromDayKey(b).getTime() - fromDayKey(a).getTime();

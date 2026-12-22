@@ -50,12 +50,24 @@ export function buildStudentDay(opts = {}) {
   if (count === 0) {
     // No recorded classes: a self-study day, not an empty one. Nothing here
     // names a subject the person never gave.
+    // A day in the order a day actually happens: movement when you get up,
+    // the hardest work while the morning is still quiet, meals at meal times,
+    // lighter reading in the afternoon, wind-down before bed. Anchors are
+    // notBefore, so a late start simply drops what no longer fits.
     const study = [
+      { id: 'self-move', label: 'Walk or stretch', kind: 'movement', minutes: 15, microMinutes: 5, order: 10, tags: [] },
       { id: 'self-revision', label: 'Revision', kind: 'recall', minutes: 20, microMinutes: 10, order: 100, splittable: true, minChunk: 10, tags: [] },
-      { id: 'self-study-1', label: 'Study', kind: 'study', minutes: 45, microMinutes: 25, order: 200, splittable: true, minChunk: 25, tags: [] },
-      { id: 'self-study-2', label: 'Study', kind: 'study', minutes: 45, microMinutes: 25, order: 300, splittable: true, minChunk: 25, tags: [] },
-      { id: 'self-reading', label: 'Reading', kind: 'optional', minutes: 20, microMinutes: 10, order: 400, splittable: true, minChunk: 10, tags: ['optional'] },
-      { id: 'self-move', label: 'Walk or stretch', kind: 'movement', minutes: 15, microMinutes: 5, order: 900, tags: [] },
+      // Study is spread across the day, not stacked at wake: one sitting in the
+      // morning, one before lunch, one in the afternoon. A short break falls
+      // between them because each block has its own anchor.
+      { id: 'self-study-1', label: 'Study', kind: 'study', minutes: 40, microMinutes: 40, order: 200, splittable: false, notBefore: '07:40', tags: [] },
+      { id: 'self-study-2', label: 'Study', kind: 'study', minutes: 40, microMinutes: 40, order: 300, splittable: false, notBefore: '09:05', tags: [] },
+      { id: 'self-study-3', label: 'Study', kind: 'study', minutes: 40, microMinutes: 40, order: 320, splittable: false, notBefore: '11:05', tags: [] },
+      { id: 'self-lunch', label: 'Lunch', kind: 'meal', minutes: 40, order: 250, notBefore: '12:45' },
+      { id: 'self-study-4', label: 'Study', kind: 'study', minutes: 40, microMinutes: 40, order: 350, splittable: false, notBefore: '14:10', tags: [] },
+      { id: 'self-reading', label: 'Reading', kind: 'optional', minutes: 20, microMinutes: 10, order: 400, splittable: true, minChunk: 10, notBefore: '16:00', tags: ['optional'] },
+      { id: 'self-light', label: 'Light revision', kind: 'optional', minutes: 25, microMinutes: 10, order: 420, splittable: true, minChunk: 10, notBefore: '17:30', tags: ['optional'] },
+      { id: 'self-dinner', label: 'Dinner', kind: 'meal', minutes: 40, order: 450, notBefore: '19:45' },
     ];
     for (const task of study) tasks.push(task);
     return { tasks, variant: variantFor(0), heavy: false, overflow: false, breaks: [] };

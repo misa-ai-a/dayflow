@@ -35,7 +35,7 @@ export const TIER = Object.freeze({
   FIXED: 30,
   ESSENTIAL: 40,
   RECALL: 50,
-  MOVEMENT: 60,
+  MOVEMENT: 35,
   OPTIONAL: 70,
 });
 
@@ -208,7 +208,15 @@ export function planDay(input) {
   const windows = mergeIntervals(rawWindows);
   const free0 = subtractIntervals(windows, locks.concat(completed));
 
-  const tasks = (input.tasks || []).map(normaliseTask);
+  const tasks = (input.tasks || []).map(normaliseTask).map((task) => {
+    // A meal has a window, not just a start: lunch belongs between 12:30 and
+    // 14:00, so if the day leaves no room in that window it is dropped, never
+    // pushed to four in the afternoon.
+    if (task.kind === 'meal' && task.notBefore != null && task.deadline == null) {
+      return { ...task, deadline: task.notBefore + 90 };
+    }
+    return task;
+  });
   const byId = new Map(tasks.map((t) => [t.id, t]));
   for (const t of tasks) {
     for (const dep of t.deps) if (!byId.has(dep)) throw new Error('Task ' + t.id + ' depends on unknown task ' + dep);
@@ -232,6 +240,13 @@ export function planDay(input) {
   // Heavy day: optional challenges go first, before anything is placed.
   const active = [];
   for (const t of queue) {
+    // A meal that belongs to a time already gone is not moved to now: nobody
+    // eats lunch at four. The window is the anchor, the clock is the judge.
+    if (t.kind === 'meal' && t.notBefore != null && now > t.notBefore + 90) {
+      unplaced.push({ id: t.id, label: t.label, reason: REASON.NO_WINDOW, detail: 'meal-window-passed' });
+      changes.push({ id: t.id, type: 'dropped', reason: 'MEAL_WINDOW', before: t.minutes, after: 0 });
+      continue;
+    }
     if (heavy && t.droppableOnHeavy) {
       unplaced.push({ id: t.id, label: t.label, reason: REASON.NO_WINDOW, detail: 'heavy-day-drop' });
       changes.push({ id: t.id, type: 'dropped', reason: 'HEAVY_DAY', before: t.minutes, after: 0 });

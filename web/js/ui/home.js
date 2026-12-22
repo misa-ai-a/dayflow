@@ -1,7 +1,7 @@
 /** Home: one hero (next action + progress), then check-in, priorities, side cards. */
 import { h } from './dom.js';
 import { Surface, PageHeader, Button, Chip, Meter, Alert, ProgressRing, TimeField, NumberField, SelectField, TextField, EmptyState, TimelineRow, Sheet, RowMenu } from './components.js';
-import { formatClock, minutesOfDay, humanDuration, addDays } from '../core/time.js';
+import { formatClock, minutesOfDay, humanDuration, addDays, parseClock, planTarget } from '../core/time.js';
 import { flowFrame, flowHead, flowQuestion, flowStep, flowChips } from './flow.js';
 import { REASON_TEXT } from '../core/rules.js';
 import { icon } from './icons.js';
@@ -15,8 +15,14 @@ export function checkinDraft(state, date, clock) {
     const day = state.days[date];
     const stored = state.prefs && state.prefs.drafts ? state.prefs.drafts[date] : null;
     const now = clock();
+    // A wake time the person has not given yet is an estimate, and an estimate
+    // can never sit in the future: at 06:52 the device must not answer 07:00.
+    const nowMinutes = minutesOfDay(now);
+    const storedWake = day && day.input && day.input.wake ? parseClock(day.input.wake) : null;
+    const profileWake = state.profile.wake ? parseClock(state.profile.wake) : null;
+    const estimate = Math.min(storedWake != null ? storedWake : (profileWake != null ? profileWake : nowMinutes), nowMinutes);
     const base = {
-      wake: (day && day.input && day.input.wake) || state.profile.wake || formatClock(minutesOfDay(now)),
+      wake: formatClock(Math.floor(estimate / 5) * 5),
       bed: (day && day.input && day.input.bed) || state.profile.bed || '22:00',
       from: (day && day.input && day.input.from) || formatClock(minutesOfDay(now)),
       until: (day && day.input && day.input.until) || state.profile.bed || '22:00',
@@ -100,8 +106,9 @@ export function renderHome(ctx) {
       hero.append(h('p', { class: 'small dim', text: T('ui.runningSince', { time: next.timer.startedAt.slice(11, 16) }) }));
     }
   } else {
-    hero.append(h('h1', { class: 'hero-title', text: day.blocks.length ? T('home.nothingPending') : T('checkin.build') }));
-    hero.append(h('p', { class: 'hero-time', text: T('home.startHere') }));
+    const over = dayIsOver(state);
+    hero.append(h('h1', { class: 'hero-title', text: day.blocks.length ? T('home.nothingPending') : (over ? T('home.dayOverTitle') : T('checkin.build')) }));
+    hero.append(h('p', { class: 'hero-time', text: over && !day.blocks.length ? T('home.dayOverShort') : T('home.startHere') }));
   }
   // One measured line for the day, not a ring and a bar saying different things.
   // A locked block is a class or a shift: it counts as time, not as a task the
@@ -129,7 +136,14 @@ export function renderHome(ctx) {
       [T('home.why'), () => openWhySheet(ctx, next)],
     ], { more: T('common.more') }));
   } else {
-    actions.append(Button(T('checkin.build'), () => openCheckinSheet(ctx), { kind: 'primary' }));
+    // A day with nothing placed is honest about why: either it still needs a
+    // plan, or the day is already gone and tomorrow is the next real slot.
+    if (dayIsOver(state)) {
+      actions.append(h('p', { class: 'muted', text: T('home.dayOver') }));
+      actions.append(Button(T('checkin.buildTomorrow'), () => openCheckinSheet(ctx, { date: addDays(state.today, 1) }), { kind: 'primary' }));
+    } else {
+      actions.append(Button(T('checkin.build'), () => openCheckinSheet(ctx), { kind: 'primary' }));
+    }
   }
   hero.append(actions);
   colWide.append(hero);
@@ -150,6 +164,11 @@ export function renderHome(ctx) {
       const label = status === 'early' ? 'Early' : status === 'late' ? 'Late' : 'On time';
       checkin.append(h('p', { class: 'small dim', text: label + ' vs your ' + state.profile.wake + ' target (' + day.input.punctuality.deltaMinutes + ' min)' }));
     }
+    // The plan moved because the day did: say so once, plainly.
+    const note = day.reanchor || state.reanchorNote;
+    if (note) {
+      checkin.append(h('p', { class: 'small dim', text: T('home.reanchored', { from: formatClock(note.from), study: humanDuration(note.studyAfter) }) }));
+    }
     checkin.append(Button(T('checkin.rebuild'), () => openCheckinSheet(ctx), { small: true, kind: 'ghost' }));
   } else {
     checkin.append(h('p', { class: 'muted', text: T('home.startHere') }));
@@ -159,7 +178,9 @@ export function renderHome(ctx) {
   const priorities = Surface(T('home.priorities'), { aside: String(day.blocks.length) });
   const pending = day.blocks.filter((b) => b.status !== 'done' && b.status !== 'skipped' && (!next || b.id !== next.id)).slice(0, 3);
   if (!pending.length) {
-    priorities.append(EmptyState(T('home.prioritiesEmpty'), Button(T('checkin.build'), () => openCheckinSheet(ctx), { small: true, kind: 'ghost' })));
+    priorities.append(EmptyState(T('home.prioritiesEmpty'), dayIsOver(state)
+      ? Button(T('checkin.buildTomorrow'), () => openCheckinSheet(ctx, { date: addDays(state.today, 1) }), { small: true, kind: 'ghost' })
+      : Button(T('checkin.build'), () => openCheckinSheet(ctx), { small: true, kind: 'ghost' })));
   } else {
     const list = h('div', { class: 'timeline' });
     for (const block of pending) list.append(blockRow(ctx, block));
@@ -272,15 +293,22 @@ function renderGoalLead(ctx, day, next) {
   const logged = (habitId) => state.events.find((event) => event.habitId === habitId && event.date === today) || null;
 
   if (primary === 'study') {
-    const study = blocks.filter((b) => /recall|revision|study|practice|class|homework|exam|lecture|school/i.test(b.label || ''));
-    // A block lives in one place. This section summarises; the rows are in
-    // today's priorities, so nothing is listed twice on Home.
+    // Study means study. Revision and recall are real work but they are not the
+    // hours the person answered for, so they get their own line instead of
+    // inflating the number they gave.
+    const study = blocks.filter((b) => b.kind === 'study'
+      || (/study|practice|homework|class|lecture|school/i.test(b.label || '') && !/recall|revision/i.test(b.label || '')));
+    const support = blocks.filter((b) => /recall|revision/i.test(b.label || ''));
     const doneCount = study.filter(isDone).length;
     const totalMinutes = study.reduce((sum, b) => sum + minutesOf(b), 0);
+    const supportMinutes = support.reduce((sum, b) => sum + minutesOf(b), 0);
     section.append(h('p', { class: 'lead-figure', text: study.length ? String(study.length) : '0' }));
     section.append(h('p', { class: 'lead-meta', text: study.length
-      ? 'study blocks today \u00b7 ' + doneCount + ' done \u00b7 ' + humanDuration(totalMinutes) + ' planned'
-      : 'No study block in today\u2019s plan yet' }));
+      ? T('home.studyBlocks', { n: study.length, done: doneCount, duration: humanDuration(totalMinutes) })
+      : T('home.studyNone') }));
+    if (supportMinutes) {
+      section.append(h('p', { class: 'lead-meta', text: T('home.studySupport', { duration: humanDuration(supportMinutes) }) }));
+    }
     const examDate = (state.profile.goalDetail || {}).examDate;
     if (examDate) {
       const days = Math.round((new Date(examDate + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000);
@@ -397,8 +425,32 @@ function checkinSteps(ctx, date, draft, repaint, advance) {
   const at = (list) => list.map((value) => ({ key: value, label: String(value) }));
   const steps = [];
 
-  steps.push({ key: 'wake', title: T('checkin.wake'), hint: T('home.fixOrNext'),
-    control: () => TimeField('', draft.wake, (v) => { draft.wake = v; save(); }) });
+  // One tap, in the same chip language as setup: nobody has to read a clock
+  // face at 6am. The chosen chip carries the exact time.
+  const wakeControl = () => {
+    const nowMin = minutesOfDay(new Date());
+    const backs = [0, 60, 120, 180];
+    const at = (back) => formatClock(Math.max(0, nowMin - back));
+    const options = backs.map((back) => ({
+      key: back,
+      label: back === 0 ? T('checkin.wakeNow', { time: at(0) }) : T('checkin.wakeAgo', { n: back / 60, time: at(back) }),
+    }));
+    options.push({ key: 'custom', label: T('checkin.wakeCustom') });
+    const isOn = (item) => (item.key === 'custom'
+      ? !backs.some((back) => draft.wake === at(back))
+      : draft.wake === at(item.key));
+    const row = chips(options, isOn, (item) => {
+      if (item.key !== 'custom') draft.wake = at(item.key);
+      save();
+    }, T('checkin.wake'));
+    const wrap = h('div', { class: 'stack' });
+    wrap.append(row);
+    wrap.append(isOn({ key: 'custom' })
+      ? TimeField('', draft.wake, (v) => { draft.wake = v; save(); })
+      : h('p', { class: 'small dim', text: T('checkin.wakeChosen', { time: draft.wake }) }));
+    return wrap;
+  };
+  steps.push({ key: 'wake', title: T('checkin.wake'), hint: T('checkin.wakeHint'), control: wakeControl });
   steps.push({ key: 'bed', title: T('checkin.bed'),
     control: () => TimeField('', draft.bed, (v) => { draft.bed = v; save(); }) });
   steps.push({ key: 'from', title: T('checkin.freeFrom'),
@@ -451,8 +503,9 @@ function checkinSteps(ctx, date, draft, repaint, advance) {
   return steps;
 }
 
-function submitCheckin(ctx, date) {
+function submitCheckin(ctx, date, onSubmitted) {
   const { app, state, T } = ctx;
+  if (onSubmitted) onSubmitted();
   const draft = checkinDraft(state, date, () => new Date());
   // A window that ends before it starts builds a broken day: say so and stay.
   const minutes = (clock) => {
@@ -495,14 +548,45 @@ function dayHasPlan(app, date) {
   return Boolean(app.currentDay(date).blocks.length);
 }
 
-function openCheckinSheet(ctx) {
+/** Nothing left to schedule: the bedtime has arrived (or is within half an hour). */
+export function dayIsOver(state) {
+  const now = new Date();
+  return planTarget(state.today, state.profile && state.profile.wake, state.profile && state.profile.bed,
+    now.getHours() * 60 + now.getMinutes()).late;
+}
+
+export function openCheckinSheet(ctx, options = {}) {
   const { app, state, T } = ctx;
-  const date = state.selectedDate;
+  const date = options.date || state.selectedDate;
+  const tomorrow = date !== state.today;
   const draft = checkinDraft(state, date, () => new Date());
   const frame = flowFrame({ inline: true });
   // The setup flow is full screen, so building a plan is full screen too: same
   // kicker, same rule, same Back / Next, and no sheet chrome over it.
-  const dialog = Sheet(T('checkin.title'), frame.host);
+  const dialog = Sheet(tomorrow
+    ? T('checkin.tomorrowTitle', { wake: state.profile.wake || '07:00' })
+    : T('checkin.title'), frame.host);
+  // Walking away must not leave an empty day: the builder writes a simple
+  // default plan from the same answers it already had.
+  dialog.addEventListener('close', () => {
+    if (dialog.dataset.submitted === '1') return;
+    if (dayHasPlan(app, date)) return;
+    app.runCheckin({
+      date,
+      wake: draft.wake,
+      bed: draft.bed,
+      from: draft.from,
+      until: draft.until,
+      classes: (state.profile.roles || []).includes('student') ? draft.classes : null,
+      effort: state.profile.effort,
+      mode: 'normal',
+    }, { silent: true }).then(() => app.emit()).catch(() => {});
+  });
+  if (tomorrow) {
+    // The full-screen flow hides the sheet title, so it says out loud what it
+    // is building: today is gone, this is tomorrow.
+    frame.host.insertBefore(h('p', { class: 'flow-lead', text: T('checkin.tomorrowLead', { wake: state.profile.wake || '07:00' }) }), frame.head);
+  }
   dialog.classList.add('flow-screen');
   const steps = checkinSteps(ctx, date, draft, () => paint(), () => go(1));
   const view = { step: 0 };
@@ -525,7 +609,7 @@ function openCheckinSheet(ctx) {
     }
     frame.foot.append(h('span', { class: 'spacer' }));
     frame.foot.append(Button(last() ? T('home.buildPlan') : T('ui.continue'), () => {
-      if (last()) submitCheckin(ctx, date);
+      if (last()) submitCheckin(ctx, date, () => { dialog.dataset.submitted = '1'; });
       else go(1);
     }, { kind: 'primary' }));
   };

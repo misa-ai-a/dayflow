@@ -3,10 +3,10 @@
  * never cached (they live in IndexedDB, not in the HTTP cache).
  * Updates are staged: a new worker waits until the page asks for it.
  */
-const VERSION = 'dayflow-v20-2026-12-22';
+const VERSION = 'dayflow-v22-2026-12-22';
 const PRECACHE = [
   './', './index.html', './css/tokens.css', './css/app.css', './css/skins.css',
-  './js/app.js', './js/state.js', './js/boot-guard.js', './js/demo.js',
+  './js/app.js', './js/state.js', './js/boot-guard.js',
   './js/core/time.js', './js/core/rules.js', './js/core/student.js', './js/core/days.js', './js/core/contrast.js', './js/core/habits.js',
   './js/core/goals.js', './js/core/sleep.js', './js/core/insights.js', './js/core/progress.js',
   './js/core/backup.js', './js/core/store.js',

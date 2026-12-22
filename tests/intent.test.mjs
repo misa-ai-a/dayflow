@@ -7,6 +7,7 @@ import {
 import { buildDayForRoles } from '../web/js/core/days.js';
 import { JOURNAL_PROMPTS, JOURNAL_MOODS, journalHistory, promptText } from '../web/js/ui/journal.js';
 import { t } from '../web/js/core/i18n.js';
+import { planTarget } from '../web/js/core/time.js';
 
 test('intent: unknown answers are dropped and duplicates collapse in canonical order', () => {
   const intent = normalizeIntent({ goals: ['sleep', 'study', 'study', 'nope'], studyFocus: 'entrance' });
@@ -109,4 +110,42 @@ test('journal: history is newest first and skips empty records', () => {
 
 test('journal: study focus options all name a goal', () => {
   for (const focus of STUDY_FOCUS) assert.ok(focus.goal && focus.label);
+});
+
+test('setup hands over to the plan builder, and late at night it is tomorrow', () => {
+  // A fresh install at 06:52 still has today ahead of it.
+  assert.deepEqual(planTarget('2026-12-22', '07:00', '22:00', 6 * 60 + 52), { date: '2026-12-22', late: false, wake: '07:00' });
+  // 21:00 is inside the wind-down of a 22:00 bedtime: today is gone.
+  assert.deepEqual(planTarget('2026-12-22', '07:00', '22:00', 21 * 60 + 5), { date: '2026-12-23', late: true, wake: '07:00' });
+  // The month rolls over without a special case.
+  assert.equal(planTarget('2026-12-31', '07:00', '22:00', 22 * 60 + 40).date, '2027-01-01');
+  // Early morning is never "late".
+  assert.equal(planTarget('2026-12-22', '07:00', '22:00', 4 * 60).late, false);
+});
+
+test('a late start re-anchors the day instead of keeping the morning', async () => {
+  const { buildStudentDay } = await import('../web/js/core/student.js');
+  const { planDay } = await import('../web/js/core/rules.js');
+  const tasks = buildStudentDay({ classes: 0 }).tasks;
+  const run = (now) => planDay({ now, wake: '07:00', bed: '22:00', tasks, mode: 'normal' });
+
+  // 11:00: nothing before now, movement still first, lunch still lunch.
+  const eleven = run(11 * 60);
+  assert.ok(eleven.placed.every((b) => b.start >= 11 * 60), 'no block in the past');
+  assert.equal(eleven.placed[0].kind, 'movement');
+  assert.ok(eleven.placed.some((b) => b.label === 'Lunch'), 'lunch still ahead at 11:00');
+  assert.ok(eleven.placed.every((b) => b.end <= 22 * 60), 'nothing after bedtime');
+
+  // 15:00: the lunch window has gone, so lunch is gone, not moved to four.
+  const three = run(15 * 60);
+  assert.ok(three.placed.every((b) => b.start >= 15 * 60));
+  assert.ok(!three.placed.some((b) => b.label === 'Lunch'), 'no lunch at 4pm');
+  assert.ok(three.placed.some((b) => b.label === 'Dinner'), 'dinner is still ahead');
+
+  // 21:00: the evening is nearly gone, so almost nothing is promised.
+  const nine = run(21 * 60);
+  assert.ok(nine.placed.every((b) => b.start >= 21 * 60));
+  assert.ok(nine.placed.every((b) => b.end <= 22 * 60));
+  assert.ok(!nine.placed.some((b) => b.label === 'Lunch' || b.label === 'Dinner'), 'no meals at night');
+  assert.ok(nine.placed.length <= 3, 'a late night does not invent a full day');
 });

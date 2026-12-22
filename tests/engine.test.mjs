@@ -53,17 +53,20 @@ test('rules: reproduces the documented two-class example', () => {
   const built = buildStudentDay({ date: '2026-12-22', classCount: 2 });
   const result = planDay({ ...BASE, tasks: built.tasks, date: '2026-12-22' });
   const placed = result.placed.map((b) => b.startLabel + '-' + b.endLabel + ' ' + b.kind);
+  // Lunch has a window, not just a start. Two back-to-back recordings fill
+  // 12:15-17:30, so there is no 12:30-14:00 slot for lunch: it is dropped
+  // rather than served at 14:45.
   assert.deepEqual(placed.filter((line) => /class|recall|dpp|meal/.test(line)), [
     '12:15-14:15 class',
     '14:15-14:20 recall',
     '14:20-14:45 dpp',
-    '14:45-15:30 meal',
-    '15:30-17:30 class',
-    '17:30-17:35 recall',
-    '17:35-18:00 dpp',
+    '14:45-16:45 class',
+    '16:45-16:50 recall',
+    '16:50-17:15 dpp',
   ]);
   assert.equal(result.ruleVersion, RULE_VERSION);
-  assert.equal(result.unplaced.length, 0);
+  assert.deepEqual(result.unplaced.map((u) => u.label), ['Lunch']);
+  assert.match(result.unplaced[0].detail, /window|gap/);
 });
 
 test('rules: four two-hour classes cannot be forced into an eight-hour window', () => {

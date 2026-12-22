@@ -227,19 +227,11 @@ export function renderOnboarding(ctx, onDone, options = {}) {
       return;
     }
     if (!only) {
-      await app.runCheckin({
-        date: state.today,
-        wake: draft.wake,
-        bed: draft.bed,
-        from: draft.wake,
-        until: draft.bed,
-        classes: draft.role === 'student' ? 0 : null,
-        effort: normalizeEffort(draft.effort),
-        mode: 'normal',
-      }, { now: parseClock(draft.wake), silent: true });
+      // The answers are saved; the plan itself is built in the builder that
+      // opens next, in the same flow, never silently behind the person's back.
       await app.saveProfile({ onboardingDone: true, startDate: state.today });
     }
-    if (onDone) onDone();
+    if (onDone) onDone({ afterSetup: !only });
     else app.emit();
   };
 
@@ -754,8 +746,8 @@ export function renderOnboarding(ctx, onDone, options = {}) {
       panel.append(Button(T('ui.addBlock'), () => addBlock(), { kind: 'ghost' }));
     } else {
       panel.append(h('div', { class: 'preview-head' },
-        h('span', { class: 'preview-badge', text: T('ui.sample') }),
-        h('span', { class: 'preview-note', text: T('ui.sampleNote') })));
+        h('span', { class: 'preview-badge', text: T('onboarding.todayPlan') }),
+        h('span', { class: 'preview-note', text: T('onboarding.todayPlanNote') })));
     }
     const shown = edited ? blocks : blocks.slice(0, 4);
     const list = h('div', { class: 'timeline preview-timeline' });

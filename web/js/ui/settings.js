@@ -203,6 +203,7 @@ export function renderSettings(ctx) {
     wide.append(check);
   }
 
+
   // appearance
   const appearance = Surface(T('settings.appearance'));
   const themeRow = h('div', { class: 'row-flex' });

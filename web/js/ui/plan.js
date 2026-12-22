@@ -2,7 +2,7 @@
 import { h } from './dom.js';
 import { Surface, PageHeader, Button, Chip, Alert, EmptyState, TimelineRow, TextField, NumberField, TimeField, Sheet, SelectField } from './components.js';
 import { openChecklistSheet } from './home.js';
-import { formatClock, addDays, dayKey, weekdayOf, humanDuration, fromDayKey } from '../core/time.js';
+import { formatClock, addDays, dayKey, weekdayOf, humanDuration, fromDayKey, parseClock } from '../core/time.js';
 import { REASON_TEXT } from '../core/rules.js';
 import { icon } from './icons.js';
 import { changeWords } from '../core/changes.js';
@@ -102,7 +102,19 @@ export function renderPlan(ctx) {
     timeline.append(EmptyState(T('plan.empty'), Button(T('checkin.build'), () => app.setView('home'), { small: true, kind: 'primary' })));
   } else {
     const list = h('div', { class: 'timeline' });
-    for (const block of day.blocks) {
+    // A day with holes in it reads as an unfinished day. Every unplanned stretch
+    // of an hour or more is shown as free time, which is a real answer: it is
+    // theirs, not missing.
+    const wakeMin = parseClock(state.profile.wake || '07:00');
+    const bedMin = parseClock(state.profile.bed || '22:00');
+    const ordered = day.blocks.slice().sort((a, b) => (a.start || 0) - (b.start || 0));
+    let cursor = wakeMin;
+    const freeRow = (from, to) => h('div', { class: 'timeline-free' },
+      h('span', { class: 'timeline-free-time', text: formatClock(from) + ' – ' + formatClock(to) }),
+      h('span', { class: 'timeline-free-label', text: T('plan.free') }));
+    for (const block of ordered) {
+      if (Number.isInteger(block.start) && block.start - cursor >= 60) list.append(freeRow(cursor, block.start));
+      if (Number.isInteger(block.end)) cursor = Math.max(cursor, block.end);
       list.append(TimelineRow(
         { ...block, startLabel: formatClock(block.start), endLabel: formatClock(block.end) },
         {
@@ -119,6 +131,7 @@ export function renderPlan(ctx) {
         labels(T),
       ));
     }
+    if (bedMin - cursor >= 60) list.append(freeRow(cursor, bedMin));
     timeline.append(list);
   }
   wide.append(timeline);

@@ -757,6 +757,10 @@ details > summary { cursor: pointer; }
   line-height: 1.08;
 }
 .ob-body { display: flex; flex-direction: column; gap: var(--space-3); }
+.flow-lead {
+  margin: 0; padding: var(--space-3) var(--gutter) 0;
+  font-size: var(--fs-2); color: var(--text-muted);
+}
 .ob-eyebrow { margin: 0; font-size: 11.5px; letter-spacing: 0.11em; text-transform: uppercase; color: var(--accent); font-weight: var(--fw-semibold); }
 .ob-lead { margin: 0; font-size: 24px; line-height: 1.16; letter-spacing: -0.024em; font-weight: var(--fw-semibold); }
 .ob-hint { margin: 0; font-size: var(--fs-3); line-height: 1.45; color: var(--text-muted); }
@@ -1228,6 +1232,14 @@ dialog.sheet .ob-inline .ob-actions {
   z-index: 2;
 }
 .ob-field { max-width: 220px; }
+/* free time is part of the plan, drawn quieter than work */
+.timeline-free {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3);
+  padding: 10px 0; border-top: 1px dashed var(--line);
+  color: var(--text-dim); font-size: var(--fs-2);
+}
+.timeline-free-time { font-variant-numeric: tabular-nums; }
+.timeline-free-label { text-align: right; }
 /* a rating scale, not a row of labels: five across so each tap is thumb-sized */
 .energy-scale { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-2); }
 .energy-scale .chip { min-height: 44px; padding: 0; justify-content: center; font-variant-numeric: tabular-nums; }

@@ -7,7 +7,7 @@ import { createApp } from './state.js';
 import { h, clear } from './ui/dom.js';
 import { ToastHost } from './ui/components.js';
 import { ICONS } from './ui/icons.js';
-import { renderHome } from './ui/home.js';
+import { renderHome, openCheckinSheet } from './ui/home.js';
 import { renderPlan } from './ui/plan.js';
 import { renderHabits } from './ui/habits.js';
 import { renderProgress } from './ui/progress.js';
@@ -17,6 +17,7 @@ import { renderJournal } from './ui/journal.js';
 import { animateCounts, transitionTheme } from './ui/motion.js';
 import { suggestedView, lastSeen } from './core/smart-entry.js';
 import { setActiveLocale } from './core/i18n.js';
+import { planTarget } from './core/time.js';
 
 const VIEWS = {
   home: { render: renderHome, key: 'nav.home' },
@@ -34,6 +35,9 @@ let previousView = null;
 let toastTimer = null;
 
 let lastSkin = null;
+// The day the plan builder opened itself. One prompt per day, so closing it is
+// a real answer instead of a fight with the next repaint.
+let planPromptDate = null;
 
 function applyTheme(state) {
   const root = document.documentElement;
@@ -50,6 +54,21 @@ function applyTheme(state) {
   lastSkin = skin;
   const themeColor = document.querySelector('meta[name="theme-color"]');
   if (themeColor) themeColor.setAttribute('content', state.theme === 'light' ? '#f1f4f6' : '#0b0e12');
+}
+
+/** Minutes since midnight, right now. */
+function minutesNow() {
+  const now = new Date();
+  return now.getHours() * 60 + now.getMinutes();
+}
+
+/** A day with no blocks is a day that still needs its plan. */
+function planMissing(state) {
+  if (!state.profile.onboardingDone) return false;
+  const day = state.days[state.today];
+  if (!day) return true;
+  const blocks = Array.isArray(day.blocks) ? day.blocks : [];
+  return blocks.length === 0;
 }
 
 function renderTabs(state) {
@@ -100,7 +119,14 @@ function render() {
     // Full-screen flow: no scroll fade over its action bar.
     document.body.classList.add('intent-focus');
     clear(view);
-    view.append(renderOnboarding({ app, state, T: app.T }, () => app.setView('home')));
+    view.append(renderOnboarding({ app, state, T: app.T }, (result) => {
+      app.setView('home');
+      // One chain: setup, then the plan builder, then Today.
+      if (result && result.afterSetup) {
+        const target = planTarget(state.today, state.profile.wake, state.profile.bed, minutesNow());
+        window.requestAnimationFrame(() => openCheckinSheet({ app, state, T: app.T }, target.late ? { date: target.date } : {}));
+      }
+    }));
     document.getElementById('tabbar').hidden = true;
     return;
   }
@@ -130,6 +156,18 @@ function render() {
   }
   animateCounts(view);
   renderTabs(state);
+  // Nobody should have to hunt for the plan: with no plan for today, the flow
+  // that builds one opens itself, once per day.
+  if (state.view === 'home' && planMissing(state) && planPromptDate !== state.today
+      && !document.querySelector('dialog.sheet[open]')) {
+    planPromptDate = state.today;
+    window.requestAnimationFrame(() => {
+      if (document.querySelector('dialog.sheet[open]')) return;
+      // Late at night the only plan worth building is tomorrow's.
+      const target = planTarget(state.today, state.profile.wake, state.profile.bed, minutesNow());
+      openCheckinSheet({ app, state, T: app.T }, target.late ? { date: target.date } : {});
+    });
+  }
   const toastHost = document.getElementById('toast-host');
   clear(toastHost);
   toastHost.append(ToastHost(state.toast, () => { app.state.toast = null; app.emit(); }));
@@ -171,10 +209,6 @@ async function boot() {
 
   // Preview / QA hooks: only active when explicitly asked for in the URL.
   const params = new URLSearchParams(location.search);
-  if (params.get('demo') === '1') {
-    const { seedDemo } = await import('./demo.js');
-    await seedDemo(app, { days: Number(params.get('demoDays')) || 7 });
-  }
   if (params.get('theme')) await app.setTheme(params.get('theme'));
   if (params.get('surface')) await app.setSurface(params.get('surface'));
   if (params.get('accent')) await app.setAccent(params.get('accent'));
@@ -199,6 +233,18 @@ async function boot() {
   });
   render();
 
+  // The plan re-anchors itself to the real clock: on open, when the day
+  // changes, and when the screen comes back. One guard so it never loops.
+  let reanchoring = false;
+  const followClock = () => {
+    if (reanchoring || !app) return;
+    if (app.state.view !== 'home') return;
+    if (!app.planStale(app.state.today)) return;
+    reanchoring = true;
+    app.reanchor(app.state.today).catch(() => {}).finally(() => { reanchoring = false; });
+  };
+  followClock();
+  setTimeout(followClock, 4000);
   window.addEventListener('online', render);
   window.addEventListener('offline', render);
   document.addEventListener('visibilitychange', () => {
@@ -208,6 +254,7 @@ async function boot() {
     if (app.state.today !== key) {
       app.state.today = key;
       app.emit();
+      followClock();
     }
   });
   const brand = document.getElementById('brand-home');

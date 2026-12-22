@@ -225,6 +225,47 @@ export function createApp(env) {
     syncDevice(locale);
   }
 
+  /**
+   * The plan follows the day, not the other way round. When the first pending
+   * block was due more than fifteen minutes ago, the remaining day is rebuilt
+   * from now: past blocks go, meals keep their own times, and whatever study
+   * time still fits is placed and said out loud.
+   */
+  function planStale(date = state.today) {
+    const day = state.days[date];
+    if (!day || !Array.isArray(day.blocks) || !day.blocks.length) return false;
+    if (!day.input) return false;
+    const now = minutesOfDay(clock());
+    const pending = day.blocks.filter((b) => b.status !== 'done' && b.status !== 'partial' && !b.locked);
+    if (!pending.length) return false;
+    const firstStart = pending.reduce((min, b) => Math.min(min, Number.isInteger(b.start) ? b.start : min), Infinity);
+    return Number.isFinite(firstStart) && now >= firstStart + 15;
+  }
+
+  async function reanchor(date = state.today) {
+    if (!planStale(date)) return false;
+    const day = state.days[date];
+    const pendingBefore = day.blocks.filter((b) => b.status !== 'done' && b.status !== 'partial');
+    const studyMinutes = (list) => list.filter((b) => b.kind === 'study').reduce((sum, b) => sum + Math.max(0, (b.end || 0) - (b.start || 0)), 0);
+    const studyBefore = studyMinutes(pendingBefore);
+    const from = minutesOfDay(clock());
+    await runCheckin({ ...day.input, date }, { silent: true });
+    const after = state.days[date].blocks.filter((b) => b.status !== 'done' && b.status !== 'partial');
+    const studyAfter = studyMinutes(after);
+    const note = {
+      at: new Date().toISOString(),
+      from,
+      dropped: Math.max(0, pendingBefore.length - after.length),
+      studyBefore,
+      studyAfter,
+    };
+    state.days[date] = { ...state.days[date], reanchor: note };
+    await store.putDay(state.days[date]);
+    state.reanchorNote = note;
+    emit();
+    return true;
+  }
+
   async function setTracking(key, on) {
     await savePrefs({ tracking: { ...state.prefs.tracking, [key]: on } });
     if (!on) toast(T('settings.trackingHint'));
@@ -249,9 +290,11 @@ export function createApp(env) {
       if (study.length) {
         const per = Math.max(15, Math.round(((studyHours * 60) / study.length) / 5) * 5);
         for (const task of study) {
+          // The answer is the length of a sitting: a 3-hour answer across four
+          // blocks is 45 minutes each, not four 30-minute pieces.
           task.minutes = per;
-          task.microMinutes = Math.max(10, Math.round(per / 2));
-          task.minChunk = Math.min(Number(task.minChunk) || 25, per);
+          task.microMinutes = per;
+          task.minChunk = per;
         }
       }
     }
@@ -1140,6 +1183,8 @@ export function createApp(env) {
     setSurface: (surface) => savePrefs({ surface }),
     setDensity: (density) => savePrefs({ density }),
     setTracking,
+    planStale,
+    reanchor,
     saveProfile,
     savePrefs,
     updateDay,
