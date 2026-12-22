@@ -557,6 +557,7 @@ export function renderSettings(ctx) {
       card.append(h('p', { class: 'field-label', text: T('settings.alertBatteryTitle') + ' · ' + advice.name }));
       card.append(h('p', { class: 'small', text: T('settings.alertBatteryBody', { brand: advice.name }) }));
       card.append(h('p', { class: 'small dim', text: T('settings.alertBatteryWhere') + ': ' + advice.path }));
+      card.append(h('p', { class: 'small dim', text: T('settings.alertBatteryHint') }));
       card.append(Button(T('settings.alertBatteryOpen'), () => {
         if (!openBatterySettings()) app.toast(T('settings.notifyNoBridge'), { kind: 'error' });
       }, { small: true, kind: 'ghost' }));

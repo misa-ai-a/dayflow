@@ -1,8 +1,9 @@
 /** Habits: chosen cards, library, custom editor, unit-aware log, curve decisions. */
 import { h } from './dom.js';
-import { Surface, PageHeader, Button, Chip, Meter, TextField, NumberField, SelectField, Sheet, EmptyState, Alert, RowMenu } from './components.js';
+import { Surface, PageHeader, Button, Chip, Meter, TextField, NumberField, SelectField, Sheet, EmptyState, Alert, RowMenu, confirmSheet } from './components.js';
 import { humanDuration, formatClock } from '../core/time.js';
 import { createLibraryHabits, validateHabitDraft } from '../core/habits.js';
+import { ladder, levelOf, BAND_ENTRY, undoableChange, currentTarget, isBinary, streaks } from '../core/intensity.js';
 import { icon } from './icons.js';
 import { habitName } from '../core/i18n.js';
 import { trackerOn } from '../core/trackers.js';
@@ -162,6 +163,7 @@ export function renderHabits(ctx) {
     head.append(h('div', { class: 'habit-head-side' },
       h('span', { class: 'tag', text: habit.unit }),
       RowMenu(habit, [
+        [T('habits.openDetail'), () => openHabitDetail(ctx, habit)],
         [T('habits.partial'), () => app.logHabit(habit.id, 'partial', Math.round(Math.max(1, Number(habit.target || 1)) / 2))],
         [T('habits.skipped'), () => app.logHabit(habit.id, 'skipped')],
         [T('habits.unknown'), () => app.logHabit(habit.id, 'unknown')],
@@ -219,6 +221,13 @@ export function renderHabits(ctx) {
     amountRow.append(Button(T('ui.logIt'), () => commit(amount.value), { kind: 'primary', small: true }));
     card.append(amountRow);
 
+    // The intensity line: one sentence, and only when something actually moves.
+    const intensity = app.habitIntensity ? app.habitIntensity(habit.id) : null;
+    if (intensity && intensity.action !== 'hold') {
+      const line = intensityLine(ctx, habit, intensity);
+      if (line) card.append(line);
+    }
+
     if (decision) {
       if (decision.decision === 'grow') {
         card.append(Alert('info', T('habits.curveGrow', { value: decision.next, unit: habit.unit }), Button(T('habits.accept'), () => app.acceptHabitDecision(habit.id), { small: true, kind: 'primary' })));
@@ -267,6 +276,125 @@ export function renderHabits(ctx) {
   }
   side.append(manage);
   return wrap;
+}
+
+/**
+ * One sentence for a pending intensity change, with the one button that applies
+ * it. Nothing is applied behind the person's back while they look at the card,
+ * so the sentence and the number can never disagree.
+ */
+function intensityLine(ctx, habit, decision) {
+  const { app, T } = ctx;
+  const unit = habit.unit || '';
+  if (decision.reason === 'plan_full' || decision.reason === 'at_top') {
+    return h('p', { class: 'small dim', text: T(decision.reason === 'plan_full' ? 'intensity.planFull' : 'intensity.atTop') });
+  }
+  const nextTarget = decision.nextTarget ?? currentTarget(habit);
+  const key = decision.action === 'rise' ? 'intensity.rise'
+    : decision.action === 'restart' ? 'intensity.gapReturn'
+      : 'intensity.drop';
+  const row = h('div', { class: 'stack' });
+  row.append(h('p', { class: 'small', text: T(key, { target: nextTarget, previous: decision.target, unit }) }));
+  row.append(Button(T('habits.accept'), async () => {
+    await app.applyHabitIntensity(habit.id);
+    app.emit();
+  }, { small: true, kind: 'primary' }));
+  return row;
+}
+
+/** The habit's own screen: what today asks, the run, the ladder, what changed. */
+export function openHabitDetail(ctx, habit) {
+  const { app, state, T } = ctx;
+  const body = h('div', { class: 'stack' });
+  const unit = habit.unit || '';
+  const target = currentTarget(habit);
+  const binary = isBinary(habit);
+
+  body.append(h('p', { class: 'small dim', text: T('intensity.today', { value: target, unit }) }));
+  if (habit.minViable) body.append(h('p', { class: 'small dim', text: T('intensity.minimum', { value: habit.minViable, unit }) }));
+
+  // The run, counted against the minimum: a bad day at 5 of 20 keeps it. It is
+  // shown because he asked for it, and it never moves the level.
+  const log = app.habitHistory(habit.id).map((e) => ({ date: e.date, amount: e.value, status: e.status }));
+  const run = streaks(habit, log, state.today);
+  const runRow = h('div', { class: 'row-flex' });
+  runRow.append(h('span', { class: 'small', text: T('intensity.streak', { n: run.current }) }));
+  runRow.append(h('span', { class: 'small dim', text: T('intensity.bestStreak', { n: run.best }) }));
+  body.append(runRow);
+  const week = h('div', { class: 'stack' });
+  week.append(h('p', { class: 'field-label', text: T('intensity.last7') }));
+  const dots = h('div', { class: 'row-flex' });
+  for (const day of run.days) {
+    dots.append(h('span', { class: 'tag' + (day.done ? ' is-done' : ''), text: day.date.slice(8) }));
+  }
+  week.append(dots);
+  body.append(week);
+
+  // The ladder, in the person's own numbers: every level with what it means
+  // today, not a hidden setting.
+  const rows = ladder(habit.baseTarget ?? habit.target ?? 1, habit.unit, habit.minutesPerUnit);
+  const ladderBox = h('div', { class: 'stack' });
+  ladderBox.append(h('p', { class: 'field-label', text: T('intensity.pick') }));
+  let sheet = null;
+  for (const level of ['low', 'medium', 'high', 'advanced']) {
+    const step = BAND_ENTRY[level];
+    const row = rows[step];
+    if (!row) continue;
+    const isNow = levelOf(Number(habit.step ?? 5)) === level;
+    const label = T('intensity.level.' + level) + ' · ' + (binary
+      ? row.target + '/7'
+      : row.minutes
+        ? T('intensity.amountMinutes', { target: row.target, unit, minutes: row.minutes })
+        : T('intensity.amount', { target: row.target, unit }));
+    ladderBox.append(Chip(label, {
+      selected: isNow,
+      onClick: async () => {
+        const jump = Math.abs(step - Number(habit.step ?? 5));
+        const pick = async () => {
+          await app.setHabitStep(habit.id, step);
+          if (sheet) { sheet.close(); sheet.remove(); }
+        };
+        if (jump > 3) confirmSheet(T('intensity.pick'), T('intensity.confirmBig', { target: row.target, unit }), T('habits.accept'), pick);
+        else await pick();
+      },
+    }));
+  }
+  if (levelOf(Number(habit.step ?? 5)) === 'advanced') {
+    ladderBox.append(h('p', { class: 'small dim', text: T('intensity.atTop') }));
+  }
+  body.append(ladderBox);
+
+  // What changed, and the seven-day way back.
+  const history = (habit.history || []).slice(-3).reverse();
+  const changes = h('div', { class: 'stack' });
+  changes.append(h('p', { class: 'field-label', text: T('intensity.history') }));
+  if (!history.length) {
+    changes.append(h('p', { class: 'small dim', text: T('intensity.noHistory') }));
+  } else {
+    const undoable = undoableChange(habit, state.today);
+    for (const change of history) {
+      const line = h('div', { class: 'row-flex' });
+      const said = change.toTarget >= change.fromTarget
+        ? T('intensity.rise', { target: change.toTarget, previous: change.fromTarget, unit })
+        : T('intensity.drop', { target: change.toTarget, previous: change.fromTarget, unit });
+      line.append(h('span', { class: 'small dim', text: String(change.date).slice(8) + '/' + String(change.date).slice(5, 7) }));
+      line.append(h('span', { class: 'small', text: said }));
+      if (undoable && undoable.date === change.date) {
+        line.append(Button(T('intensity.undo'), async () => {
+          await app.undoHabitIntensity(habit.id);
+          if (sheet) { sheet.close(); sheet.remove(); }
+        }, { small: true, kind: 'ghost' }));
+      }
+      changes.append(line);
+    }
+  }
+  body.append(changes);
+  if (habit.manualHoldUntil && habit.manualHoldUntil >= state.today) {
+    body.append(h('p', { class: 'small dim', text: T('intensity.manualNote') }));
+  }
+
+  sheet = Sheet(habitName(habit, state.locale), body);
+  return sheet;
 }
 
 function openHabitEditor(ctx) {

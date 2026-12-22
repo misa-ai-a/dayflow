@@ -437,6 +437,8 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline
   color: var(--text-dim); border: 1px solid var(--line);
   border-radius: var(--radius-pill); padding: 1px 7px; line-height: 1.6;
 }
+/* A day that counts as done, in the habit's last-7-days row. */
+.tag.is-done { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .row-menu { position: relative; }
 .row-menu > .btn { width: 44px; min-height: 44px; padding: 0; border-color: transparent; color: var(--text-dim); display: inline-flex; align-items: center; justify-content: center; }
 .row-menu > .btn svg { width: 18px; height: 18px; overflow: visible; flex: none; }

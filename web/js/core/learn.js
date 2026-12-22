@@ -275,6 +275,26 @@ function dedupePerBlock(proposals) {
 }
 
 /** The one line the person reads before anything changes. */
+/**
+ * The proposal's own name in the person's language. The engine's labels
+ * ("Heavy work", "Weekday 3", "Plan start") are internal names; what the plan
+ * and the lists show comes from the string table.
+ */
+export function proposalLabel(proposal, locale = 'en') {
+  const kind = proposal && proposal.kind;
+  const hi = locale === 'hi-Latn';
+  if (kind === 'day-shape') return hi ? 'Bhaari kaam' : 'Heavy work';
+  if (kind === 'lighter-day') {
+    const day = Number(proposal.to);
+    const names = hi
+      ? ['Ravivar', 'Somvar', 'Mangalvar', 'Budhvar', 'Guruvar', 'Shukravar', 'Shanivar']
+      : ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    return hi ? 'Halka din · ' + (names[day] || '') : 'Lighter ' + (names[day] || 'day');
+  }
+  if (kind === 'shift-start') return hi ? 'Plan ka start' : 'Plan start';
+  return (proposal && (proposal.label || proposal.name)) || '';
+}
+
 export function proposalQuestion(proposal, locale) {
   const kind = proposal.kind;
   if (kind === 'longer' || kind === 'shorter') {

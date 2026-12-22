@@ -14,10 +14,12 @@ import { labelFor } from './core/i18n.js';
 import { varyLabels } from './core/labels.js';
 import { iconState, setIcon } from './core/icon.js';
 import { inferType, kindForType } from './core/tasktype.js';
-import { learnProposals, proposalQuestion, changedThisWeek, weekKey, alreadyAnswered } from './core/learn.js';
+import { learnProposals, proposalQuestion, proposalLabel, changedThisWeek, weekKey, alreadyAnswered } from './core/learn.js';
 import { nextAsk, askBudget, recordAnswer, askQuestion } from './core/asks.js';
 import { buildDayForRoles, punctuality, reviewDue } from './core/days.js';
 import { evaluateAll, applyDecision, logOpportunity, createLibraryHabits, fromLibrary } from './core/habits.js';
+import { evaluateIntensity, applyIntensityChange, applyManualStep, undoIntensityChange, undoableChange, intensityMessage, currentTarget } from './core/intensity.js';
+import { libraryFor } from './core/library-profiles.js';
 import { allocate } from './core/goals.js';
 import { nextWakeReview, sleepOpportunity } from './core/sleep.js';
 import { energyPeak, repeatedSkips, decide as decideInsight, isQuiet } from './core/insights.js';
@@ -495,7 +497,7 @@ export function createApp(env) {
       proposalId: proposal.id,
       blockId: proposal.blockId,
       kind: proposal.kind,
-      label: proposal.label,
+      label: proposalLabel(proposal, state.locale),
       from: proposal.from,
       to: proposal.to,
       reason: proposal.reason,
@@ -1224,14 +1226,16 @@ export function createApp(env) {
    */
   async function ensureHabits() {
     if (!state.habits.length) {
-      const all = createLibraryHabits();
+      // The library follows the profile: same habit, different amount for a
+      // student, a job, a business, a home.
+      const all = libraryFor(state.profile).map((entry) => fromLibrary(entry));
       const detail = state.profile.goalDetail || {};
       // What they picked on the habits screen wins over anything suggested.
       const picked = Array.isArray(detail.habits) ? detail.habits.filter(Boolean) : [];
       const wanted = picked.length ? picked : intentHabits(state.profile.intent);
-      const fromLibrary = all.filter((habit) => wanted.includes(habit.label));
-      const missing = wanted.filter((label) => !fromLibrary.some((habit) => habit.label === label));
-      state.habits = fromLibrary.concat(missing.map((label, i) => ({
+      const chosen = all.filter((habit) => wanted.includes(habit.label));
+      const missing = wanted.filter((label) => !chosen.some((habit) => habit.label === label));
+      state.habits = chosen.concat(missing.map((label, i) => ({
         id: 'habit-pick-' + i,
         label,
         unit: 'times',
@@ -1316,6 +1320,80 @@ export function createApp(env) {
     await store.putHabits(state.habits);
     toast(T('habits.logged', { label: decision.label }));
     emit();
+  }
+
+  /**
+   * The intensity decision for one habit, from its own log and the profile's
+   * numbers. The card and the detail screen both read this, so they can never
+   * disagree about where the target stands.
+   */
+  function habitIntensity(habitId) {
+    const habit = state.habits.find((h) => h.id === habitId);
+    if (!habit) return null;
+    const log = state.events.filter((e) => e.habitId === habitId).map((e) => ({
+      date: e.date,
+      amount: Number.isFinite(e.value) ? e.value : null,
+      ticked: e.status === 'done',
+      offDay: e.off === true || e.status === 'off',
+    }));
+    return evaluateIntensity({
+      habit,
+      log,
+      profile: { ...state.profile, examWindows: examsFromProfile(state.profile).map((exam) => ({ from: exam.date, to: exam.date })) },
+      today: state.today,
+      habitMinutesUsed: habitMinutesToday(),
+    });
+  }
+
+  /** Minutes the day's habits already claim, for the plan-fits gate. */
+  function habitMinutesToday() {
+    let total = 0;
+    for (const habit of state.habits) {
+      if (habit.pausedAt || habit.archivedAt) continue;
+      const minutes = Number(habit.minutesPerUnit);
+      if (!Number.isFinite(minutes)) continue;
+      total += Math.round(currentTarget(habit) * minutes);
+    }
+    return total;
+  }
+
+  /** Write a rise, drop or restart onto the habit. */
+  async function applyHabitIntensity(habitId) {
+    const habit = state.habits.find((h) => h.id === habitId);
+    const decision = habitIntensity(habitId);
+    if (!habit || !decision) return null;
+    const next = applyIntensityChange(habit, decision, state.today);
+    if (!next) return null;
+    state.habits = state.habits.map((h) => (h.id === habitId ? next : h));
+    await store.putHabits(state.habits);
+    const message = intensityMessage({ ...decision, unit: habit.unit });
+    if (message) toast(T(message.key, message.vars));
+    emit();
+    return next;
+  }
+
+  /** A level the person picked themselves. It wins, and holds rises for a fortnight. */
+  async function setHabitStep(habitId, step) {
+    const habit = state.habits.find((h) => h.id === habitId);
+    if (!habit) return null;
+    const next = applyManualStep(habit, step, state.today);
+    if (!next) return habit;
+    state.habits = state.habits.map((h) => (h.id === habitId ? next : h));
+    await store.putHabits(state.habits);
+    emit();
+    return next;
+  }
+
+  /** Undo the last automatic change while its seven days are open. */
+  async function undoHabitIntensity(habitId) {
+    const habit = state.habits.find((h) => h.id === habitId);
+    if (!habit || !undoableChange(habit, state.today)) return null;
+    const next = undoIntensityChange(habit, state.today);
+    state.habits = state.habits.map((h) => (h.id === habitId ? next : h));
+    await store.putHabits(state.habits);
+    toast(T('intensity.undone'));
+    emit();
+    return next;
   }
 
   async function addHabit(draft) {
@@ -1649,6 +1727,10 @@ export function createApp(env) {
     gaps,
     insights,
     habitDecisions,
+    habitIntensity,
+    applyHabitIntensity,
+    setHabitStep,
+    undoHabitIntensity,
     habitHistory,
     journalFor,
     journalEntries,
