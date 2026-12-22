@@ -8,10 +8,13 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import androidx.core.app.NotificationManagerCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -38,7 +41,42 @@ class NotificationsBridge(
 ) {
     companion object {
         const val TAG = "DAYFLOW-NOTIFY"
-        const val CHANNEL_ID = "dayflow-reminders"
+        const val CHANNEL_ID = "reminders_v1"
+        const val EXTRA_REMINDER_KIND = "reminderKind"
+        /** Every channel the app owns, so the settings card can report muted ones. */
+        val CHANNELS = listOf("reminders_v1", "habits_v1", "daily_plan_v1", "weekly_review_v1", "misc_v1")
+
+        /** Which channel a reminder kind posts on. */
+        fun channelFor(kind: String?): String = when (kind) {
+            "habit" -> "habits_v1"
+            "plan" -> "daily_plan_v1"
+            "review" -> "weekly_review_v1"
+            else -> "reminders_v1"
+        }
+
+        /**
+         * Create every channel once. A notification on a channel that does not
+         * exist is silently dropped on API 26+, so this runs before anything posts.
+         */
+        fun ensureChannels(context: Context) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            val names = mapOf(
+                "reminders_v1" to "DAYFLOW reminders",
+                "habits_v1" to "Habit reminders",
+                "daily_plan_v1" to "Day plan",
+                "weekly_review_v1" to "Weekly summary",
+                "misc_v1" to "Other"
+            )
+            for ((id, name) in names) {
+                if (manager.getNotificationChannel(id) != null) continue
+                val channel = NotificationChannel(id, name, NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "Reminders from your routine. Everything stays on this phone."
+                    enableVibration(true)
+                }
+                manager.createNotificationChannel(channel)
+            }
+        }
         const val PREFS = "dayflow-reminders"
         const val KEY_CONFIG = "config"
         const val EXTRA_REMINDER_ID = "reminderId"
@@ -82,12 +120,35 @@ class NotificationsBridge(
             emit("permission", JSONObject(state()))
             return
         }
-        activity.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), PERMISSION_REQUEST)
+        // requestPermissions from the WebView bridge thread is dropped without a
+        // dialog, which makes the button look dead.
+        activity.runOnUiThread {
+            try {
+                activity.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), PERMISSION_REQUEST)
+            } catch (error: Exception) {
+                Log.w(TAG, "permission request failed", error)
+            }
+        }
     }
 
     /** Called from MainActivity.onRequestPermissionsResult. */
     fun onPermissionResult() {
+        val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        prefs.edit().putBoolean("permissionDenied", !granted).apply()
         ensureChannel()
+        // A grant is the moment to arm everything again: nothing could be
+        // scheduled while the permission was missing.
+        if (granted) {
+            val config = prefs.getString(KEY_CONFIG, null)
+            if (!config.isNullOrBlank()) {
+                try {
+                    ReminderScheduler.rescheduleAll(activity, config)
+                } catch (error: Exception) {
+                    Log.w(TAG, "re-arm after grant failed", error)
+                }
+            }
+        }
         emit("permission", JSONObject(state()))
     }
 
@@ -225,15 +286,74 @@ class NotificationsBridge(
         return hour * 60 + minute
     }
 
-    fun ensureChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val manager = activity.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-        val channel = NotificationChannel(CHANNEL_ID, "DAYFLOW reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "Check-in and habit reminders from your routine."
-            enableVibration(true)
+    fun ensureChannel() = ensureChannels(activity)
+
+    /**
+     * Everything the settings card says, straight from the phone: the permission,
+     * whether notifications are on at all, which channels are muted, exact timing,
+     * how many alarms are armed, and the brand (some brands stop alarms).
+     */
+    @JavascriptInterface
+    fun notificationState(): String {
+        val compat = NotificationManagerCompat.from(activity)
+        val manager = activity.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        val muted = JSONArray()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager != null) {
+            for (id in CHANNELS) {
+                if (manager.getNotificationChannel(id)?.importance == NotificationManager.IMPORTANCE_NONE) muted.put(id)
+            }
         }
-        manager.createNotificationChannel(channel)
+        val permission = when {
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> "granted"
+            activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED -> "granted"
+            prefs.getBoolean("permissionDenied", false) -> "denied"
+            else -> "not-asked"
+        }
+        return JSONObject()
+            .put("permission", permission)
+            .put("enabled", compat.areNotificationsEnabled())
+            .put("channels", muted)
+            .put("exact", canExact())
+            .put("scheduled", scheduledCount())
+            .put("brand", Build.MANUFACTURER ?: "")
+            .put("platform", Build.VERSION.SDK_INT)
+            .toString()
+    }
+
+    /** The phone's notification settings for this app; the way back after a refusal. */
+    @JavascriptInterface
+    fun openNotificationSettings(): Boolean = try {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + activity.packageName))
+        }
+        activity.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (error: Exception) {
+        Log.w(TAG, "notification settings did not open", error)
+        false
+    }
+
+    /** The app's own settings page, where every OEM hides its battery switch. */
+    @JavascriptInterface
+    fun openBatterySettings(): Boolean = try {
+        activity.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + activity.packageName))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        true
+    } catch (error: Exception) {
+        Log.w(TAG, "app settings did not open", error)
+        false
+    }
+
+    /** Prove delivery: one notification after a few seconds, on the reminder channel. */
+    @JavascriptInterface
+    fun sendTestNotification(seconds: Int) {
+        ensureChannel()
+        val delay = seconds.coerceIn(1, 60) * 1000L
+        scheduleOne("test-notification", "DAYFLOW test", "home", System.currentTimeMillis() + delay)
     }
 
     private fun emit(method: String, payload: JSONObject) {

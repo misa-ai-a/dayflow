@@ -58,6 +58,14 @@ export function clearDraft(date) {
   drafts.delete(date);
 }
 
+/**
+ * Home is the plan and the day's question. Nothing else earns a card here: the
+ * hero, the check-in bar, the goal summary, the journal prompt and the energy
+ * scale all live where they belong (Plan, Journal, Settings), so the screen
+ * answers one thing - what today is and what is being asked right now.
+ */
+const FOCUS_HOME = true;
+
 export function renderHome(ctx) {
   const { app, state, T } = ctx;
   const date = state.selectedDate;
@@ -193,7 +201,7 @@ export function renderHome(ctx) {
     }
   }
   hero.append(actions);
-  if (!askPlan) colWide.append(hero);
+  if (!FOCUS_HOME) colWide.append(hero);
 
   // ---- check-in as a compact bar ----------------------------------------
   // The button below already says it: no repeated aside label.
@@ -227,7 +235,8 @@ export function renderHome(ctx) {
   // rows all say the same thing. Priorities are picked in the check-in; this
   // is the plan that came out of it.
   const stillOpen = day.blocks.filter((b) => b.status !== 'done' && b.status !== 'skipped' && (!next || b.id !== next.id));
-  const pending = stillOpen.slice(0, 4);
+  // The plan is the screen now, so it is the whole day, not a teaser of four.
+  const pending = stillOpen;
   const priorities = Surface(T('home.planTitle'), { aside: pending.length ? String(pending.length) : '' });
   if (!pending.length && askPlan) {
     priorities.append(h('p', { class: 'muted', text: T('home.planEmpty') }));
@@ -239,15 +248,15 @@ export function renderHome(ctx) {
     const list = h('div', { class: 'timeline' });
     for (const block of pending) list.append(blockRow(ctx, block));
     priorities.append(list);
-    if (stillOpen.length > pending.length) {
-      priorities.append(h('p', { class: 'small dim', text: T('home.planMore', { n: stillOpen.length - pending.length }) }));
-    }
+    // The way to change the plan sits with the plan, not behind a tab.
+    priorities.append(Button(T('checkin.rebuild'), () => openCheckinSheet(ctx), { small: true, kind: 'ghost' }));
   }
 
   // Order under the hero comes from the first question's answers.
   const lead = renderGoalLead(ctx, day, next);
   const sections = { goal: lead, priorities, checkin };
-  for (const key of homeOrder(state.profile.intent)) {
+  const order = FOCUS_HOME ? ['priorities'] : homeOrder(state.profile.intent);
+  for (const key of order) {
     if (key === 'checkin' && askPlan) continue;
     const section = sections[key];
     if (section) colWide.append(section);
@@ -255,12 +264,12 @@ export function renderHome(ctx) {
   // The missing-days nag never outranks the work: it follows the priorities.
   if (gapBanner) colWide.append(gapBanner);
 
-  if (state.prefs.tracking.journal) colWide.append(renderJournalEntry(ctx, date));
+  if (!FOCUS_HOME && state.prefs.tracking.journal) colWide.append(renderJournalEntry(ctx, date));
 
   // ---- side -------------------------------------------------------------
 
   // One question on screen at a time: while the card is asking, the scale waits.
-  if (state.prefs.tracking.energy && !ask) {
+  if (!FOCUS_HOME && state.prefs.tracking.energy && !ask) {
     const energy = Surface(T('home.energySample'));
     // A scale you can hit with a thumb: five across, two rows, never a line of
     // ten tiny numbers.
@@ -276,7 +285,7 @@ export function renderHome(ctx) {
 
   const wake = app.wakeReview();
   if (wake.change || wake.held) {
-    const card = Surface(T('settings.recovery'));
+    const card = Surface(T('home.wakeCard'));
     if (wake.change) {
       card.append(h('p', { text: T('ui.wakeStep', { from: wake.change.from, to: wake.change.to }) }));
       card.append(Button(T('habits.accept'), () => app.acceptWakeStep(), { small: true, kind: 'primary' }));
@@ -298,7 +307,7 @@ export function renderHome(ctx) {
 
 
   const insights = app.insights();
-  if (state.prefs.widgetVisibility.insights && insights.skips.length) {
+  if (!FOCUS_HOME && state.prefs.widgetVisibility.insights && insights.skips.length) {
     const card = Surface(T('insights.title'));
     for (const suggestion of insights.skips.slice(0, 2)) {
       card.append(h('p', { class: 'small', text: T('insights.skips', { count: suggestion.skipped, label: suggestion.taskKey }) }));

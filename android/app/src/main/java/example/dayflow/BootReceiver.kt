@@ -25,7 +25,12 @@ class BootReceiver : BroadcastReceiver() {
         // Without this the app never comes back after a restart on those phones.
         val quickBoot = action == "android.intent.action.QUICKBOOT_POWERON" ||
             action == "com.htc.intent.action.QUICKBOOT_POWERON"
-        if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED && !quickBoot) return
+        // A clock or time-zone change leaves every alarm at the wrong hour, and
+        // exact-alarm permission being granted is the moment to arm them again.
+        val retime = action == Intent.ACTION_TIME_CHANGED ||
+            action == Intent.ACTION_TIMEZONE_CHANGED ||
+            action == "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
+        if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED && !quickBoot && !retime) return
         try {
             replayReminders(context, action)
             restartSteps(context, action)

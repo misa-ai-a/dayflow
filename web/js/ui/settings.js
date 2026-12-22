@@ -1,6 +1,7 @@
 /** Settings: profile, goals, tracking, appearance, reminders, backup, privacy, diagnostics. */
 import { h } from './dom.js';
 import { trackerList, trackerOn, trackerName, trackerNote } from '../core/trackers.js';
+import { alertHealth, requestAlertPermission, openAlertSettings, sendTestNotification, batteryAdvice, openBatterySettings } from '../core/notify.js';
 import { ALERT_CAP, applyNotifications, notificationSpec, alertBridge, alertPermission, alertPlan, reminderTimes } from '../core/notify.js';
 import { Surface, PageHeader, Button, Chip, Alert, TextField, NumberField, TimeField, SelectField, Sheet, EmptyState, confirmSheet } from './components.js';
 import { humanDuration, hoursText, formatClock } from '../core/time.js';
@@ -515,6 +516,54 @@ export function renderSettings(ctx) {
   }
   reminders.append(h('p', { class: 'field-label', text: T('settings.howMany') }), volumeRow);
   reminders.append(h('p', { class: 'small dim', text: T('settings.staysHere') }));
+
+  // What the phone will actually do, in its own words: permission, exact timing,
+  // muted channels, and a button that proves delivery on the spot.
+  const health = alertHealth();
+  if (health.available) {
+    const status = h('div', { class: 'stack' });
+    const line = h('p', { class: 'small', text: '' });
+    const paintStatus = (state) => {
+      const bits = [T('settings.notifyPermission') + ': ' + T('notify.permission.' + (state.permission || 'unknown'))];
+      bits.push(T('settings.notifyExact') + ': ' + T('notify.exact.' + (state.exactAlarms || 'unknown')));
+      if (state.muted && state.muted.length) bits.push(T('settings.notifyMuted', { n: state.muted.length }));
+      bits.push(T('settings.notifyScheduled', { n: state.scheduled || 0 }));
+      line.textContent = bits.join(' · ');
+    };
+    paintStatus(health);
+    status.append(line);
+    const row = h('div', { class: 'row-flex' });
+    if (health.permission !== 'granted') {
+      row.append(Button(T('settings.notifyAllow'), () => {
+        if (!requestAlertPermission()) app.toast(T('settings.notifyNoBridge'), { kind: 'error' });
+      }, { small: true, kind: 'primary' }));
+      row.append(Button(T('settings.notifyOpen'), () => {
+        if (!openAlertSettings()) app.toast(T('settings.notifyNoBridge'), { kind: 'error' });
+      }, { small: true, kind: 'ghost' }));
+    } else {
+      row.append(Button(T('settings.notifyTest'), () => {
+        if (sendTestNotification(10)) app.toast(T('settings.notifyTestSent'));
+        else app.toast(T('settings.notifyNoBridge'), { kind: 'error' });
+      }, { small: true, kind: 'ghost' }));
+      row.append(Button(T('settings.notifyOpen'), () => openAlertSettings(), { small: true, kind: 'ghost' }));
+    }
+    status.append(row);
+
+    // Battery saver, only on the phones that actually stop alarms. The switch is
+    // named for the brand, because "check battery settings" sends nobody anywhere.
+    const advice = batteryAdvice(health.brand);
+    if (advice) {
+      const card = h('div', { class: 'stack' });
+      card.append(h('p', { class: 'field-label', text: T('settings.alertBatteryTitle') + ' · ' + advice.name }));
+      card.append(h('p', { class: 'small', text: T('settings.alertBatteryBody', { brand: advice.name }) }));
+      card.append(h('p', { class: 'small dim', text: T('settings.alertBatteryWhere') + ': ' + advice.path }));
+      card.append(Button(T('settings.alertBatteryOpen'), () => {
+        if (!openBatterySettings()) app.toast(T('settings.notifyNoBridge'), { kind: 'error' });
+      }, { small: true, kind: 'ghost' }));
+      status.append(card);
+    }
+    reminders.append(status);
+  }
   wide.append(reminders);
 
   // backup

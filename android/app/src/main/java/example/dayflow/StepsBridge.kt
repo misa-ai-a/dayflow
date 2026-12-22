@@ -157,7 +157,8 @@ class StepsBridge(
         // The listener registered before the grant may be dead: register again.
         if (StepsStore.hasPermission(activity)) {
             try {
-                if (!registered) register()
+                // peek() re-registers for a few seconds and refreshes the store.
+                peek()
                 peek()
             } catch (error: Exception) {
                 lastError = "listen: " + (error.message ?: "failed")

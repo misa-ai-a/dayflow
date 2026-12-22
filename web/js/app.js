@@ -242,7 +242,6 @@ async function boot() {
   });
   try { await app.ensureHabits(); } catch (error) { /* library loads on the Habits tab */ }
 
-  // Preview / QA hooks: only active when explicitly asked for in the URL.
   const params = new URLSearchParams(location.search);
   if (params.get('theme')) await app.setTheme(params.get('theme'));
   if (params.get('surface')) await app.setSurface(params.get('surface'));

@@ -21,6 +21,9 @@ class ReminderReceiver : BroadcastReceiver() {
         val id = intent.getStringExtra(NotificationsBridge.EXTRA_REMINDER_ID) ?: return
         val label = intent.getStringExtra(NotificationsBridge.EXTRA_REMINDER_LABEL) ?: "DAYFLOW"
         val route = intent.getStringExtra(NotificationsBridge.EXTRA_ROUTE) ?: "home"
+        // The kind picks the channel, so the person can mute habits without
+        // losing the morning brief.
+        val kind = intent.getStringExtra(NotificationsBridge.EXTRA_REMINDER_KIND) ?: kindOf(id)
         val prefs = context.getSharedPreferences(NotificationsBridge.PREFS, Context.MODE_PRIVATE)
         val config = JSONObject(prefs.getString(NotificationsBridge.KEY_CONFIG, "{}") ?: "{}")
 
@@ -30,13 +33,23 @@ class ReminderReceiver : BroadcastReceiver() {
         if (inQuietHours(nowMinutes, config.optString("quietFrom", "22:00"), config.optString("quietTo", "07:00"))) {
             Log.i(NotificationsBridge.TAG, "dropped $id: quiet hours")
         } else {
-            post(context, id, label, route)
+            post(context, id, label, route, kind)
         }
-        reschedule(context, config, id, label, route)
+        reschedule(context, config, id, label, route, kind)
     }
 
-    private fun post(context: Context, id: String, label: String, route: String) {
+    /** Old alarms carry no kind extra; the id still says what they are. */
+    private fun kindOf(id: String): String = when {
+        id.startsWith("habit") -> "habit"
+        id.startsWith("morning") || id.startsWith("soon-") || id.startsWith("missed-") -> "plan"
+        id.startsWith("weekly") -> "review"
+        else -> "reminder"
+    }
+
+    private fun post(context: Context, id: String, label: String, route: String, kind: String) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val channel = NotificationsBridge.channelFor(kind)
+        NotificationsBridge.ensureChannels(context)
         val open = Intent(context, MainActivity::class.java)
             .putExtra(NotificationsBridge.EXTRA_ROUTE, route)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -46,11 +59,11 @@ class ReminderReceiver : BroadcastReceiver() {
             open,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notification = NotificationCompat.Builder(context, NotificationsBridge.CHANNEL_ID)
+        val notification = NotificationCompat.Builder(context, channel)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(label)
             .setContentText(textFor(id))
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(if (kind == "habit") NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .setContentIntent(pending)
             .build()
@@ -69,7 +82,7 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 
     /** The next day's alarm for this same reminder. */
-    private fun reschedule(context: Context, config: JSONObject, id: String, label: String, route: String) {
+    private fun reschedule(context: Context, config: JSONObject, id: String, label: String, route: String, kind: String) {
         val reminders = config.optJSONArray("reminders") ?: return
         for (i in 0 until reminders.length()) {
             val reminder = reminders.optJSONObject(i) ?: continue
@@ -88,6 +101,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 .putExtra(NotificationsBridge.EXTRA_REMINDER_ID, id)
                 .putExtra(NotificationsBridge.EXTRA_REMINDER_LABEL, label)
                 .putExtra(NotificationsBridge.EXTRA_ROUTE, route)
+                .putExtra(NotificationsBridge.EXTRA_REMINDER_KIND, kind)
             val pending = PendingIntent.getBroadcast(
                 context,
                 id.hashCode(),

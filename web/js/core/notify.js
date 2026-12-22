@@ -249,12 +249,110 @@ export function applyNotifications(prefs, locale = 'en', plan = null) {
   }
 }
 
+/**
+ * Everything the notifications card has to tell the truth about: whether the
+ * phone will show anything at all, whether timing is exact, and how many alarms
+ * are actually set. Reads the alerts bridge; no bridge means the web build,
+ * where none of this exists.
+ */
+export function alertHealth() {
+  const bridge = alertBridge();
+  if (!bridge) return { available: false, permission: 'unknown', exactAlarms: 'unknown', muted: [], scheduled: 0, platform: 'web' };
+  const base = alertPermission();
+  let muted = [];
+  let scheduled = 0;
+  let brand = '';
+  try {
+    if (typeof bridge.notificationState === 'function') {
+      const raw = bridge.notificationState();
+      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (parsed) {
+        muted = Array.isArray(parsed.channels) ? parsed.channels : [];
+        scheduled = Number(parsed.scheduled) || 0;
+        brand = typeof parsed.brand === 'string' ? parsed.brand : '';
+      }
+    }
+  } catch (error) { /* the card says "unknown" rather than guessing */ }
+  return {
+    available: true,
+    permission: base.permission || 'unknown',
+    exactAlarms: base.exactAlarms || 'unknown',
+    muted,
+    scheduled,
+    brand,
+    platform: base.platform || 'android',
+  };
+}
+
+/**
+ * Phones whose battery saver stops alarms. Not a list of complaints: each entry
+ * is the one switch that has to be turned off for a reminder to arrive, in the
+ * phone's own words, so the card can name it instead of saying "check battery".
+ */
+const BATTERY_SAVER = Object.freeze({
+  xiaomi: { name: 'Xiaomi', key: 'miui', path: 'Battery saver > App battery saver > DAYFLOW > No restrictions, plus Autostart on' },
+  redmi: { name: 'Redmi', key: 'miui', path: 'Battery saver > App battery saver > DAYFLOW > No restrictions, plus Autostart on' },
+  poco: { name: 'POCO', key: 'miui', path: 'Battery saver > App battery saver > DAYFLOW > No restrictions, plus Autostart on' },
+  samsung: { name: 'Samsung', key: 'oneui', path: 'Battery > Background usage limits > Never sleeping apps > add DAYFLOW' },
+  oppo: { name: 'Oppo', key: 'coloros', path: 'Battery > App battery management > DAYFLOW > Allow background activity' },
+  realme: { name: 'Realme', key: 'coloros', path: 'Battery > App battery management > DAYFLOW > Allow background activity' },
+  oneplus: { name: 'OnePlus', key: 'coloros', path: 'Battery > App battery management > DAYFLOW > Allow background activity' },
+  vivo: { name: 'Vivo', key: 'funtouch', path: 'Battery > Background power consumption management > DAYFLOW > Allow' },
+  iqoo: { name: 'iQOO', key: 'funtouch', path: 'Battery > Background power consumption management > DAYFLOW > Allow' },
+  infinix: { name: 'Infinix', key: 'funtouch', path: 'Battery > Background power consumption management > DAYFLOW > Allow' },
+  tecno: { name: 'Tecno', key: 'funtouch', path: 'Battery > Background power consumption management > DAYFLOW > Allow' },
+  nothing: { name: 'Nothing', key: 'stock', path: 'Apps > DAYFLOW > Battery > Unrestricted' },
+  motorola: { name: 'Motorola', key: 'stock', path: 'Apps > DAYFLOW > Battery > Unrestricted' },
+  google: { name: 'Google', key: 'stock', path: 'Apps > DAYFLOW > Battery > Unrestricted' },
+});
+
+/** The battery-saver advice for this phone, or null when the phone keeps alarms. */
+export function batteryAdvice(brand) {
+  const key = String(brand || '').trim().toLowerCase().split(/[\s_-]+/)[0];
+  return BATTERY_SAVER[key] || null;
+}
+
+/** This phone's app settings page, where the battery switch lives. */
+export function openBatterySettings() {
+  const bridge = alertBridge();
+  if (!bridge) return false;
+  try {
+    if (typeof bridge.openBatterySettings === 'function') return bridge.openBatterySettings() === true;
+    if (typeof bridge.openNotificationSettings === 'function') return bridge.openNotificationSettings() === true;
+    return false;
+  } catch (error) { return false; }
+}
+
+/** Ask the phone for the notification permission. No-op below API 33. */
+export function requestAlertPermission() {
+  const bridge = alertBridge();
+  if (!bridge || typeof bridge.requestPermission !== 'function') return false;
+  try { bridge.requestPermission(); return true; } catch (error) { return false; }
+}
+
+/** The phone's notification settings for this app. */
+export function openAlertSettings() {
+  const bridge = alertBridge();
+  if (!bridge || typeof bridge.openNotificationSettings !== 'function') return false;
+  try { return bridge.openNotificationSettings() === true; } catch (error) { return false; }
+}
+
+/** Prove delivery: one notification after a few seconds. */
+export function sendTestNotification(seconds = 10) {
+  const bridge = alertBridge();
+  if (!bridge || typeof bridge.testNotification !== 'function') return false;
+  try { bridge.testNotification(seconds); return true; } catch (error) { return false; }
+}
+
 /** { permission, exactAlarms, platform } from native, or a safe default. */
 export function alertPermission() {
   const bridge = alertBridge();
   if (!bridge || typeof bridge.permissionState !== 'function') return { permission: 'unknown', exactAlarms: 'unknown', platform: 'web' };
   try {
-    return bridge.permissionState() || { permission: 'unknown', exactAlarms: 'unknown', platform: 'android' };
+    // A JavascriptInterface returns a JSON string, not an object.
+    const raw = bridge.permissionState();
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return parsed || { permission: 'unknown', exactAlarms: 'unknown', platform: 'android' };
   } catch (error) {
     return { permission: 'unknown', exactAlarms: 'unknown', platform: 'android' };
   }

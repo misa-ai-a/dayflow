@@ -11,6 +11,7 @@ import { examsFromProfile } from './core/examplan.js';
 import { rampState, studyPlanFor } from './core/ramp.js';
 import { durationFor } from './core/timing.js';
 import { labelFor } from './core/i18n.js';
+import { varyLabels } from './core/labels.js';
 import { iconState, setIcon } from './core/icon.js';
 import { inferType, kindForType } from './core/tasktype.js';
 import { learnProposals, proposalQuestion, changedThisWeek, weekKey, alreadyAnswered } from './core/learn.js';
@@ -778,7 +779,9 @@ export function createApp(env) {
       }
       joined.push({ ...block });
     }
-    next.blocks = joined;
+    // The screen should not repeat one word five times: the kind stays, the
+    // name on the row moves through the words a person uses for that work.
+    next.blocks = varyLabels(joined);
 
     // A long sitting gets a short break marker after it when the day leaves
     // room. It is a marker, not a timer: nothing is forced, nothing is scored.
