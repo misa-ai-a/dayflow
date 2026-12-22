@@ -49,7 +49,10 @@ export function renderPlan(ctx) {
   const weekStart = addDays(date, -((weekdayOf(date) + 6) % 7));
   const weekEnd = addDays(weekStart, 6);
   const weekCount = Array.from({ length: 7 }, (_, i) => (state.days[addDays(weekStart, i)] || {}).blocks || []);
-  const weekBlocks = weekCount.reduce((sum, list) => sum + list.length, 0);
+  // Breaks are markers, not blocks: the week count has to match the count the
+  // timeline and Home show, so they are counted the same way everywhere.
+  const realBlocks = (list) => list.filter((b) => b.kind !== 'break').length;
+  const weekBlocks = weekCount.reduce((sum, list) => sum + realBlocks(list), 0);
   const week = Surface('This week', { aside: shortRange(weekStart, weekEnd) });
   const grid = h('div', { class: 'week-grid' });
   for (let i = 0; i < 7; i += 1) {

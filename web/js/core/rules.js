@@ -20,6 +20,8 @@ export const RULE_VERSION = '1.0.1';
 /** A block shorter than this is not a plan: it is a fragment. */
 export const MIN_BLOCK = 15;
 export const MAX_BLOCK = 60;
+// Nothing in a day should sit empty for longer than this.
+export const MAX_GAP = 120;
 
 export const REASON = Object.freeze({
   SLEEP_HOLD: 'SLEEP_HOLD',
@@ -29,6 +31,7 @@ export const REASON = Object.freeze({
   PORTABLE_ONLY: 'PORTABLE_ONLY',
   MICRO_FIT: 'MICRO_FIT',
   LOW_ENERGY: 'LOW_ENERGY',
+  GAP_FILL: 'GAP_FILL',
   NO_WINDOW: 'NO_WINDOW',
   USER_EDIT: 'USER_EDIT',
 });
@@ -470,6 +473,52 @@ export function planDay(input) {
   const placedMinutes = placed.reduce((sum, b) => sum + duration(b), 0);
   const windowMinutes = windows.reduce((sum, w) => sum + duration(w), 0);
 
+  // Two hours of nothing is not a plan: it is a hole where the day used to be.
+  // Whatever the role calls useful - a practice set, reading, a walk, the work
+  // itself - goes into a hole this size, until no hole is longer than two hours.
+  const fillers = Array.isArray(input.fillers) ? input.fillers.filter((f) => f && f.label) : [];
+  if (fillers.length) {
+    let fillerIndex = 0;
+    let guard = 0;
+    while (guard < 24) {
+      guard += 1;
+      free.sort((a, b) => a.start - b.start);
+      const gap = free.find((g) => g.end - g.start > MAX_GAP);
+      if (!gap) break;
+      const filler = fillers[fillerIndex % fillers.length];
+      fillerIndex += 1;
+      // Never fill a stretch that has already gone by: what is past is past.
+      const start = Math.max(gap.start, now);
+      const available = gap.end - start;
+      if (available < MIN_BLOCK) {
+        free.splice(free.indexOf(gap), 1);
+        continue;
+      }
+      const length = Math.max(MIN_BLOCK, Math.min(MAX_BLOCK, available - MAX_GAP + MIN_BLOCK));
+      const block = {
+        id: 'fill-' + guard,
+        label: filler.label,
+        kind: filler.kind || 'optional',
+        minutes: Math.min(length, available),
+        start,
+        end: start + Math.min(length, available),
+        startLabel: formatClock(start),
+        endLabel: formatClock(start + Math.min(length, available)),
+        tier: TIER.OPTIONAL,
+        locked: false,
+        reason: REASON.GAP_FILL,
+        date: dateKey,
+        filled: true,
+      };
+      if (block.minutes < MIN_BLOCK) break;
+      placed.push(block);
+      const next = [];
+      if (start > gap.start) next.push({ start: gap.start, end: start });
+      if (block.end < gap.end) next.push({ start: block.end, end: gap.end });
+      free.splice(free.indexOf(gap), 1, ...next.filter((g) => g.end - g.start > 0));
+    }
+  }
+
   return {
     placed,
     unplaced,
@@ -495,6 +544,7 @@ export const REASON_TEXT = Object.freeze({
   PORTABLE_ONLY: 'Needs more than a phone-sized window while travelling.',
   MICRO_FIT: 'Shortened to the smallest useful version.',
   LOW_ENERGY: 'Not today - low energy day.',
+  GAP_FILL: 'Added to fill a long empty stretch.',
   NO_WINDOW: 'No window is long enough today.',
   USER_EDIT: 'You changed this yourself.',
 });

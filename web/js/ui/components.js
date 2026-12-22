@@ -303,9 +303,27 @@ export function RowMenu(block, items, labels) {
       item.addEventListener('click', () => { close(); action(); });
       menu.append(item);
     }
-    wrap.append(menu);
+    // The menu belongs to the whole screen, not to the card it sits in: inside
+    // the card it was clipped by the next card and its items could not be
+    // tapped. Fixed position, placed from the trigger, flipped when the room
+    // below is not enough.
+    document.body.append(menu);
+    const rect = trigger.getBoundingClientRect();
+    menu.style.position = 'fixed';
+    menu.style.left = 'auto';
+    menu.style.right = Math.max(8, window.innerWidth - rect.right) + 'px';
+    const height = menu.offsetHeight || 0;
+    const below = window.innerHeight - rect.bottom - 8;
+    if (height && below < height) {
+      menu.style.top = Math.max(8, rect.top - height - 6) + 'px';
+      menu.classList.add('menu-up');
+    } else {
+      menu.style.top = rect.bottom + 6 + 'px';
+    }
     trigger.setAttribute('aria-expanded', 'true');
     document.addEventListener('click', outside, true);
+    window.addEventListener('scroll', close, { once: true, passive: true });
+    window.addEventListener('resize', close, { once: true });
   });
   trigger.addEventListener('keydown', (event) => { if (event.key === 'Escape') close(); });
   wrap.append(trigger);

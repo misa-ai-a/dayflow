@@ -376,6 +376,34 @@ export function createApp(env) {
     return out;
   }
 
+  /**
+   * What fills a long empty stretch for this role. A student practices, a job
+   * has work to do, a home has its own work, and anyone can read or walk.
+   */
+  function fillersFor(roles) {
+    const list = Array.isArray(roles) ? roles : [];
+    if (list.includes('student')) return [
+      { label: 'Practice', kind: 'practice' },
+      { label: 'Reading', kind: 'optional' },
+      { label: 'Revision', kind: 'revision' },
+    ];
+    if (list.includes('working') || list.includes('business') || list.includes('mixed')) return [
+      { label: 'Deep work', kind: 'focus' },
+      { label: 'Reading', kind: 'optional' },
+      { label: 'Walk or stretch', kind: 'movement' },
+    ];
+    if (list.includes('homemaker')) return [
+      { label: 'Ghar ka kaam', kind: 'essential' },
+      { label: 'Reading', kind: 'optional' },
+      { label: 'Walk or stretch', kind: 'movement' },
+    ];
+    return [
+      { label: 'Practice', kind: 'practice' },
+      { label: 'Reading', kind: 'optional' },
+      { label: 'Walk or stretch', kind: 'movement' },
+    ];
+  }
+
   function tasksFor(input) {
     const built = buildDayForRoles(state.profile.roles || [], {
       date: input.date,
@@ -395,6 +423,7 @@ export function createApp(env) {
       exams: examsFromProfile(state.profile),
       coaching: (state.profile.goalDetail || {}).coaching || null,
       habits: habitBlocks(),
+      fillers: fillersFor(state.profile.roles || []),
     });
     const bed = input.bed || (state.profile.goalDetail && state.profile.goalDetail.sleepTarget) || state.profile.bed;
     return {
@@ -431,6 +460,8 @@ export function createApp(env) {
       windows: input.from && input.until ? [{ start: input.from, end: input.until }] : undefined,
       locks,
       completed,
+      // Long empty stretches get the role's own useful work, not a blank row.
+      fillers: fillersFor(state.profile.roles || []),
       // What is already done today is not planned again: a walk that happened
       // at seven does not reappear at noon.
       tasks: filterByEffort(built.tasks, effort)
@@ -506,7 +537,11 @@ export function createApp(env) {
       // sitting. Past an hour it reads as a wall and people leave it, so the
       // second block keeps its own row and the break marker stays.
       const MAX_JOINED = 60;
+      // Only the same kind with the same name joins. A class recall and the
+      // evening revision are both "recall", and joining them hid the revision
+      // inside another row: the plan showed 40 minutes of one thing.
       const joinable = prev && prev.kind === block.kind && (block.kind === 'study' || block.kind === 'recall')
+        && String(prev.label || '') === String(block.label || '')
         && block.status !== 'done' && prev.status !== 'done'
         && (block.start || 0) - (prev.end || 0) <= 20
         && (Math.max(prev.end, block.end) - prev.start) <= MAX_JOINED;

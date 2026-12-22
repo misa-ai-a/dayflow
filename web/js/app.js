@@ -156,7 +156,10 @@ function render() {
   renderTabs(state);
   // Nobody should have to hunt for the plan: with no plan for today, the flow
   // that builds one opens itself, once per day.
-  if (state.view === 'home' && planMissing(state) && planPromptDate !== state.today
+  // A gap is named, never punished with a sheet in the face: after two days
+  // away the person taps for their plan instead of having it opened on them.
+  const awayDays = typeof app.daysAway === 'function' ? app.daysAway() : 0;
+  if (state.view === 'home' && planMissing(state) && planPromptDate !== state.today && awayDays < 2
       && !document.querySelector('dialog.sheet[open]')) {
     planPromptDate = state.today;
     window.requestAnimationFrame(() => {

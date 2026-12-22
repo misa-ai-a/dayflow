@@ -63,7 +63,10 @@ test('buildDayForRoles picks the right builder and always returns tasks', () => 
   assert.equal(buildDayForRoles(['homemaker']).role, 'homemaker');
   assert.equal(buildDayForRoles(['mixed']).role, 'mixed');
   assert.equal(buildDayForRoles(['custom'], { tasks: [{ id: 'a', label: 'Write', minutes: 30 }] }).role, 'custom');
-  assert.equal(buildDayForRoles([]).role, 'working');
+  // Nothing chosen yet is its own day, not a job someone never said they had.
+  assert.equal(buildDayForRoles([]).role, 'none');
+  assert.equal(buildDayForRoles(['habits']).role, 'habits');
+  assert.ok(buildDayForRoles(['habits']).tasks.length >= 5, 'a habits-only day is still a day');
   for (const roles of [['student'], ['working'], ['business'], ['homemaker'], ['mixed'], ['custom'], []]) {
     const opts = roles.includes('custom') ? { classes: 1, tasks: [{ id: 'a', label: 'Write', minutes: 30 }] } : { classes: 1 };
     assert.ok(buildDayForRoles(roles, opts).tasks.length > 0, roles.join(',') + ' has tasks');

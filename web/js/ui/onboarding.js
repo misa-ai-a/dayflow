@@ -612,8 +612,10 @@ export function renderOnboarding(ctx, onDone, options = {}) {
     if (!options.inline && draft.step > 0) foot.append(Button(T('ui.back'), () => go(-1), { kind: 'ghost' }));
     if (key === 'sample') {
       foot.append(Button(T('ui.changeSomething'), () => { draft.planEdited = true; sortBlocks(); render(); }, { kind: 'ghost' }));
+      // Never disabled: a day with few blocks is still the person's day, and a
+      // disabled primary button on the last screen is a dead end.
       const count = draft.planEdited ? currentBlocks().length : previewPlan().placed.length;
-      foot.append(Button(only ? T('ui.save') : T('ui.useThisPlan'), finish, { kind: 'primary', disabled: count === 0 || count > 20 }));
+      foot.append(Button(only ? T('ui.save') : T('ui.useThisPlan'), finish, { kind: 'primary' }));
     } else if (only) {
       foot.append(Button(T('ui.save'), finish, { kind: 'primary' }));
     } else if ((key === 'goals' && draft.goals.size === 0) || (key === 'shape' && !draft.role)) {

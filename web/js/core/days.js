@@ -25,6 +25,14 @@ export function buildWorkerDay(opts = {}) {
     ? opts.meetings
     : [{ label: 'Standup', start: '09:30', end: '10:00' }, { label: 'Team meeting', start: '11:00', end: '11:45' }];
   const locks = [];
+  // The working day itself is a lock, not a gap: nine to six is where the job
+  // is, and a plan that leaves it blank reads as four empty hours.
+  // Split around lunch: the hours are work, the half hour in the middle is not.
+  if (opts.workStart !== false) {
+    const label = opts.workLabel || 'Work';
+    locks.push({ id: 'work-hours-am', label, start: opts.workStart || '09:00', end: '12:30' });
+    locks.push({ id: 'work-hours-pm', label, start: '13:10', end: opts.workEnd || '18:00' });
+  }
   if (commute > 0) {
     locks.push({ id: 'commute-out', label: 'Commute', start: opts.commuteOut || '08:00', end: minutesLater(opts.commuteOut || '08:00', commute) });
     locks.push({ id: 'commute-back', label: 'Commute home', start: opts.commuteBack || '18:00', end: minutesLater(opts.commuteBack || '18:00', commute) });
@@ -40,7 +48,7 @@ export function buildWorkerDay(opts = {}) {
     { id: 'lunch', label: 'Lunch', kind: 'meal', minutes: 40, order: 90, notBefore: '12:30' },
     { id: 'dinner', label: 'Dinner', kind: 'meal', minutes: 40, order: 91, notBefore: '19:45' },
     { id: 'movement', label: 'Walk', kind: 'movement', minutes: 20, microMinutes: 8, order: 10, splittable: true, minChunk: 8 },
-    { id: 'shutdown', label: 'Shutdown and tomorrow', kind: 'wind-down', minutes: 10, microMinutes: 5, order: 940, droppableOnHeavy: false },
+    { id: 'shutdown', label: 'Shutdown and tomorrow', kind: 'wind-down', minutes: 15, microMinutes: 15, order: 940, droppableOnHeavy: false },
   ];
   return { tasks, locks, variant: { key: 'worker', label: 'Working day', load: 'normal' }, heavy: meetings.length >= 4, breaks: [] };
 }
@@ -57,7 +65,14 @@ export function buildBusinessDay(opts = {}) {
     { id: 'movement', label: 'Walk', kind: 'movement', minutes: 15, microMinutes: 5, order: 10, splittable: true, minChunk: 5 },
   ];
   if (opts.deadline) tasks.push({ id: 'deadline', label: opts.deadlineLabel || 'Deadline work', kind: 'essential', minutes: 90, microMinutes: 30, order: 50, deadline: opts.deadline });
-  return { tasks, locks: opts.locks || [], variant: { key: 'business', label: 'Business day', load: 'normal' }, heavy: false, breaks: [] };
+  // The business day is a long day too, split around lunch so the middle of it
+  // is not a five-hour hole on the timeline.
+  const locks = (opts.locks || []).slice();
+  if (opts.workStart !== false) {
+    locks.push({ id: 'business-hours-am', label: opts.workLabel || 'Dukaan / kaam', start: opts.workStart || '10:00', end: '13:00' });
+    locks.push({ id: 'business-hours-pm', label: opts.workLabel || 'Dukaan / kaam', start: '13:40', end: opts.workEnd || '19:30' });
+  }
+  return { tasks, locks, variant: { key: 'business', label: 'Business day', load: 'normal' }, heavy: false, breaks: [] };
 }
 
 /**
@@ -76,7 +91,13 @@ export function buildHomemakerDay(opts = {}) {
   if (opts.focusMinutes) {
     tasks.push({ id: 'focus', label: 'Interruptible focus', kind: 'essential', minutes: opts.focusMinutes, microMinutes: 10, order: 150, splittable: true, minChunk: 10 });
   }
-  return { tasks, locks: opts.locks || [], variant: { key: 'homemaker', label: 'Home day', load: 'light' }, heavy: false, breaks: [] };
+    // The home day has its own long hours; they are work, not empty time.
+  const homeLocks = (opts.locks || []).slice();
+  if (opts.workStart !== false) {
+    homeLocks.push({ id: 'homemaker-hours-am', label: 'Ghar ka kaam', start: opts.workStart || '09:30', end: '13:00' });
+    homeLocks.push({ id: 'homemaker-hours-pm', label: 'Ghar ka kaam', start: '14:30', end: opts.workEnd || '19:00' });
+  }
+return { tasks, locks: homeLocks, variant: { key: 'homemaker', label: 'Home day', load: 'light' }, heavy: false, breaks: [] };
 }
 
 /** Mixed: several calendars merged into one lock set, plus flexible work. */
@@ -113,6 +134,24 @@ export function buildDayForRoles(roles, opts = {}) {
   return withIntentSeeds(pickRoleDay(roles, opts), opts.intent);
 }
 
+/**
+ * A day for someone whose goal is not a job: habits, fitness, sleep, or nothing
+ * chosen yet. It is still a day - meals, a walk, a little reading, a habit slot
+ * and a wind-down - because a screen with no blocks is a dead end, not a plan.
+ */
+function buildLightDay(opts = {}) {
+  const tasks = [
+    { id: 'light-walk', label: 'Walk or stretch', kind: 'movement', minutes: 20, microMinutes: 10, order: 10, splittable: true, minChunk: 10, tags: ['movement'] },
+    { id: 'breakfast', label: 'Breakfast', kind: 'meal', minutes: 25, order: 5, notBefore: '07:30' },
+    { id: 'light-read', label: 'Reading', kind: 'optional', minutes: 25, microMinutes: 15, order: 300, splittable: false, minChunk: 15, notBefore: '11:00', tags: ['optional'] },
+    { id: 'lunch', label: 'Lunch', kind: 'meal', minutes: 40, order: 90, notBefore: '13:00' },
+    { id: 'light-practice', label: 'Practice', kind: 'practice', minutes: 30, microMinutes: 15, order: 420, notBefore: '16:00', tags: [] },
+    { id: 'dinner', label: 'Dinner', kind: 'meal', minutes: 40, order: 91, notBefore: '19:45' },
+    { id: 'shutdown', label: 'Shutdown and tomorrow', kind: 'wind-down', minutes: 15, microMinutes: 15, order: 940, droppableOnHeavy: false },
+  ];
+  return { tasks, locks: [], variant: { key: 'light', label: 'Light day', load: 'light' }, heavy: false, breaks: [] };
+}
+
 function pickRoleDay(roles, opts) {
   const list = Array.isArray(roles) ? roles : [];
   if (list.includes('student') && opts.classes != null) return { ...buildStudentDay(opts), role: 'student' };
@@ -121,6 +160,11 @@ function pickRoleDay(roles, opts) {
   if (list.includes('business')) return { ...buildBusinessDay(opts), role: 'business' };
   if (list.includes('working')) return { ...buildWorkerDay(opts), role: 'working' };
   if (list.includes('custom')) return { ...buildCustomDay(opts), role: 'custom' };
+  // Habits only, fitness only, sleep only, or nothing chosen yet: a real day,
+  // not the worker template and not an empty page.
+  if (list.length === 0 || list.every((role) => ['habits', 'fitness', 'sleep', 'none'].includes(role))) {
+    return { ...buildLightDay(opts), role: list[0] || 'none' };
+  }
   return { ...buildWorkerDay(opts), role: 'working' };
 }
 

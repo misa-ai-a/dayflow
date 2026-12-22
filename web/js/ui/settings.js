@@ -39,10 +39,8 @@ export function renderSettings(ctx) {
   const grid = h('div', { class: 'form-grid' });
   grid.append(TimeField(T('onboarding.wake'), state.profile.wake, (v) => app.saveProfile({ wake: v })));
   grid.append(TimeField(T('onboarding.bed'), state.profile.bed, (v) => app.saveProfile({ bed: v })));
-  // Hours, never raw minutes: 9, or 8.5 for a half hour.
-  grid.append(NumberField(T('ui.sleepNeeded'), Math.round((Number(state.profile.sleepNeed || 540) / 60) * 2) / 2,
-    (v) => app.saveProfile({ sleepNeed: v == null ? 540 : Math.round(Number(v) * 60) }),
-    { min: 4, max: 12, step: 0.5, inputmode: 'decimal', suffix: 'hrs' }));
+  // Sleep need is answered once, in Your setup answers below: the same number
+  // in two places is two numbers as soon as one of them is edited.
   grid.append(TimeField(T('ui.targetWake'), state.profile.aspiration || '05:00', (v) => app.saveProfile({ aspiration: v }), { hint: T('ui.aspirationHint') }));
   // Effort is edited in Your setup answers, one place for the same answer.
   profile.append(grid);
@@ -275,7 +273,8 @@ export function renderSettings(ctx) {
   for (const value of ['dark', 'light', 'system']) {
     themeRow.append(Chip(T('settings.theme' + value[0].toUpperCase() + value.slice(1)), { selected: state.theme === value, onClick: () => app.setTheme(value) }));
   }
-  appearance.append(h('p', { class: 'field-label', text: T('settings.theme') }), themeRow);
+  // Two different choices, two different names: light or dark, then the look.
+  appearance.append(h('p', { class: 'field-label', text: T('settings.mode') }), themeRow);
 
   // Theme picker: three shipped looks, each previewing itself in miniature.
   const active = state.prefs.skin || 'violet';
