@@ -21,8 +21,8 @@ android {
         applicationId = "example.dayflow" // change before any distribution
         minSdk = 21
         targetSdk = 35
-        versionCode = 15
-        versionName = "1.5.10"
+        versionCode = 18
+        versionName = "1.5.13"
     }
 
     signingConfigs {
