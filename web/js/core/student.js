@@ -8,7 +8,7 @@
  * -> next class. planDay() then places it around fixed commitments.
  */
 import { STUDENT_PRESET } from '../data/student.js';
-import { addDays, daysBetween } from './time.js';
+import { addDays, daysBetween, parseClock, formatClock } from './time.js';
 import { subjectPlan, rotationForDay, examLabelFor, mockForWeek, backlogSlot } from './examplan.js';
 
 export const REVISION_OFFSETS = [1, 3, 7];
@@ -44,7 +44,10 @@ export function buildStudentDay(opts = {}) {
   const classMinutes = opts.classMinutes || preset.classMinutes || 120;
   const recall = opts.recall || preset.recall || 5;
   const dpp = opts.dpp || preset.dpp || 25;
-  const classStart = opts.classStart || preset.recordedEarliest || '12:15';
+  // Classes belong to the school day. The preset's old 12:15 start put a
+  // student's three classes in the afternoon and pushed them into the evening
+  // whenever the app was opened late.
+  const classStart = opts.classStart || '08:00';
   const subjects = Array.isArray(opts.subjects) && opts.subjects.length ? opts.subjects : ['Physics', 'Chemistry', 'Maths', 'Biology'];
   const tasks = [];
   // Breakfast is a meal like the other two: it holds its half hour.
@@ -140,7 +143,9 @@ export function buildStudentDay(opts = {}) {
       kind: 'class',
       minutes: classMinutes,
       order: base,
-      notBefore: classStart,
+      // Each class has its own hour: three classes sharing 08:00 is three
+      // classes in the same slot, which is what a late open used to show.
+      notBefore: formatClock(parseClock(classStart) + (i - 1) * classMinutes),
       subject,
       topic: subject + ' recording ' + i,
       tags: ['fixed-recording'],

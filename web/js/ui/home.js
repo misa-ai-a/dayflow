@@ -127,7 +127,7 @@ export function renderHome(ctx) {
     card.append(h('p', { class: 'lead-meta', text: ask.question }));
     const row = h('div', { class: 'row-flex' });
     if (ask.key === 'plan') {
-      row.append(Button(T('ask.yes'), () => openCheckinSheet(ctx), { small: true, kind: 'primary' }));
+      row.append(Button(T('ask.yes'), () => openQuickBuild(ctx), { small: true, kind: 'primary' }));
       row.append(Button(T('ask.no'), () => app.answerAsk('plan', 'no'), { small: true, kind: 'ghost' }));
     } else if (ask.key === 'wake') {
       const now = new Date();
@@ -270,7 +270,7 @@ export function renderHome(ctx) {
   } else if (!pending.length) {
     priorities.append(EmptyState(T('home.planEmpty'), dayIsOver(state)
       ? Button(T('checkin.buildTomorrow'), () => openCheckinSheet(ctx, { date: addDays(state.today, 1) }), { small: true, kind: 'ghost' })
-      : Button(T('checkin.build'), () => openCheckinSheet(ctx), { small: true, kind: 'ghost' })));
+      : Button(T('checkin.build'), () => openQuickBuild(ctx), { small: true, kind: 'ghost' })));
   } else {
     const list = h('div', { class: 'timeline' });
     for (const block of pending) list.append(blockRow(ctx, block));
@@ -676,6 +676,65 @@ function checkinSteps(ctx, date, draft, repaint, advance) {
   steps.push({ key: 'mood', title: T('checkin.moodQ'), hint: T('checkin.moodHint'),
     control: () => TextField('', draft.mood || '', (v) => { draft.mood = v; save(); }, { placeholder: T('checkin.moodPlaceholder') }) });
   return steps;
+}
+
+/**
+ * The day's plan, built from the one thing that actually changes daily.
+ *
+ * The full check-in asks ten things, which is why "two taps" never felt like
+ * two taps and the plan often went unanswered. This asks the one question the
+ * engine cannot guess - how many classes today - and builds the rest from what
+ * the person already told the app. Everything else stays one tap away.
+ */
+export function openQuickBuild(ctx) {
+  const { app, state, T } = ctx;
+  const profile = state.profile || {};
+  const isStudent = (profile.roles || []).includes('student');
+  let classes = Number(profile.classes);
+  if (!Number.isFinite(classes)) classes = 2;
+  const body = h('div', { class: 'stack' });
+  let sheet = null;
+  if (isStudent) {
+    body.append(h('p', { class: 'flow-q', text: T('checkin.classesQ') }));
+    const row = h('div', { class: 'chip-row' });
+    const paint = () => {
+      row.replaceChildren();
+      for (const n of [0, 1, 2, 3, 4, 5]) {
+        row.append(Chip(n === 5 ? '5+' : String(n), { selected: classes === n, onClick: () => { classes = n; paint(); } }));
+      }
+    };
+    paint();
+    body.append(row);
+  } else {
+    body.append(h('p', { class: 'small dim', text: T('checkin.quickNote') }));
+  }
+  const close = () => { if (sheet) { sheet.close(); sheet.remove(); } };
+  body.append(Button(T('checkin.quickBuild'), async () => {
+    close();
+    const now = minutesOfDay(new Date());
+    const wake = parseClock(profile.wake || '07:00');
+    const bed = parseClock(profile.bed || '22:00');
+    const from = Math.max(wake, Math.min(now, Math.max(wake, bed - 30)));
+    try {
+      await app.runCheckin({
+        date: state.today,
+        wake: profile.wake || '07:00',
+        bed: profile.bed || '22:00',
+        from: formatClock(from),
+        until: profile.bed || '22:00',
+        classes: isStudent ? classes : null,
+        mode: (state.mode && state.mode.type) || 'normal',
+        effort: profile.effort,
+      });
+      if (isStudent) await app.saveProfile({ classes });
+      app.toast(T('checkin.builtToast'));
+    } catch (error) {
+      app.toast(error.message, { kind: 'error' });
+    }
+  }, { kind: 'primary' }));
+  body.append(Button(T('checkin.moreOptions'), () => { close(); openCheckinSheet(ctx); }, { small: true, kind: 'ghost' }));
+  sheet = Sheet(T('checkin.quickTitle'), body);
+  return sheet;
 }
 
 function submitCheckin(ctx, date, onSubmitted) {

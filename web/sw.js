@@ -3,7 +3,7 @@
  * never cached (they live in IndexedDB, not in the HTTP cache).
  * Updates are staged: a new worker waits until the page asks for it.
  */
-const VERSION = 'planora-v54-2026-12-22';
+const VERSION = 'planora-v56-2026-12-22';
 const PRECACHE = [
   './', './index.html', './css/tokens.css', './css/app.css', './css/skins.css',
   './js/app.js', './js/state.js', './js/boot-guard.js',

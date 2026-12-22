@@ -166,6 +166,7 @@ class StepsService : Service(), SensorEventListener {
         // follows the app's selected language; the fallbacks only cover the
         // seconds before the page has spoken.
         val strings = StepsStore.notificationStrings(this)
+        val title = strings.optString("title", "Planora")
         val template = strings.optString("body", "Aaj {steps} steps")
         val idle = strings.optString("idle", "Steps chal rahe hain")
         val text = if (steps > 0) {
@@ -176,7 +177,7 @@ class StepsService : Service(), SensorEventListener {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_planora)
             .setLargeIcon(NotificationIcons.launcherLargeIcon(this))
-            .setContentTitle("Planora")
+            .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)

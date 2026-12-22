@@ -278,13 +278,46 @@ export function planDay(input) {
   // essential work, recall) are placed first, in their own order; only then do
   // movement and optional challenges take what is left. This keeps a morning
   // walk from eating the 45 minutes lunch needed.
-  const committed = tasks.filter((t) => t.tier <= TIER.RECALL).sort(stableOrder);
+  // Every class claims its own hour before anything that follows a class does:
+  // a recall or a DPP placed between two classes used to push the second class
+  // forty minutes late, off the timetable it actually has.
+  // A class is the one thing on the day with a time the person did not choose:
+  // it claims its hour before meals and follow-ups do, so a 12:00 class is not
+  // pushed to 13:45 by a lunch that could have been at two.
+  const committed = tasks.filter((t) => t.tier <= TIER.RECALL).sort((a, b) => {
+    const ac = a.kind === 'class' ? 0 : 1;
+    const bc = b.kind === 'class' ? 0 : 1;
+    if (ac !== bc) return ac - bc;
+    return stableOrder(a, b);
+  });
   const flexible = tasks.filter((t) => t.tier > TIER.RECALL).sort(stableOrder);
   const queue = committed.concat(flexible);
 
   // Heavy day: optional challenges go first, before anything is placed.
   const active = [];
   for (const t of queue) {
+    // A class that has already started is not moved to now either: a school day
+    // opened at two in the afternoon must not stack three classes into the
+    // evening. It stays on the day where it was, marked past.
+    if (t.kind === 'class' && t.notBefore != null && now > t.notBefore + 30) {
+      const start = t.notBefore;
+      const end = start + t.minutes;
+      // A class that is still running is today's current block, not a memory:
+      // only one that has finished is marked past.
+      const over = now >= end;
+      pastBlocks.push({
+        id: t.id, label: t.label, kind: t.kind, minutes: t.minutes, start, end,
+        startLabel: formatClock(start), endLabel: formatClock(end),
+        tier: t.tier, locked: false, past: over, running: !over, reason: null, date: dateKey,
+        subject: t.subject || null, topic: t.topic || null,
+      });
+      // The hour is taken even though the row is not "placed": a class that is
+      // running right now is still the person's time, and a recall block was
+      // landing at 13:50 inside a class that runs 12:00-14:00.
+      free = occupy(free, { start, end });
+      placedIds.add(t.id);
+      continue;
+    }
     // A meal that belongs to a time already gone is not moved to now: nobody
     // eats lunch at four. The window is the anchor, the clock is the judge.
     if (t.kind === 'meal' && t.notBefore != null && now > t.notBefore + 90) {
@@ -364,7 +397,11 @@ export function planDay(input) {
       return null;
     }
     const sameKindEnd = lastEndByKind.get(task.kind);
-    const afterSameKind = sameKindEnd == null ? 0 : sameKindEnd + 10;
+    // A class is not a sitting: its time comes from the timetable, so the
+    // "never straight into itself" gap does not apply. Two classes that meet at
+    // 10:00 meet at 10:00.
+    const spaced = task.kind !== 'class' && task.kind !== 'fixed';
+    const afterSameKind = sameKindEnd == null || !spaced ? 0 : sameKindEnd + 10;
     const mealOpen = task.kind === 'meal' && task.deadline != null && task.deadline > now
       && task.notBefore != null && now - task.notBefore <= 60;
     const earliest = Math.max(mealOpen ? 0 : now, task.notBefore == null ? 0 : task.notBefore, afterSameKind);
@@ -391,7 +428,10 @@ export function planDay(input) {
       };
       // A long sitting is followed by ten minutes that stay empty, so the plan
       // itself leaves room for a break instead of packing the next block on.
-      const withGap = minutes >= 50 ? { start: block.start, end: block.end + 10 } : block;
+      // A class owns its hour and hands the next one straight on: a timetable
+      // that ends at 10:00 starts the next class at 10:00, not at 10:10.
+      const breathing = minutes >= 50 && task.kind !== 'class' && task.kind !== 'fixed';
+      const withGap = breathing ? { start: block.start, end: block.end + 10 } : block;
       free = occupy(free, withGap);
       lastEndByKind.set(task.kind, block.end);
       placed.push(block);

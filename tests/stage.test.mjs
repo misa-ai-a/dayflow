@@ -19,12 +19,17 @@ test('a week of plans makes a steady stage', () => {
   assert.equal(stageOf({ today: '2026-12-22', days: days(keys), profile: {} }), 'steady');
 });
 
-test('a gap of two days is a return, and a return asks about the gap first', () => {
+test('a gap of two days is a return, and a return asks about the gap before anything else', () => {
   const profile = {};
   const daysMap = days(['2026-12-18', '2026-12-19']);
   assert.equal(stageOf({ today: '2026-12-22', days: daysMap, profile }), 'returning');
-  const ask = nextAsk({ now: 600, date: '2026-12-22', day: {}, profile, prefs: {}, days: daysMap });
-  assert.equal(ask.key, 'back');
+  // With no plan for today, the plan itself is the first question: an empty day
+  // outranks a tidy-up of the days that went quiet.
+  const empty = nextAsk({ now: 600, date: '2026-12-22', day: {}, profile, prefs: {}, days: daysMap });
+  assert.equal(empty.key, 'plan');
+  // Once today has a plan, the return question comes up.
+  const built = nextAsk({ now: 600, date: '2026-12-22', day: { blocks: [{ id: 'a', kind: 'study' }] }, profile, prefs: {}, days: daysMap });
+  assert.equal(built.key, 'back');
 });
 
 test('an exam inside three weeks makes the day ask about the paper', () => {

@@ -69,6 +69,10 @@ function planMissing(state) {
   if (!state.profile.onboardingDone) return false;
   const day = state.days[state.today];
   if (!day) return true;
+  // A day written straight out of the setup preview is a sketch: the person
+  // accepted the shape before answering the day's own questions, so the builder
+  // still has to run. Their rows are kept as manual blocks.
+  if (day.needsBuild) return true;
   const blocks = Array.isArray(day.blocks) ? day.blocks : [];
   return blocks.length === 0;
 }
@@ -198,14 +202,21 @@ function render() {
   const askNow = typeof app.currentAsk === 'function' ? app.currentAsk() : null;
   const askLog = (state.prefs.asks && state.prefs.asks.date === state.today && state.prefs.asks.answers) || [];
   const planAsked = (askNow && askNow.key === 'plan') || askLog.some((a) => a.kind === 'plan');
+  // A different pending question (energy, close) used to block the builder
+  // entirely: the person got an energy card and no plan, which is exactly the
+  // "it never opens and never asks" report. Only the plan card itself waits.
+  const planCardShowing = Boolean(askNow && askNow.key === 'plan');
   // A question on screen outranks a sheet: never cover the card with a flow.
   // An off day has no plan by design: never open a builder on one.
   const offDay = (state.mode && state.mode.type) === 'off';
-  if (state.view === 'home' && planMissing(state) && planPromptDate !== state.today && awayDays < 2 && !planAsked && !askNow && !offDay
+  if (state.view === 'home' && planMissing(state) && planPromptDate !== state.today && awayDays < 2 && !planAsked && !planCardShowing && !offDay
       && !document.querySelector('dialog.sheet[open]')) {
-    planPromptDate = state.today;
     window.requestAnimationFrame(() => {
+      // Something else is already open (the setup flow's own dialog, a sheet
+      // that just closed): try again on the next render instead of spending
+      // today's one prompt on a moment when nothing could be shown.
       if (document.querySelector('dialog.sheet[open]')) return;
+      planPromptDate = state.today;
       // Late at night the only plan worth building is tomorrow's.
       const target = planTarget(state.today, state.profile.wake, state.profile.bed, minutesNow());
       openCheckinSheet({ app, state, T: app.T }, target.late ? { date: target.date } : {});
@@ -218,9 +229,15 @@ function render() {
     const barHeight = Math.round(barEl.getBoundingClientRect().height);
     if (barHeight) document.documentElement.style.setProperty('--tabbar-h', barHeight + 'px');
   }
+  // The message is part of the page, at the top of it: a fixed toast covered a
+  // row's own text at some scroll positions, which is never acceptable.
   const toastHost = document.getElementById('toast-host');
   clear(toastHost);
-  toastHost.append(ToastHost(state.toast, () => { app.state.toast = null; app.emit(); }));
+  if (state.toast) {
+    const toastEl = ToastHost(state.toast, () => { app.state.toast = null; app.emit(); });
+    toastEl.classList.add('toast-inline');
+    view.prepend(toastEl);
+  }
   window.requestAnimationFrame(() => window.scrollTo(0, scrollMemory.get(state.view) || 0));
 
   // The bar's scroll edge only shows when there is something scrolled under it,

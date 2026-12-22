@@ -700,7 +700,10 @@ export function createApp(env) {
       status: 'unknown',
       source: 'plan',
       tier: b.tier,
-      past: true,
+      // The engine says whether the row is behind the clock: a class still
+      // running keeps its own row and is not labelled past.
+      past: b.past !== false,
+      running: b.running === true,
     }));
     const blocks = result.placed.map((b) => ({
       id: b.id,
@@ -748,6 +751,8 @@ export function createApp(env) {
     }
     const next = {
       ...day,
+      // The day has now been built for real, so the setup sketch flag is spent.
+      needsBuild: false,
       revision: (day.revision || 0) + 1,
       input: {
         ...input,
@@ -979,41 +984,23 @@ export function createApp(env) {
   }
 
   /**
-   * The day plans itself before anyone asks.
+   * The day does NOT plan itself.
    *
-   * A person who finished setup should never meet an empty day: the plan is
-   * built from what they already told us, silently, and the screen shows the
-   * result. Nothing here invents an answer they never gave - no onboarding, no
-   * plan - and a mode that means "no plan today" (off) is respected.
+   * It used to: on every open, a day was built silently from the setup answers.
+   * That is how the app stopped asking - there was always a plan, so the plan
+   * question never fired, and the one thing that changes daily (how many classes
+   * today, what the day actually looks like) was never asked. The build now
+   * happens in the builder, once the person answers for today.
+   *
+   * The function stays as the honest answer to "is there a plan": it reports why
+   * a day is empty instead of filling it behind the person's back.
    */
   async function ensureTodayPlan() {
     const date = state.today;
     if (!state.profile || !state.profile.onboardingDone) return { built: false, reason: 'no-onboarding' };
     const day = state.days[date];
     if (day && Array.isArray(day.blocks) && day.blocks.some((b) => b.kind !== 'break')) return { built: false, reason: 'already' };
-    const raw = state.mode || { type: 'normal', until: null };
-    const mode = !raw.until || new Date(raw.until).getTime() > clock().getTime() ? (raw.type || 'normal') : 'normal';
-    if (mode === 'off') return { built: false, reason: 'off-day' };
-    const wake = state.profile.wake || '07:00';
-    const bed = state.profile.bed || '22:00';
-    try {
-      await runCheckin({
-        date,
-        wake,
-        bed,
-        from: wake,
-        until: bed,
-        classes: (state.profile.roles || []).includes('student')
-          ? (Number(state.profile.classes) || 0)
-          : null,
-        effort: state.profile.effort,
-        mode,
-        auto: true,
-      }, { silent: true });
-      return { built: true };
-    } catch (error) {
-      return { built: false, reason: 'failed', error: String(error && error.message || error) };
-    }
+    return { built: false, reason: 'needs-answers' };
   }
 
   async function addBlock(label, minutes, date = state.selectedDate, type = null) {

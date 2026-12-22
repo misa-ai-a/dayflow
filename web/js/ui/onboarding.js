@@ -225,6 +225,9 @@ export function renderOnboarding(ctx, onDone, options = {}) {
       // Edited means accepted: write these blocks and never let the engine
       // place its own version over them.
       await app.updateDay(state.today, (day) => {
+        // A sketch from the setup preview, not the day's plan: the builder
+        // still runs, and these rows stay on the day as the person's own.
+        day.needsBuild = true;
         day.blocks = draft.blocks.map((block, index) => ({
           id: block.id || 'ob-' + index,
           label: block.label,

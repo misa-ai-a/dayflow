@@ -58,7 +58,7 @@ object AlertNotifier {
         val builder = NotificationCompat.Builder(context, channelId(type))
             .setSmallIcon(R.drawable.ic_stat_planora)
             .setLargeIcon(NotificationIcons.launcherLargeIcon(context))
-            .setContentTitle("Planora")
+            .setContentTitle(item.optString("title", "Planora"))
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)

@@ -16,9 +16,9 @@ export const ASK_KINDS = Object.freeze([
   {
     key: 'plan',
     // The day has no plan: this is the only question that matters in the morning.
-    window: ['05:00', '12:00'],
+    window: ['05:00', '23:30'],
     taps: 2,
-    priority: 10,
+    priority: 1,
     needs: 'no-plan',
   },
   {

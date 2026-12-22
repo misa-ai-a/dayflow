@@ -53,27 +53,49 @@ test('rules: reproduces the documented two-class example', () => {
   const built = buildStudentDay({ date: '2026-12-22', classCount: 2 });
   const result = planDay({ ...BASE, tasks: built.tasks, date: '2026-12-22' });
   const placed = result.placed.map((b) => b.startLabel + '-' + b.endLabel + ' ' + b.kind);
-  // Lunch has a window, not just a start. Two back-to-back recordings fill
-  // 12:15-17:30, so there is no 12:30-14:00 slot for lunch: it is dropped
-  // rather than served at 14:45.
-  // A long sitting now leaves ten minutes after it, so the day keeps a real
-  // gap for a break instead of packing the next block straight on.
-  // Meals are protected first, then each class with its own recall and DPP,
-  // then the next class. Nothing is left unplaced.
+  // Classes sit in the school day: the preset used to start them at 12:15,
+  // which pushed two recordings to 15:45 and a third into the evening. They now
+  // run from 08:00, back to back on the timetable they actually have: a class
+  // never waits behind a recall or a DPP, and two classes that meet at 10:00
+  // meet at 10:00. Recall and DPP follow the block of classes, not the gaps
+  // between them, and lunch keeps its own window after them.
   assert.deepEqual(placed.filter((line) => /class|recall|dpp|meal/.test(line)), [
     '07:30-07:55 meal',
+    '08:00-10:00 class',
+    '10:00-12:00 class',
+    '12:00-12:05 recall',
+    '12:05-12:30 dpp',
+    '12:30-12:35 recall',
     '13:00-13:45 meal',
-    '13:45-15:45 class',
-    '15:55-16:00 recall',
-    '16:00-16:25 dpp',
-    '16:25-18:25 class',
-    '18:35-18:40 recall',
-    '18:40-19:05 dpp',
+    '13:45-14:10 dpp',
+    '17:20-17:45 recall',
     '19:45-20:25 meal',
-    '21:05-21:30 recall',
   ]);
   assert.equal(result.ruleVersion, RULE_VERSION);
   assert.equal(result.unplaced.length, 0, 'lunch is never dropped for a class');
+});
+
+test('rules: a class hour is never taken by another block', () => {
+  // The bug the user hit: a recall landed at 13:50 inside a class running
+  // 12:00-14:00, and a class could be pushed off its own hour by the blocks
+  // that follow the class before it.
+  const built = buildStudentDay({ date: '2026-12-22', classCount: 3 });
+  for (const now of [0, 480, 700, 780, 830]) {
+    const result = planDay({ ...BASE, now, tasks: built.tasks, date: '2026-12-22' });
+    const rows = result.pastBlocks.concat(result.placed);
+    assertNoOverlap(rows);
+    const classes = rows.filter((b) => b.kind === 'class').sort((a, b) => a.start - b.start);
+    assert.deepEqual(classes.map((b) => b.startLabel + '-' + b.endLabel), [
+      '08:00-10:00', '10:00-12:00', '12:00-14:00',
+    ], 'classes hold the hours the timetable gives them (now=' + now + ')');
+    const others = rows.filter((b) => b.kind !== 'class');
+    for (const block of others) {
+      for (const cls of classes) {
+        const inside = block.start < cls.end && block.end > cls.start;
+        assert.equal(inside, false, block.label + ' ' + block.startLabel + ' sits inside ' + cls.label + ' (' + cls.startLabel + '-' + cls.endLabel + ', now=' + now + ')');
+      }
+    }
+  }
 });
 
 test('rules: four two-hour classes cannot be forced into an eight-hour window', () => {
@@ -93,8 +115,15 @@ test('rules: never places a flexible task in the past', () => {
   const tasks = built.tasks.concat([{ id: 'morning-only', label: 'Morning only', kind: 'essential', minutes: 30, deadline: '14:00' }]);
   const result = planDay({ now: 900, wake: '07:00', bed: '22:00', tasks });
   for (const block of result.placed) assert.ok(block.start >= 900, block.label + ' starts at ' + block.startLabel);
+  // A class whose hour has gone keeps its own place on the day, marked past: a
+  // school day opened at three in the afternoon does not get two classes
+  // stacked into the evening.
   const firstClass = result.placed.find((b) => b.id === 'class-1');
-  assert.equal(firstClass.startLabel, '15:00', 'the first class moves to the current time, not into the past');
+  assert.equal(firstClass, undefined, 'a class from the morning is not moved to now');
+  const past = result.pastBlocks.find((b) => b.id === 'class-1');
+  assert.ok(past, 'the class is still on the day');
+  assert.equal(past.startLabel, '08:00');
+  assert.equal(past.past, true);
   assert.equal(result.unplaced.find((u) => u.id === 'morning-only').reason, REASON.LATE_START);
 });
 

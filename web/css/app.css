@@ -566,7 +566,9 @@ dialog.sheet {
      the action row floating over those rows. */
   margin: auto auto 0;
   border-radius: var(--radius-4) var(--radius-4) 0 0;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  /* A sheet sits on the bottom edge: its last button needs room above that
+     edge, not flush against it. */
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
   overflow: hidden;
   /* a column, so the body scrolls inside the sheet and the flow's action row
      stays reachable instead of dropping below the screen */
@@ -591,8 +593,10 @@ dialog.sheet::backdrop { background: rgba(4, 6, 9, 0.55); backdrop-filter: blur(
 .sheet-head { flex: none; }
 
 .toast {
-  /* Under the status bar, never over a row: the view makes room for it while
-     it is open (body.has-toast), so no line of content is ever hidden. */
+  /* The shipped toast is .toast-inline: it sits in the page's own flow at the
+     top, so no line of content is ever hidden at any scroll position. These
+     fixed-position rules stay as the fallback for a toast rendered outside
+     the view. */
   position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + var(--tabbar-h, 76px) + 18px); top: auto; z-index: 50;
   display: flex; align-items: center; gap: var(--space-2);
   max-width: min(380px, calc(100vw - 48px));
@@ -610,8 +614,17 @@ dialog.sheet::backdrop { background: rgba(4, 6, 9, 0.55); backdrop-filter: blur(
 /* the toast sits above the tab bar, so no content needs to make room for it */
 /* While a toast is open the view keeps a strip clear for it, so a message can
    never sit on top of a row or a button. */
-body.has-toast #view { padding-bottom: calc(var(--tabbar-h, 76px) + 96px); }
+/* nothing overlays the view any more, so no strip is reserved */
 .toast-text { font-size: var(--fs-2); }
+/* The message rides at the top of the page, in its own row: it pushes the
+   content down instead of covering a line of it. */
+.toast.toast-inline {
+  position: static; transform: none; left: auto; bottom: auto; top: auto;
+  width: 100%; max-width: none; margin: 0 0 var(--space-3);
+  padding-right: var(--space-2);
+  opacity: 1; pointer-events: auto; justify-content: space-between;
+}
+
 
 .alert {
   border-radius: var(--radius-2);

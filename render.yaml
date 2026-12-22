@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: planora
+    name: dayflow
     runtime: static
     buildCommand: echo "static site: no build step"
     staticPublishPath: ./web
