@@ -2,6 +2,7 @@
 import { h } from './dom.js';
 import { icon } from './icons.js';
 import { ripple, attachSheetDrag, attachRowSwipe } from './motion.js';
+import { T } from '../core/i18n.js';
 
 export function Surface(title, options = {}) {
   const section = h('section', { class: 'surface' + (options.className ? ' ' + options.className : ''), 'aria-label': title || undefined });
@@ -155,7 +156,7 @@ export function confirmSheet(title, body, confirmLabel, onConfirm, options = {})
         sheet.remove();
         await onConfirm();
       }, { kind: options.kind || 'danger' }),
-      Button(options.cancelLabel || 'Nahi, wapas', () => {
+      Button(options.cancelLabel || T('ui.noGoBack'), () => {
         sheet.close();
         sheet.remove();
       }, { kind: 'ghost' }))));

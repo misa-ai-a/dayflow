@@ -74,11 +74,11 @@ export function renderPlan(ctx) {
     grid.append(col);
   }
   week.append(grid);
-  week.append(h('p', { class: 'week-note', text: (weekBlocks ? 'Is week ' + weekBlocks + (weekBlocks === 1 ? ' block' : ' blocks') + ' · ' : '') + 'Tap karke din kholo.' }));
+  week.append(h('p', { class: 'week-note', text: (weekBlocks ? 'Is week ' + weekBlocks + (weekBlocks === 1 ? ' block' : ' blocks') + ' · ' : '') + T('plan.tapDay') }));
   const navRow = h('div', { class: 'row-flex week-nav' });
-  const prev = Button('', () => app.setDate(addDays(date, -1)), { small: true, kind: 'ghost', ariaLabel: 'Pichhla din' });
+  const prev = Button('', () => app.setDate(addDays(date, -1)), { small: true, kind: 'ghost', ariaLabel: T('plan.prevDay') });
   prev.innerHTML = icon('chevron-left');
-  const next = Button('', () => app.setDate(addDays(date, 1)), { small: true, kind: 'ghost', ariaLabel: 'Agla din' });
+  const next = Button('', () => app.setDate(addDays(date, 1)), { small: true, kind: 'ghost', ariaLabel: T('plan.nextDay') });
   next.innerHTML = icon('chevron-right');
   navRow.append(prev);
   navRow.append(Button(T('common.today'), () => app.setDate(state.today), { small: true, kind: 'ghost' }));
@@ -153,16 +153,16 @@ export function renderPlan(ctx) {
   const mode = Surface(T('plan.mode'));
   const chips = h('div', { class: 'row-flex' });
   const MODE_LABELS = {
-    normal: 'Normal', recovery: 'Recovery', travel: 'Safar me',
-    off: 'Chhutti', 'low-energy': 'Kam energy', 'no-motivation': 'Mann nahi',
+    normal: T('checkin.normal'), recovery: T('checkin.recovery'), travel: T('checkin.travel'),
+    off: T('checkin.off'), 'low-energy': T('checkin.lowEnergy'), 'no-motivation': T('checkin.noMood'),
   };
   for (const [value, label] of Object.entries(MODE_LABELS)) {
-    chips.append(Chip(label, { selected: state.mode.type === value, onClick: () => { app.setMode(value); app.toast(label + ' mode'); } }));
+    chips.append(Chip(label, { selected: state.mode.type === value, onClick: () => { app.setMode(value); app.toast(T('plan.modeSet', { mode: label })); } }));
   }
   mode.append(chips);
   const untilRow = h('div', { class: 'row-flex' });
   untilRow.append(h('span', { class: 'small muted', text: T('ui.modeEnds') }));
-  for (const [label, hours] of [['Aaj raat', 8], ['Kal', 24], ['Kabhi nahi', null]]) {
+  for (const [label, hours] of [[T('plan.tonight'), 8], [T('plan.tomorrow'), 24], [T('plan.never'), null]]) {
     untilRow.append(Chip(label, {
       onClick: () => {
         const until = hours == null ? null : new Date(Date.now() + hours * 3600000).toISOString();

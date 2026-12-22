@@ -10,7 +10,8 @@
 import { h } from './dom.js';
 import { Surface, PageHeader, Button, Chip, Sheet, EmptyState } from './components.js';
 import { addDays, humanDuration } from '../core/time.js';
-import { metricDefs, metricSeries, metricSummary, overallSeries, subjectSeries, goalSeries, streaks, seriesFor } from '../core/metrics.js';
+import { T, goalLabel } from '../core/i18n.js';
+import { metricDefs, metricSeries, metricSummary, overallSeries, subjectSeries, goalSeries, seriesFor } from '../core/metrics.js';
 import { AreaChart, Bars, Sparkline, Ring, Heatmap, HeatmapLegend, StackedBars, fmt } from './charts.js';
 import { trackerOn } from '../core/trackers.js';
 import { todaySteps, stepsFor } from '../core/steps.js';
@@ -78,11 +79,11 @@ function whenVisible(node, run) {
 
 /** Readout under a chart: the scrubbed day, or the range summary. */
 function readout(series, target, unit, row) {
-  if (row) return labelFor(row.date) + ' ' + row.date.slice(8) + ' · ' + (row.value == null ? 'us din koi entry nahi' : fmt(row.value, unit));
+  if (row) return T('progress.readoutDay', { label: labelFor(row.date), day: row.date.slice(8), value: row.value == null ? T('progress.readoutNone') : fmt(row.value, unit) });
   const logged = series.filter((r) => r.value != null);
-  if (!logged.length) return 'Abhi data nahi';
+  if (!logged.length) return T('progress.noData');
   const hit = logged.filter((r) => target && r.value >= target).length;
-  return logged.length + ' din bhare · ' + hit + ' din target pe';
+  return T('progress.readoutFilled', { n: logged.length, hit });
 }
 
 function rangeToggle(current, onChange) {
@@ -134,7 +135,6 @@ function detailSheet(ctx, defs, index, options = {}) {
     const days = Number(range);
     const series = seriesFor(state, def, today)(days);
     const target = def.target != null ? def.target : (series.find((r) => r.target) || {}).target || null;
-    const stat = streaks(series);
     const logged = series.filter((r) => r.value != null);
     const consistency = logged.length && target ? Math.round((logged.filter((r) => r.value >= target).length / logged.length) * 100) : null;
     body.replaceChildren();
@@ -159,11 +159,12 @@ function detailSheet(ctx, defs, index, options = {}) {
     if (firstDate && lastDate) {
       body.append(h('p', { class: 'chart-range', text: shortSpan(firstDate, lastDate) }));
     }
+    // No streak anywhere: the spec keeps it out of the data model, so the
+    // screen never invents one. Days on target and days filled say the same
+    // thing without turning a bad day into a loss.
     body.append(statGrid([
-      { label: 'target pe kitne din', value: consistency == null ? '—' : consistency + '%' },
-      { label: 'abhi ka streak', value: stat.current + ' din' },
-      { label: 'best streak', value: stat.best + ' din' },
-      { label: 'din bhare', value: logged.length + ' / ' + days },
+      { label: T('progress.onTargetDays'), value: consistency == null ? '—' : consistency + '%' },
+      { label: T('progress.daysFilledLabel'), value: logged.length + ' / ' + days },
     ]));
     body.append(h('p', { class: 'section-label', text: 'Last 30 days' }));
     const heatHost = h('div', { class: 'chart-host' });
@@ -191,7 +192,7 @@ function goalDetail(ctx, goal) {
   const today = todayKey(ctx);
   let range = '7';
   const body = h('div', { class: 'stack' });
-  Sheet(goal.title, body);
+  Sheet(goalLabel(goal, ctx.state.locale), body);
   const paint = () => {
     const series = goalSeries(state, goal, Number(range), today);
     const planned = series.reduce((sum, r) => sum + (r.planned || 0), 0);
@@ -206,7 +207,7 @@ function goalDetail(ctx, goal) {
       series: series.map((r) => ({ ...r, value: r.value == null ? null : r.value })),
       width: widthOf(chartHost, 300), height: 140, today, unit: 'min',
       onPick: (row) => { readoutEl.textContent = readout(series, null, 'min', row); },
-      label: goal.title + ' chart',
+      label: goalLabel(goal, ctx.state.locale) + ' chart',
     }));
     readoutEl.textContent = readout(series, null, 'min', null);
     body.append(statGrid([
@@ -246,14 +247,13 @@ export function renderProgress(ctx) {
     const completion = shown.length ? Math.round(shown.reduce((sum, r) => sum + r.value, 0) / shown.length) : null;
     const week = overall.slice(-7).filter((r) => r.value != null);
     const hitDays = week.filter((r) => r.value != null && r.value >= 100).length;
-    const overallStreak = streaks(overall, () => 100);
     ringHost.replaceChildren(
-      Ring((completion || 0) / 100, 'Completion', null),
-      h('span', { class: 'ring-caption', text: 'is hafte ka average' }));
+      Ring((completion || 0) / 100, T('progress.completion'), null),
+      h('span', { class: 'ring-caption', text: T('progress.weekAverage') }));
     facts.replaceChildren(
-      h('strong', { class: 'hero-figure num', text: overallStreak.current ? overallStreak.current + ' din ka streak' : 'koi streak nahi' }),
-      h('span', { class: 'hero-sub', text: completion == null ? 'Plan banao, phir yahan dikhega' : hitDays + ' / 7 din target pe' }));
-    const defaultText = '14 din · number dekhne ke liye chart pe finger chalao';
+      h('strong', { class: 'hero-figure num', text: completion == null ? T('progress.buildPlanFirst') : T('progress.daysOnTarget', { hit: hitDays }) }),
+      h('span', { class: 'hero-sub', text: completion == null ? '' : T('progress.weekAverage') }));
+    const defaultText = T('progress.chartHint');
     heroReadout.textContent = defaultText;
     chartHost.replaceChildren(AreaChart({
       series: overall,
@@ -281,7 +281,7 @@ export function renderProgress(ctx) {
     }).filter((row) => row.planned > 0);
     if (!cards.length) {
       if (goals.length) {
-        goalsHost.replaceChildren(h('p', { class: 'goals-empty', text: 'Goals: abhi data nahi. Plan me blocks banao to yahan dikhega.' }));
+        goalsHost.replaceChildren(h('p', { class: 'goals-empty', text: T('progress.goalsEmpty') }));
       } else {
         goalsHost.remove();
       }
@@ -291,8 +291,8 @@ export function renderProgress(ctx) {
     const grid = h('div', { class: 'goal-grid' });
     for (const row of cards) {
       const button = h('button', { class: 'goal-tile', type: 'button' });
-      button.append(Ring(row.planned ? row.done / row.planned : 0, row.goal.title, '', { size: 72, stroke: 7 }));
-      button.append(h('span', { class: 'goal-name', text: row.goal.title }));
+      button.append(Ring(row.planned ? row.done / row.planned : 0, goalLabel(row.goal, ctx.state.locale), '', { size: 72, stroke: 7 }));
+      button.append(h('span', { class: 'goal-name', text: goalLabel(row.goal, ctx.state.locale) }));
       button.append(h('span', { class: 'goal-sub num', text: humanDuration(row.done) + ' / ' + humanDuration(row.planned) }));
       button.addEventListener('click', () => goalDetail(ctx, row.goal));
       grid.append(button);
@@ -302,7 +302,7 @@ export function renderProgress(ctx) {
   }));
 
   // 3. One row per thing, tap for the range detail.
-  const each = Surface('Each thing', { subtitle: 'Aaj target ke saamne, aur pichhle hafte ka shape.' });
+  const each = Surface('Each thing', { subtitle: T('progress.weekShape') });
   const eachBody = h('div', { class: 'metric-list-body' });
   each.append(eachBody);
   eachBody.append(skeleton(3));
@@ -310,7 +310,7 @@ export function renderProgress(ctx) {
   whenVisible(each, () => enqueue(() => {
     const defs = metricDefs(state);
     if (!defs.length) {
-      eachBody.replaceChildren(EmptyState('Abhi kuch track nahi ho raha. Habit add karo ya block plan karo.'));
+      eachBody.replaceChildren(EmptyState(T('progress.nothingTracked')));
       return;
     }
     const rows = h('div', { class: 'metric-rows' });
@@ -324,8 +324,8 @@ export function renderProgress(ctx) {
       row.append(
         h('div', { class: 'metric-row-main' },
           h('strong', { class: 'metric-row-name', text: def.label }),
-          h('span', { class: 'metric-row-value num', text: summary.today == null ? 'abhi log nahi hua' : fmt(summary.today, def.unit) + (summary.target ? ' / ' + fmt(summary.target, def.unit) : '') }),
-          h('span', { class: 'metric-row-streak', text: summary.streak ? summary.streak + ' din ka streak' : (summary.hit ? summary.hit + ' / 7 din target pe' : 'is hafte target pe nahi') })),
+          h('span', { class: 'metric-row-value num', text: summary.today == null ? T('ui.notLogged') : fmt(summary.today, def.unit) + (summary.target ? ' / ' + fmt(summary.target, def.unit) : '') }),
+          h('span', { class: 'metric-row-streak', text: summary.hit ? T('progress.daysOnTarget', { hit: summary.hit }) : T('progress.noWeekTarget') })),
         Sparkline({ series: summary.week, target: summary.target }));
       row.addEventListener('click', () => detailSheet(ctx, defs, index));
       rows.append(row);
@@ -341,7 +341,7 @@ export function renderProgress(ctx) {
   whenVisible(study, () => enqueue(() => {
     const subjects = subjectSeries(state, 7, today);
     if (!subjects.stacks.length) {
-      studyBody.replaceChildren(h('p', { class: 'small dim', text: 'Abhi subject-wise data nahi. Blocks me subject bharo, phir yahan dikhega.' }));
+      studyBody.replaceChildren(h('p', { class: 'small dim', text: T('progress.noSubjects') }));
       return;
     }
     const chartHost = h('div', { class: 'chart-host' });
@@ -365,7 +365,7 @@ export function renderProgress(ctx) {
     whenVisible(steps, () => enqueue(() => {
       const today = todaySteps();
       if (!today) {
-        stepsBody.replaceChildren(h('p', { class: 'small dim', text: 'Steps phone ke counter se aate hain. Is build me counter nahi hai.' }));
+        stepsBody.replaceChildren(h('p', { class: 'small dim', text: T('habits.stepsNoCounter') }));
         return;
       }
       const series = [];
@@ -375,7 +375,7 @@ export function renderProgress(ctx) {
         series.push({ date, value: value == null ? null : value, target: null, logged: value != null });
       }
       const head = h('div', { class: 'steps-head' });
-      head.append(h('strong', { class: 'steps-value num', text: today.steps.toLocaleString('en-IN') }), h('span', { class: 'steps-unit', text: 'steps aaj' }));
+      head.append(h('strong', { class: 'steps-value num', text: today.steps.toLocaleString('en-IN') }), h('span', { class: 'steps-unit', text: T('habits.stepsToday') }));
       const chartHost = h('div', { class: 'chart-host' });
       stepsBody.replaceChildren(head, chartHost);
       chartHost.append(Sparkline({ series, width: widthOf(chartHost), height: 40 }));
@@ -385,7 +385,7 @@ export function renderProgress(ctx) {
   // 6. Screen time: only when the device actually reports it.
   const screenTracked = state.prefs && state.prefs.tracking && state.prefs.tracking.screen;
   const screen = Surface('Screen time');
-  screen.append(h('p', { class: 'small dim', text: screenTracked ? 'App-wise screen time device se aata hai. Abhi koi entry nahi.' : 'Screen time abhi track nahi ho raha. Settings me on karo, phir per-app chart yahan aayega.' }));
+  screen.append(h('p', { class: 'small dim', text: screenTracked ? T('progress.screenNoApp') : T('progress.screenOff') }));
   page.append(screen);
 
   return page;

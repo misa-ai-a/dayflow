@@ -1,11 +1,12 @@
 /** Settings: profile, goals, tracking, appearance, reminders, backup, privacy, diagnostics. */
 import { h } from './dom.js';
-import { trackerList, trackerOn } from '../core/trackers.js';
+import { trackerList, trackerOn, trackerName, trackerNote } from '../core/trackers.js';
 import { ALERT_CAP, applyNotifications, notificationSpec, alertBridge, alertPermission, alertPlan, reminderTimes } from '../core/notify.js';
 import { Surface, PageHeader, Button, Chip, Alert, TextField, NumberField, TimeField, SelectField, Sheet, EmptyState, confirmSheet } from './components.js';
 import { humanDuration, hoursText, formatClock } from '../core/time.js';
 import { stepsState } from '../core/steps.js';
-import { GOALS, STUDY_FOCUS, normalizeIntent, effortLabel } from '../core/intent.js';
+import { GOALS, STUDY_FOCUS, normalizeIntent, effortLabel, goalText, studyFocusText } from '../core/intent.js';
+import { goalLabel } from '../core/i18n.js';
 import { renderOnboarding, ROLE_OPTIONS, roleLabel } from './onboarding.js';
 
 const THEMES = [
@@ -27,7 +28,7 @@ export function renderSettings(ctx) {
   const roles = ['student', 'working', 'business', 'homemaker', 'mixed', 'custom'];
   const roleRow = h('div', { class: 'row-flex' });
   for (const role of roles) {
-    roleRow.append(Chip(role, { selected: (state.profile.roles || []).includes(role), onClick: () => {
+    roleRow.append(Chip(roleLabel(role, state.locale), { selected: (state.profile.roles || []).includes(role), onClick: () => {
       const current = new Set(state.profile.roles || []);
       if (current.has(role)) current.delete(role); else current.add(role);
       app.saveProfile({ roles: Array.from(current) });
@@ -69,32 +70,32 @@ export function renderSettings(ctx) {
     }, { small: true, kind: 'ghost' }));
     return row;
   };
-  const goalText = intent.goals.length
-    ? intent.goals.map((key) => (GOALS.find((goal) => goal.key === key) || { label: key }).label).join(', ')
-    : 'Kuch nahi';
-  setup.append(editRow(T('ui.hereFor'), goalText, 'goals', 'What are you here for?'));
+  const goalList = intent.goals.length
+    ? intent.goals.map((key) => goalText(key, state.locale).label).join(', ')
+    : T('settings.none');
+  setup.append(editRow(T('ui.hereFor'), goalList, 'goals', T('onboarding.title.goals')));
   if (intent.goals.includes('study')) {
     const focus = STUDY_FOCUS.find((f) => f.key === intent.studyFocus);
-    setup.append(editRow('Kis cheez ki study', focus ? focus.label : 'Set nahi', 'study', 'What are you studying for?'));
+    setup.append(editRow(T('ui.studyFor'), focus ? studyFocusText(focus.key, state.locale).label : T('ui.notSet'), 'study', T('onboarding.title.study')));
   }
-  setup.append(editRow('Aapka din kaisa dikhta hai', state.profile.roles && state.profile.roles[0] ? roleLabel(state.profile.roles[0]) : 'Set nahi', 'shape', 'What does your day look like?'));
+  setup.append(editRow(T('ui.dayShape'), state.profile.roles && state.profile.roles[0] ? roleLabel(state.profile.roles[0], state.locale) : T('ui.notSet'), 'shape', T('onboarding.title.shape')));
   const sleepRow = h('div', { class: 'field has-action' });
   sleepRow.append(h('span', { class: 'field-label', text: T('ui.sleepNeeded') }));
   sleepRow.append(h('span', { class: 'field-value', text: hoursText(state.profile.sleepNeed) }));
   sleepRow.append(Button(T('ui.change'), () => {
     const body = h('div', { class: 'stack' });
     let hours = Math.round((Number(state.profile.sleepNeed || 540) / 60) * 2) / 2;
-    body.append(NumberField('Ghante neend', hours, (v) => { hours = Number(v); }, { min: 4, max: 12, step: 0.5 }));
+    body.append(NumberField(T('ui.sleepHours'), hours, (v) => { hours = Number(v); }, { min: 4, max: 12, step: 0.5 }));
     body.append(Button(T('common.save'), async () => {
       await app.saveProfile({ sleepNeed: Math.round(hours * 60) });
       const dialog = document.querySelector('dialog.sheet');
       if (dialog) { dialog.close(); dialog.remove(); }
-      app.toast('Neend ka target set');
+      app.toast(T('ui.sleepSet'));
     }, { kind: 'primary' }));
     Sheet(T('ui.sleepNeeded'), body);
   }, { small: true, kind: 'ghost' }));
   setup.append(sleepRow);
-  setup.append(editRow('Mehnat', effortLabel(state.profile.effort), 'effort', 'How much effort do you want to put in?'));
+  setup.append(editRow(T('ui.effort'), effortLabel(state.profile.effort, state.locale), 'effort', T('onboarding.title.effort')));
   setup.append(h('p', { class: 'field-hint', text: T('ui.setupHint') }));
   wide.append(setup);
 
@@ -103,20 +104,20 @@ export function renderSettings(ctx) {
   for (const goal of state.goals) {
     const row = h('div', { class: 'goal-row' });
     row.append(h('div', { class: 'goal-main' },
-      h('span', { class: 'goal-title', text: goal.title }),
-      h('span', { class: 'goal-meta', text: goal.state === 'parked' ? 'Park' : 'Chalu' })));
+      h('span', { class: 'goal-title', text: goalLabel(goal, state.locale) }),
+      h('span', { class: 'goal-meta', text: goal.state === 'parked' ? T('settings.goalParked') : T('settings.goalActive') })));
     const weight = h('input', {
       class: 'goal-weight', type: 'number', min: '0', max: '100', value: String(goal.weight),
-      'aria-label': 'Mahatva: ' + goal.title,
+      'aria-label': T('settings.weightAria', { title: goalLabel(goal, state.locale) }),
     });
     weight.addEventListener('change', async () => { await app.setGoalWeight(goal.id, Number(weight.value)); });
     row.append(weight);
-    row.append(Button(goal.state === 'parked' ? 'Wapas chalu karo' : 'Park karo', () => app.parkGoal(goal.id), { small: true, kind: 'ghost' }));
+    row.append(Button(goal.state === 'parked' ? T('settings.goalResume') : T('settings.goalPark'), () => app.parkGoal(goal.id), { small: true, kind: 'ghost' }));
     goals.append(row);
   }
   const draft = { title: '', weight: 70 };
-  goals.append(TextField('Naya goal', '', (v) => { draft.title = v; }));
-  goals.append(NumberField('Mahatva', 70, (v) => { draft.weight = v; }, { min: 0, max: 100 }));
+  goals.append(TextField(T('settings.newGoal'), '', (v) => { draft.title = v; }));
+  goals.append(NumberField(T('settings.weight'), 70, (v) => { draft.weight = v; }, { min: 0, max: 100 }));
   goals.append(Button(T('habits.add'), async () => {
     try { await app.addGoal(draft.title, draft.weight); } catch (error) { app.toast(error.message, { kind: 'error' }); }
   }, { small: true, kind: 'primary' }));
@@ -127,16 +128,16 @@ export function renderSettings(ctx) {
   wide.append(goals);
 
   // trackers: one list, each with how it fills and its own switch
-  const tracking = Surface('Trackers', { subtitle: 'Auto trackers khud bharte hain, manual tum bharte ho.' });
+  const tracking = Surface(T('settings.trackers'), { subtitle: T('settings.trackersHint') });
   const trackerRows = h('div', { class: 'switch-list' });
   for (const tracker of trackerList()) {
     const row = h('label', { class: 'switch-row' });
     const on = trackerOn(state.prefs, tracker.key);
     // An off-by-default row says why it is off, so the list never looks half-set-up.
     const main = h('span', { class: 'tracker-main' },
-      h('span', { class: 'tracker-name', text: tracker.label }),
-      h('span', { class: 'tracker-note', text: !on && tracker.offNote ? tracker.offNote : tracker.note }));
-    const badge = h('span', { class: 'badge badge-' + tracker.mode, text: tracker.mode === 'auto' ? 'Auto' : 'Manual' });
+      h('span', { class: 'tracker-name', text: trackerName(tracker, state.locale) }),
+      h('span', { class: 'tracker-note', text: trackerNote(tracker, state.locale, !on) }));
+    const badge = h('span', { class: 'badge badge-' + tracker.mode, text: tracker.mode === 'auto' ? T('ui.auto') : T('ui.manual') });
     const box = h('input', { type: 'checkbox' });
     box.checked = on;
     box.addEventListener('change', () => app.setTracking(tracker.key, box.checked));
@@ -196,8 +197,8 @@ export function renderSettings(ctx) {
   const entryBox = h('input', { type: 'checkbox' });
   entryBox.checked = state.prefs.smartEntry !== false;
   entryBox.addEventListener('change', () => app.savePrefs({ smartEntry: entryBox.checked }));
-  entryRow.append(h('span', { class: 'small', text: 'App khud sahi tab kholta rahe' }), entryBox);
-  appearance.append(h('p', { class: 'field-label', text: 'Kholne pe' }), h('div', { class: 'switch-list' }, entryRow));
+  entryRow.append(h('span', { class: 'small', text: T('settings.smartEntry') }), entryBox);
+  appearance.append(h('p', { class: 'field-label', text: T('settings.onOpen') }), h('div', { class: 'switch-list' }, entryRow));
 
   const langRow = h('div', { class: 'row-flex' });
   for (const [code, label] of [['en', 'English'], ['hi-Latn', 'Hinglish']]) {
@@ -291,20 +292,20 @@ export function renderSettings(ctx) {
     applyNotifications(state.prefs, state.locale, alertPlan(state, state.locale, { days: 3 }));
   };
   const when = h('div', { class: 'form-grid' });
-  when.append(TimeField('Shaam ka check', times.evening, (v) => { replan({ evening: v }); }));
-  when.append(TimeField('Hafte ka summary', times.weekly, (v) => { replan({ weekly: v }); }));
-  reminders.append(h('p', { class: 'field-label', text: 'Kab bheje' }), when);
-  reminders.append(h('p', { class: 'small dim', text: 'Subah ' + times.wake + ' (uthne ke time), raat ' + times.night + ' aur streak ' + times.streak + ' (sone se pehle), weekly Sunday ' + times.weekly + '.' }));
+  when.append(TimeField(T('settings.eveningCheck'), times.evening, (v) => { replan({ evening: v }); }));
+  when.append(TimeField(T('settings.weeklySummary'), times.weekly, (v) => { replan({ weekly: v }); }));
+  reminders.append(h('p', { class: 'field-label', text: T('settings.whenToSend') }), when);
+  reminders.append(h('p', { class: 'small dim', text: T('settings.sendTimes', { wake: times.wake, night: times.night, streak: times.streak, weekly: times.weekly }) }));
 
   const volumeRow = h('div', { class: 'row-flex' });
-  for (const [value, label] of [['kam', 'Kam'], ['normal', 'Normal'], ['zyada', 'Zyada']]) {
-    volumeRow.append(Chip(label + ' · ' + ALERT_CAP[value] + '/din', {
+  for (const [value, label] of [['kam', T('settings.volumeLow')], ['normal', T('settings.volumeNormal')], ['zyada', T('settings.volumeHigh')]]) {
+    volumeRow.append(Chip(T('settings.perDay', { label, n: ALERT_CAP[value] }), {
       selected: (spec.cap || 'normal') === value,
       onClick: () => saveNotifications({ cap: value }),
     }));
   }
-  reminders.append(h('p', { class: 'field-label', text: 'Kitni notifications' }), volumeRow);
-  reminders.append(h('p', { class: 'small dim', text: 'Sab kuch isi phone pe rehta hai, kuch bahar nahi jaata.' }));
+  reminders.append(h('p', { class: 'field-label', text: T('settings.howMany') }), volumeRow);
+  reminders.append(h('p', { class: 'small dim', text: T('settings.staysHere') }));
   wide.append(reminders);
 
   // backup

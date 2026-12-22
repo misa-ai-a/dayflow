@@ -5,7 +5,8 @@ import {
   suggestedHabits, planSeeds, goalTitles, describeIntent,
 } from '../web/js/core/intent.js';
 import { buildDayForRoles } from '../web/js/core/days.js';
-import { JOURNAL_PROMPTS, JOURNAL_MOODS, journalHistory } from '../web/js/ui/journal.js';
+import { JOURNAL_PROMPTS, JOURNAL_MOODS, journalHistory, promptText } from '../web/js/ui/journal.js';
+import { t } from '../web/js/core/i18n.js';
 
 test('intent: unknown answers are dropped and duplicates collapse in canonical order', () => {
   const intent = normalizeIntent({ goals: ['sleep', 'study', 'study', 'nope'], studyFocus: 'entrance' });
@@ -71,23 +72,31 @@ test('intent: no answer leaves the plan untouched', () => {
 
 test('intent: goal names come from the answers, and only real ones', () => {
   assert.deepEqual(goalTitles({ goals: ['study'], studyFocus: 'entrance' }), ['Entrance exam']);
-  assert.deepEqual(goalTitles({ goals: ['study'] }), ['Padhai']);
+  assert.deepEqual(goalTitles({ goals: ['study'] }), ['Study']);
   assert.deepEqual(goalTitles({ goals: ['everything'] }), []);
-  assert.deepEqual(goalTitles({ goals: ['fitness', 'sleep'] }), ['Fitness', 'Neend']);
+  assert.deepEqual(goalTitles({ goals: ['fitness', 'sleep'] }), ['Fitness', 'Sleep']);
+  // The same answers in Hinglish, because the language is a choice in Settings.
+  assert.deepEqual(goalTitles({ goals: ['study'] }, 'hi-Latn'), ['Padhai']);
+  assert.deepEqual(goalTitles({ goals: ['fitness', 'sleep'] }, 'hi-Latn'), ['Fitness', 'Neend']);
 });
 
 test('intent: the confirm screen says what changes, in plain words', () => {
   const described = describeIntent({ goals: ['study'], studyFocus: 'school' });
-  assert.match(described.head, /Padhai .*lead karega/);
+  assert.match(described.head, /Study leads the screen/);
   assert.match(described.habits, /Recall/);
   assert.match(described.plan, /Recall/);
+  const hinglish = describeIntent({ goals: ['study'], studyFocus: 'school' }, 'hi-Latn');
+  assert.match(hinglish.head, /Padhai .*lead karega/);
 });
 
 test('journal: the three prompts are the ones asked for, plus a mood', () => {
   assert.deepEqual(JOURNAL_PROMPTS.map((p) => p.key), ['best', 'improve', 'tomorrow']);
   for (const prompt of JOURNAL_PROMPTS) {
-    assert.ok(prompt.question.endsWith('?'), 'a question, not a label');
-    assert.ok(prompt.hint.length > 0);
+    for (const locale of ['en', 'hi-Latn']) {
+      assert.ok(promptText(prompt.key, 'question', (key) => t(locale, key)).endsWith('?'), 'a question, not a label');
+      assert.ok(promptText(prompt.key, 'hint', (key) => t(locale, key)).length > 0);
+      assert.ok(promptText(prompt.key, 'chip', (key) => t(locale, key)).length > 0);
+    }
   }
   assert.ok(JOURNAL_MOODS.length >= 4);
 });

@@ -5,40 +5,35 @@
  */
 import { h } from './dom.js';
 import { PageHeader, Button, Meter, EmptyState, Sheet, Surface } from './components.js';
+import { t } from '../core/i18n.js';
 
+// The prompt is a key, never a finished sentence: the words come from the
+// string table in whatever language the app is in.
 export const JOURNAL_PROMPTS = [
-  {
-    key: 'best',
-    label: 'Best moment',
-    chip: 'Sabse acha pal',
-    question: 'Aaj ka best moment?',
-    hint: 'Din ka ek minute jo rakhna chaho.',
-    placeholder: 'Aaj ka best part tha…',
-  },
-  {
-    key: 'improve',
-    label: 'One improvement',
-    chip: 'Ek sudhaar',
-    question: 'Kaunsi ek cheez badalte?',
-    hint: 'Ek cheez. List nahi.',
-    placeholder: 'Aaj dobara hota to main…',
-  },
-  {
-    key: 'tomorrow',
-    label: 'Tomorrow',
-    chip: 'Kal ki pehli cheez',
-    question: 'Kal ki pehli cheez?',
-    hint: 'Pehla kaam, din shuru hone se pehle.',
-    placeholder: 'Kal shuru hota hai…',
-  },
+  { key: 'best', label: 'Best moment' },
+  { key: 'improve', label: 'One improvement' },
+  { key: 'tomorrow', label: 'Tomorrow' },
 ];
+
+export function promptText(key, field, T) {
+  return T('journal.' + key + '.' + field);
+}
 
 /** Words, not emoji: they render the same on every device and read calmer. */
 export const JOURNAL_MOODS = ['Bura', 'Udaas', 'Theek', 'Acha', 'Badhiya'];
 
 /** Entries written before the fifth word changed keep their old label. */
-export function moodLabel(mood) {
-  return mood === 'Low' ? 'Udaas' : mood;
+const MOOD_KEY = {
+  'Bura': 'bad', 'Bad': 'bad',
+  'Udaas': 'low', 'Low': 'low',
+  'Theek': 'okay', 'Okay': 'okay',
+  'Acha': 'good', 'Good': 'good',
+  'Badhiya': 'great', 'Great': 'great',
+};
+
+export function moodLabel(mood, locale = 'en') {
+  const key = MOOD_KEY[mood];
+  return key ? t(locale, 'journal.mood.' + key) : mood;
 }
 
 const STEPS = JOURNAL_PROMPTS.length + 1; // mood, then the three prompts
@@ -163,13 +158,13 @@ function renderWrite(ctx, view, repaint, onExit, onSaved) {
   } else {
     const prompt = JOURNAL_PROMPTS[view.step - 1];
     body.append(h('p', { class: 'journal-eyebrow', text: prompt.label }));
-    body.append(h('h1', { class: 'journal-q', text: prompt.question }));
-    body.append(h('p', { class: 'journal-hint', text: prompt.hint }));
+    body.append(h('h1', { class: 'journal-q', text: promptText(prompt.key, 'question', T) }));
+    body.append(h('p', { class: 'journal-hint', text: promptText(prompt.key, 'hint', T) }));
     const field = h('textarea', {
       class: 'journal-field',
       rows: '3',
-      placeholder: prompt.placeholder,
-      'aria-label': prompt.question,
+      placeholder: promptText(prompt.key, 'placeholder', T),
+      'aria-label': promptText(prompt.key, 'question', T),
       spellcheck: 'true',
     });
     field.value = draft[prompt.key] || '';
@@ -197,7 +192,7 @@ function renderWrite(ctx, view, repaint, onExit, onSaved) {
   // Nothing written yet: there is nothing to save.
   const blank = !String(draft.best || '').trim() && !String(draft.improve || '').trim()
     && !String(draft.tomorrow || '').trim() && !draft.mood;
-  foot.append(Button(last ? 'Entry save karo' : 'Aage', () => {
+  foot.append(Button(last ? T('journal.saveEntry') : 'Aage', () => {
     if (last) save();
     else { view.step += 1; repaint(); }
   }, { kind: 'primary', disabled: last && blank }));
@@ -225,10 +220,10 @@ function renderRead(ctx, options) {
   const hasToday = Boolean(todays && todays.fields && (todays.fields.best || todays.fields.improve || todays.fields.tomorrow || todays.fields.mood));
   if (hasToday) {
     const fields = todays.fields;
-    if (fields.mood || fields.emoji) todayBlock.append(h('p', { class: 'journal-mood-line', text: moodLabel(fields.mood || fields.emoji) }));
+    if (fields.mood || fields.emoji) todayBlock.append(h('p', { class: 'journal-mood-line', text: moodLabel(fields.mood || fields.emoji, app.state.locale) }));
     if (fields.best) todayBlock.append(h('p', { class: 'journal-read', text: fields.best }));
     if (fields.improve) todayBlock.append(h('p', { class: 'journal-read muted', text: fields.improve }));
-    if (fields.tomorrow) todayBlock.append(h('p', { class: 'journal-read muted', text: 'Kal: ' + fields.tomorrow }));
+    if (fields.tomorrow) todayBlock.append(h('p', { class: 'journal-read muted', text: T('ui.tomorrowLine', { text: fields.tomorrow }) }));
     const row = h('div', { class: 'row-flex' });
     row.append(Button(T('ui.editToday'), () => options.onWrite(today), { small: true, kind: 'ghost' }));
     row.append(Button(T('ui.openEntry'), () => openEntry(ctx, todays, options.onWrite), { small: true, kind: 'ghost' }));
@@ -237,15 +232,15 @@ function renderRead(ctx, options) {
     todayBlock.append(h('h1', { class: 'journal-prompt', text: T('ui.oneMinute') }));
     todayBlock.append(h('p', { class: 'journal-hint', text: T('ui.journalHint') }));
     const labels = h('div', { class: 'journal-labels' });
-    for (const prompt of JOURNAL_PROMPTS) labels.append(h('span', { class: 'journal-label', text: prompt.chip || prompt.label }));
+    for (const prompt of JOURNAL_PROMPTS) labels.append(h('span', { class: 'journal-label', text: promptText(prompt.key, 'chip', T) }));
     todayBlock.append(labels);
-    todayBlock.append(Button('Aaj ki entry likho', () => options.onWrite(today), { kind: 'primary' }));
+    todayBlock.append(Button(T('journal.writeToday'), () => options.onWrite(today), { kind: 'primary' }));
   }
   surface.append(todayBlock);
 
   surface.append(h('div', { class: 'surface-head journal-history-head' }, h('h2', { class: 'surface-title', text: 'Earlier entries' }), h('span', { class: 'surface-aside', text: history.length ? String(history.length) : '' })));
   if (!history.length) {
-    surface.append(EmptyState('Abhi ek bhi entry nahi. Pehli entry ek minute legi, aur phone par hi rahegi.'));
+    surface.append(EmptyState(T('journal.empty')));
   } else {
     const list = h('div', { class: 'journal-list' });
     for (const entry of history) {
@@ -255,13 +250,13 @@ function renderRead(ctx, options) {
         h('span', { class: 'journal-entry-day', text: shortDate(entry.date) }),
         h('span', { class: 'journal-entry-wd', text: weekdayOf(entry.date) }));
       const mid = h('span', { class: 'journal-entry-main' });
-      mid.append(h('span', { class: 'journal-entry-title', text: fields.best || (fields.improve || 'Sirf mood likha') }));
+      mid.append(h('span', { class: 'journal-entry-title', text: fields.best || (fields.improve || T('journal.moodOnly')) }));
       const meta = [];
       if (fields.improve) meta.push(fields.improve);
-      if (fields.tomorrow) meta.push('Kal: ' + fields.tomorrow);
+      if (fields.tomorrow) meta.push(T('ui.tomorrowLine', { text: fields.tomorrow }));
       if (meta.length) mid.append(h('span', { class: 'journal-entry-meta', text: meta.join(' · ') }));
       row.append(left, mid);
-      if (fields.mood || fields.emoji) row.append(h('span', { class: 'journal-entry-mood', text: moodLabel(fields.mood || fields.emoji) }));
+      if (fields.mood || fields.emoji) row.append(h('span', { class: 'journal-entry-mood', text: moodLabel(fields.mood || fields.emoji, app.state.locale) }));
       row.addEventListener('click', () => openEntry(ctx, entry, options.onWrite));
       list.append(row);
     }
@@ -276,7 +271,7 @@ function openEntry(ctx, entry, onWrite) {
   const { app, T } = ctx;
   const fields = entry.fields || {};
   const body = h('div', { class: 'stack journal-read-sheet' });
-  body.append(h('p', { class: 'journal-hint', text: longDate(entry.date) + (fields.mood || fields.emoji ? '  ·  ' + moodLabel(fields.mood || fields.emoji) : '') }));
+  body.append(h('p', { class: 'journal-hint', text: longDate(entry.date) + (fields.mood || fields.emoji ? '  ·  ' + moodLabel(fields.mood || fields.emoji, app.state.locale) : '') }));
   for (const prompt of JOURNAL_PROMPTS) {
     const value = fields[prompt.key];
     if (!value) continue;
@@ -285,15 +280,15 @@ function openEntry(ctx, entry, onWrite) {
   }
   if (!fields.best && !fields.improve && !fields.tomorrow) body.append(h('p', { class: 'muted', text: T('ui.moodOnly') }));
   const row = h('div', { class: 'row-flex' });
-  row.append(Button('Band karo', () => { const dialog = document.querySelector('dialog.sheet'); if (dialog) dialog.close(); }, { kind: 'ghost' }));
+  row.append(Button(T('journal.close'), () => { const dialog = document.querySelector('dialog.sheet'); if (dialog) dialog.close(); }, { kind: 'ghost' }));
   if (onWrite) {
-    row.append(Button('Badlo', () => {
+    row.append(Button(T('ui.changeSomething'), () => {
       const dialog = document.querySelector('dialog.sheet');
       if (dialog) { dialog.close(); dialog.remove(); }
       onWrite(entry.date);
     }, { kind: 'ghost' }));
   }
-  row.append(Button('Delete karo', async () => {
+  row.append(Button(T('journal.delete'), async () => {
     await app.deleteJournal(entry.date);
     const dialog = document.querySelector('dialog.sheet');
     if (dialog) dialog.close();

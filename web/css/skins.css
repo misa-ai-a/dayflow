@@ -10,7 +10,21 @@
    has to declare its colours and its one or two signature gradients. */
 
 /* ---------- shared depth: sheen, specular edge, inner shade ---------- */
-[data-skin] .surface { background: none; border: 0; box-shadow: none; }
+/* Every skin gets a real content layer. A surface is a card that lifts off the
+   sky: an opaque fill, a hairline you can actually see, and a soft shadow under
+   it. Without this the whole app reads as one flat wash. */
+[data-skin] .surface {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--text) 3%, transparent), transparent 42%),
+    var(--surface);
+  border: 1px solid var(--card-line);
+  border-radius: var(--card-radius);
+  box-shadow: var(--card-shadow);
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+[data-skin] .surface.hero { padding: var(--hero-pad, 24px); }
 [data-skin] .surface.hero {
   background: var(--hero-bg);
   border-color: var(--hero-edge);
@@ -175,31 +189,31 @@
    MIDNIGHT VIOLET - deep indigo, electric violet, luminous
    ============================================================ */
 [data-skin="violet"] {
-  --bg: #07060f;
-  --bg-deep: #040309;
-  --surface: #12101d;
-  --surface-2: #1a1629;
-  --text: #f2f0ff;
-  --text-muted: #ada7c9;
-  --text-dim: #87819f;
-  --accent: #8b6bff;
-  --accent-ink: #0b0620;
-  --accent-soft: rgba(139,107,255,0.16);
+  --bg: #08070e;
+  --bg-deep: #050409;
+  --surface: #17152a;
+  --surface-2: #1f1c32;
+  --text: #f5f3fb;
+  --text-muted: #b4afc8;
+  --text-dim: #8f8aa6;
+  --accent: #a48bff;
+  --accent-ink: #12082e;
+  --accent-soft: rgba(164,139,255,0.14);
   --glow: #7c5cff;
   --warn: #f0b86e;
   --danger: #ff8f9e;
-  --line: rgba(150,130,255,0.16);
-  --line-strong: #6f68a0;
+  --line: rgba(255,255,255,0.10);
+  --line-strong: #8b86a1;
 
-  --sky-1: rgba(124, 92, 255, 0.24);
-  --sky-2: rgba(64, 200, 255, 0.09);
-  --sky-3: rgba(255, 92, 190, 0.10);
-  --sky-veil: rgba(4, 3, 9, 0.55);
+  --sky-1: rgba(124, 92, 255, 0.20);
+  --sky-2: rgba(64, 200, 255, 0.07);
+  --sky-3: rgba(255, 92, 190, 0.08);
+  --sky-veil: rgba(5, 4, 9, 0.6);
 
-  --content-fill: 90%;
+  --content-fill: 96%;
   --content-blur: 40px;
   --content-tint: rgba(190, 175, 255, 0.05);
-  --chrome-fill: 70%;
+  --chrome-fill: 88%;
   --chrome-blur: 40px;
   --chrome-edge: rgba(190, 175, 255, 0.14);
 
@@ -209,12 +223,11 @@
   --card-edge: rgba(170, 150, 255, 0.16);
 
   --hero-bg:
-    radial-gradient(100% 80% at 10% -12%, rgba(139, 107, 255, 0.28), transparent 58%),
-    linear-gradient(180deg, rgba(200, 185, 255, 0.09), transparent 44%),
-    color-mix(in srgb, #14112a 96%, transparent);
-  --hero-edge: rgba(150, 125, 255, 0.42);
-  --hero-specular: rgba(228, 220, 255, 0.22);
-  --hero-shadow: 0 30px 70px -30px rgba(124, 92, 255, 0.55), 0 44px 90px -40px rgba(40, 10, 110, 0.9);
+    linear-gradient(180deg, rgba(200, 185, 255, 0.07), transparent 46%),
+    color-mix(in srgb, #191634 96%, transparent);
+  --hero-edge: rgba(150, 125, 255, 0.34);
+  --hero-specular: rgba(228, 220, 255, 0.16);
+  --hero-shadow: 0 10px 24px -20px rgba(0, 0, 0, 0.95);
   --primary-bg: linear-gradient(180deg, #a68cff 0%, #7c5cff 55%, #6a45f0 100%);
   --primary-shadow: 0 16px 36px -12px rgba(124, 92, 255, 0.7), inset 0 1px 0 rgba(240, 235, 255, 0.5);
 
@@ -238,25 +251,25 @@
   --grain: 0.03;
 }
 [data-theme="light"][data-skin="violet"] {
-  --bg: #f3f1fd;
-  --bg-deep: #e8e4fa;
+  --bg: #f7f6fb;
+  --bg-deep: #efedf7;
   --surface: #ffffff;
-  --surface-2: #f4f2fe;
-  --text: #14112a;
-  --text-muted: #4e4868;
-  --text-dim: #5d577a;
-  --accent: #5b3be8;
+  --surface-2: #f4f3fa;
+  --text: #15131f;
+  --text-muted: #4d4a5e;
+  --text-dim: #6b6779;
+  --accent: #4f2fd8;
   --accent-ink: #ffffff;
-  --accent-soft: rgba(91,59,232,0.12);
-  --glow: #7c5cff;
+  --accent-soft: rgba(79,47,216,0.10);
+  --glow: #6a4bff;
   --warn: #8a5300;
-  --danger: #a11f3f;
-  --line: rgba(91,59,232,0.16);
-  --line-strong: #6d67a0;
-  --sky-1: rgba(124, 92, 255, 0.26);
-  --sky-2: rgba(64, 200, 255, 0.16);
-  --sky-3: rgba(255, 92, 190, 0.14);
-  --sky-veil: rgba(243, 241, 253, 0.28);
+  --danger: #b3261e;
+  --line: rgba(21,19,31,0.12);
+  --line-strong: #6b6779;
+  --sky-1: rgba(124, 92, 255, 0.10);
+  --sky-2: rgba(64, 200, 255, 0.06);
+  --sky-3: rgba(255, 92, 190, 0.06);
+  --sky-veil: rgba(247, 246, 251, 0.35);
   --content-fill: 92%;
   --content-blur: 24px;
   --content-tint: rgba(255, 255, 255, 0.55);
@@ -283,13 +296,13 @@
 }
 @media (prefers-color-scheme: light) {
   [data-theme="system"][data-skin="violet"] {
-    --bg: #f3f1fd; --bg-deep: #e8e4fa; --surface: #ffffff; --surface-2: #f4f2fe;
-    --text: #14112a; --text-muted: #4e4868; --text-dim: #5d577a;
-    --accent: #5b3be8; --accent-ink: #ffffff; --accent-soft: rgba(91,59,232,0.12);
-    --glow: #7c5cff; --warn: #8a5300; --danger: #a11f3f;
-    --line: rgba(91,59,232,0.16); --line-strong: #6d67a0;
-    --sky-1: rgba(124, 92, 255, 0.26); --sky-2: rgba(64, 200, 255, 0.16); --sky-3: rgba(255, 92, 190, 0.14);
-    --sky-veil: rgba(243, 241, 253, 0.28);
+    --bg: #f7f6fb; --bg-deep: #efedf7; --surface: #ffffff; --surface-2: #f4f3fa;
+    --text: #15131f; --text-muted: #4d4a5e; --text-dim: #6b6779;
+    --accent: #4f2fd8; --accent-ink: #ffffff; --accent-soft: rgba(79,47,216,0.10);
+    --glow: #6a4bff; --warn: #8a5300; --danger: #b3261e;
+    --line: rgba(21,19,31,0.10); --line-strong: #6b6779;
+    --sky-1: rgba(124, 92, 255, 0.10); --sky-2: rgba(64, 200, 255, 0.06); --sky-3: rgba(255, 92, 190, 0.06);
+    --sky-veil: rgba(247, 246, 251, 0.35);
     --content-fill: 92%; --content-blur: 24px; --content-tint: rgba(255, 255, 255, 0.55);
     --chrome-fill: 86%; --chrome-edge: rgba(255, 255, 255, 0.85);
     --specular: rgba(255, 255, 255, 0.9); --inner-shade: rgba(60, 40, 140, 0.06);
@@ -308,9 +321,15 @@
 }
 [data-skin="violet"] body::before {
   background:
-    radial-gradient(30rem 24rem at 50% -6%, rgba(124, 92, 255, 0.30), transparent 62%),
-    radial-gradient(24rem 20rem at 100% 12%, rgba(64, 200, 255, 0.12), transparent 60%),
-    radial-gradient(30rem 26rem at 6% 92%, rgba(255, 92, 190, 0.14), transparent 66%);
+    radial-gradient(30rem 24rem at 50% -6%, rgba(124, 92, 255, 0.22), transparent 62%),
+    radial-gradient(24rem 20rem at 100% 12%, rgba(64, 200, 255, 0.08), transparent 60%),
+    radial-gradient(30rem 26rem at 6% 92%, rgba(255, 92, 190, 0.10), transparent 66%);
+}
+[data-theme="light"][data-skin="violet"] body::before {
+  background:
+    radial-gradient(30rem 24rem at 50% -8%, rgba(124, 92, 255, 0.12), transparent 62%),
+    radial-gradient(24rem 20rem at 104% 6%, rgba(64, 200, 255, 0.07), transparent 60%),
+    radial-gradient(30rem 26rem at 4% 96%, rgba(255, 92, 190, 0.06), transparent 66%);
 }
 [data-skin="violet"] .eyebrow { color: #b7a3ff; letter-spacing: 0.14em; }
 [data-theme="light"][data-skin="violet"] .eyebrow { color: #5b3be8; }

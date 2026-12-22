@@ -8,21 +8,42 @@
 
 export const INTENT_VERSION = 1;
 
+// Every item carries both languages. A goal stores its key, so the name it
+// shows follows the language the app is in, not the language it was created in.
 export const GOALS = [
-  { key: 'study', label: 'Padhai', line: 'Classes, recall, revision ka time.' },
-  { key: 'focus', label: 'Dhyan', line: 'Lambe block, jo beech me toote nahi.' },
-  { key: 'habits', label: 'Aadat', line: 'Roz ke chhote kadam, jo tik jaayein.' },
-  { key: 'fitness', label: 'Fitness', line: 'Din me movement aur aaram.' },
-  { key: 'sleep', label: 'Neend', line: 'Sone ka time pakka, shaant wind-down.' },
-  { key: 'everything', label: 'Sab kuch', line: 'Thoda sab kuch, aur din decide karega.' },
+  { key: 'study', label: 'Padhai', enLabel: 'Study', line: 'Classes, recall, revision ka time.', enLine: 'Time for classes, recall and revision.' },
+  { key: 'focus', label: 'Dhyan', enLabel: 'Focus', line: 'Lambe block, jo beech me toote nahi.', enLine: 'Long blocks that do not break in the middle.' },
+  { key: 'habits', label: 'Aadat', enLabel: 'Habits', line: 'Roz ke chhote kadam, jo tik jaayein.', enLine: 'Small daily steps that hold.' },
+  { key: 'fitness', label: 'Fitness', enLabel: 'Fitness', line: 'Din me movement aur aaram.', enLine: 'Movement and rest through the day.' },
+  { key: 'sleep', label: 'Neend', enLabel: 'Sleep', line: 'Sone ka time pakka, shaant wind-down.', enLine: 'A fixed bedtime and a quiet wind-down.' },
+  { key: 'everything', label: 'Sab kuch', enLabel: 'Everything', line: 'Thoda sab kuch, aur din decide karega.', enLine: 'A bit of everything, and the day decides.' },
 ];
 
 export const STUDY_FOCUS = [
-  { key: 'school', label: 'School ya board', goal: 'School' },
-  { key: 'entrance', label: 'Entrance exam', goal: 'Entrance exam' },
-  { key: 'college', label: 'College', goal: 'College' },
-  { key: 'self', label: 'Khud padhna', goal: 'Khud padhai' },
+  { key: 'school', label: 'School ya board', enLabel: 'School or board', goal: 'School', enGoal: 'School' },
+  { key: 'entrance', label: 'Entrance exam', enLabel: 'Entrance exam', goal: 'Entrance exam', enGoal: 'Entrance exam' },
+  { key: 'college', label: 'College', enLabel: 'College', goal: 'College', enGoal: 'College' },
+  { key: 'self', label: 'Khud padhna', enLabel: 'Self study', goal: 'Khud padhai', enGoal: 'Self study' },
 ];
+
+const hinglish = (locale) => locale === 'hi-Latn';
+
+/** One goal's name and one-line meaning, in the language asked for. */
+export function goalText(key, locale = 'en') {
+  const found = GOALS.find((goal) => goal.key === key) || null;
+  if (!found) return { label: key, line: '' };
+  return hinglish(locale)
+    ? { label: found.label, line: found.line }
+    : { label: found.enLabel, line: found.enLine };
+}
+
+export function studyFocusText(key, locale = 'en') {
+  const found = STUDY_FOCUS.find((focus) => focus.key === key) || null;
+  if (!found) return { label: '', goal: '' };
+  return hinglish(locale)
+    ? { label: found.label, goal: found.goal }
+    : { label: found.enLabel, goal: found.enGoal };
+}
 
 const GOAL_KEYS = GOALS.map((g) => g.key);
 const FOCUS_KEYS = STUDY_FOCUS.map((f) => f.key);
@@ -81,7 +102,7 @@ export function suggestedHabits(intent) {
 
 const SEEDS = {
   study: { id: 'intent-recall', label: 'Recall', kind: 'optional', minutes: 20, microMinutes: 10, order: 120, splittable: true, minChunk: 10 },
-  focus: { id: 'intent-focus', label: 'Gehra kaam', kind: 'essential', minutes: 45, microMinutes: 25, order: 110, splittable: true, minChunk: 25 },
+  focus: { id: 'intent-focus', label: 'Deep work', kind: 'essential', minutes: 45, microMinutes: 25, order: 110, splittable: true, minChunk: 25 },
   habits: { id: 'intent-reps', label: 'Daily reps', kind: 'optional', minutes: 15, microMinutes: 5, order: 300 },
   fitness: { id: 'intent-train', label: 'Training', kind: 'movement', minutes: 30, microMinutes: 10, order: 910, splittable: true, minChunk: 10 },
   sleep: { id: 'intent-winddown', label: 'Wind down', kind: 'optional', minutes: 30, order: 980, notBefore: '21:00' },
@@ -93,42 +114,47 @@ export function planSeeds(intent) {
 }
 
 /** Named goals the intent creates, so Settings has something to weight. */
-export function goalTitles(intent) {
+export function goalTitles(intent, locale = 'en') {
   const normal = normalizeIntent(intent);
   const out = [];
   for (const key of normal.goals) {
     if (key === 'everything') continue;
     if (key === 'study') {
       const focus = STUDY_FOCUS.find((f) => f.key === normal.studyFocus);
-      out.push(focus ? focus.goal : 'Padhai');
+      out.push(focus ? studyFocusText(focus.key, locale).goal : goalText('study', locale).label);
       continue;
     }
-    const def = GOALS.find((g) => g.key === key);
-    if (def) out.push(def.label);
+    out.push(goalText(key, locale).label);
   }
   return out;
 }
 
 /** Plain-language lines for the confirm screen and for Settings. */
-export function describeIntent(intent) {
+export function describeIntent(intent, locale = 'en') {
   const normal = normalizeIntent(intent);
   const primary = primaryGoal(normal);
-  const lead = primary ? GOALS.find((g) => g.key === primary) : null;
-  const head = lead ? lead.label + ' screen pe lead karega, next action ke neeche.' : 'Next action lead karega, baaki din ke hisaab se.';
+  const lead = primary ? goalText(primary, locale).label : null;
   const habits = suggestedHabits(normal);
   const seeds = planSeeds(normal).map((seed) => seed.label);
+  if (hinglish(locale)) {
+    return {
+      head: lead ? lead + ' screen pe lead karega, next action ke neeche.' : 'Next action lead karega, baaki din ke hisaab se.',
+      habits: habits.length ? 'Shuruaat ' + habits.join(', ') + ' se.' : 'Jab tak chuno nahi, koi aadat add nahi hoti.',
+      plan: seeds.length ? 'Pehla plan ' + seeds.join(', ') + ' jodta hai.' : 'Pehla plan sirf tumhare role se banta hai.',
+    };
+  }
   return {
-    head,
-    habits: habits.length ? 'Shuruaat ' + habits.join(', ') + ' se.' : 'Jab tak chuno nahi, koi aadat add nahi hoti.',
-    plan: seeds.length ? 'Pehla plan ' + seeds.join(', ') + ' jodta hai.' : 'Pehla plan sirf tumhare role se banta hai.',
+    head: lead ? lead + ' leads the screen, under the next action.' : 'The next action leads, whatever the day holds.',
+    habits: habits.length ? 'Starts with ' + habits.join(', ') + '.' : 'Nothing is added until you pick.',
+    plan: seeds.length ? 'The first plan adds ' + seeds.join(', ') + '.' : 'The first plan comes from your role alone.',
   };
 }
 
 /** How much the person wants in a day. It changes how many blocks are placed. */
 export const EFFORT = [
-  { key: 'light', label: 'Halka', line: 'Do-teen block. Khuli jagah zyada.' },
-  { key: 'balanced', label: 'Santulit', line: 'Normal din, breaks ke saath.' },
-  { key: 'intense', label: 'Tez', line: 'Template ka sab kuch, theek se bhara.' },
+  { key: 'light', label: 'Halka', enLabel: 'Light', line: 'Do-teen block. Khuli jagah zyada.', enLine: 'Two or three blocks. More open space.' },
+  { key: 'balanced', label: 'Santulit', enLabel: 'Balanced', line: 'Normal din, breaks ke saath.', enLine: 'A normal day, with breaks.' },
+  { key: 'intense', label: 'Tez', enLabel: 'Intense', line: 'Template ka sab kuch, theek se bhara.', enLine: 'Everything the template has, filled in.' },
 ];
 
 const EFFORT_KEYS = EFFORT.map((e) => e.key);
@@ -138,9 +164,13 @@ export function normalizeEffort(value) {
   return EFFORT_KEYS.includes(value) ? value : 'balanced';
 }
 
-export function effortLabel(value) {
-  const found = EFFORT.find((e) => e.key === normalizeEffort(value));
-  return found ? found.label : 'Balanced';
+export function effortText(value, locale = 'en') {
+  const found = EFFORT.find((e) => e.key === normalizeEffort(value)) || EFFORT[1];
+  return hinglish(locale) ? { label: found.label, line: found.line } : { label: found.enLabel, line: found.enLine };
+}
+
+export function effortLabel(value, locale = 'en') {
+  return effortText(value, locale).label;
 }
 
 /**

@@ -52,8 +52,8 @@ export function buildStudentDay(opts = {}) {
     // names a subject the person never gave.
     const study = [
       { id: 'self-revision', label: 'Revision', kind: 'recall', minutes: 20, microMinutes: 10, order: 100, splittable: true, minChunk: 10, tags: [] },
-      { id: 'self-study-1', label: 'Padhai', kind: 'study', minutes: 45, microMinutes: 25, order: 200, splittable: true, minChunk: 25, tags: [] },
-      { id: 'self-study-2', label: 'Padhai', kind: 'study', minutes: 45, microMinutes: 25, order: 300, splittable: true, minChunk: 25, tags: [] },
+      { id: 'self-study-1', label: 'Study', kind: 'study', minutes: 45, microMinutes: 25, order: 200, splittable: true, minChunk: 25, tags: [] },
+      { id: 'self-study-2', label: 'Study', kind: 'study', minutes: 45, microMinutes: 25, order: 300, splittable: true, minChunk: 25, tags: [] },
       { id: 'self-reading', label: 'Reading', kind: 'optional', minutes: 20, microMinutes: 10, order: 400, splittable: true, minChunk: 10, tags: ['optional'] },
       { id: 'self-move', label: 'Walk or stretch', kind: 'movement', minutes: 15, microMinutes: 5, order: 900, tags: [] },
     ];

@@ -4,6 +4,7 @@ import { Surface, PageHeader, Button, Chip, Meter, TextField, NumberField, Selec
 import { humanDuration, formatClock } from '../core/time.js';
 import { createLibraryHabits, validateHabitDraft } from '../core/habits.js';
 import { icon } from './icons.js';
+import { habitName } from '../core/i18n.js';
 import { trackerOn } from '../core/trackers.js';
 import { stepsState, todaySteps, setWatching, requestStepsPermission, setManualSteps } from '../core/steps.js';
 import { movementFor, linkedMovementHabit } from '../core/metrics.js';
@@ -32,28 +33,28 @@ export function renderHabits(ctx) {
       const line = h('div', { class: 'steps-head' });
       line.append(
         h('strong', { class: 'steps-value num', text: todayValue.steps.toLocaleString('en-IN') }),
-        h('span', { class: 'steps-unit', text: 'steps aaj' }));
+        h('span', { class: 'steps-unit', text: T('habits.stepsToday') }));
       card.append(line);
     }
     if (!reading.available) {
-      card.append(h('p', { class: 'small dim', text: 'Steps phone ke counter se aate hain. Is build me counter nahi hai.' }));
+      card.append(h('p', { class: 'small dim', text: T('habits.stepsNoCounter') }));
     } else if (reading.permission === 'prompt') {
-      card.append(h('p', { class: 'small dim', text: 'Steps ke liye permission chahiye. Ek baar do, phir apne aap bharte rahenge.' }));
-      card.append(Button('Steps on karo', () => { requestStepsPermission(); app.emit(); }, { kind: 'primary', small: true }));
+      card.append(h('p', { class: 'small dim', text: T('habits.stepsPermission') }));
+      card.append(Button(T('habits.stepsOn'), () => { requestStepsPermission(); app.emit(); }, { kind: 'primary', small: true }));
     } else if (reading.permission === 'unavailable') {
-      card.append(h('p', { class: 'small dim', text: 'Is phone me step counter nahi hai. Aaj ke steps khud likh sakte ho.' }));
+      card.append(h('p', { class: 'small dim', text: T('habits.stepsManual') }));
       const manual = h('div', { class: 'habit-amount' });
-      const input = h('input', { class: 'habit-amount-input', type: 'number', inputmode: 'numeric', min: '0', value: String(todayValue ? todayValue.steps : ''), 'aria-label': 'Aaj ke steps' });
-      manual.append(input, Button('Save karo', () => { setManualSteps(input.value); app.emit(); }, { kind: 'primary', small: true }));
+      const input = h('input', { class: 'habit-amount-input', type: 'number', inputmode: 'numeric', min: '0', value: String(todayValue ? todayValue.steps : ''), 'aria-label': T('habits.todaySteps') });
+      manual.append(input, Button(T('habits.saveSteps'), () => { setManualSteps(input.value); app.emit(); }, { kind: 'primary', small: true }));
       card.append(manual);
     } else {
       const switchRow = h('label', { class: 'switch-row' });
       const box = h('input', { type: 'checkbox' });
       box.checked = reading.watching === true;
       box.addEventListener('change', () => { setWatching(box.checked); app.emit(); });
-      switchRow.append(h('span', { class: 'small', text: 'Din bhar counting' }), box);
+      switchRow.append(h('span', { class: 'small', text: T('habits.countAllDay') }), box);
       card.append(switchRow);
-      if (!reading.watching) card.append(h('p', { class: 'small dim', text: 'Switch on rakho to app band ho tab bhi steps count honge.' }));
+      if (!reading.watching) card.append(h('p', { class: 'small dim', text: T('habits.countHint') }));
     }
     wide.append(card);
   }
@@ -70,7 +71,7 @@ export function renderHabits(ctx) {
         h('span', { class: 'record-value num', text: glasses + ' glass' })));
       const row = h('div', { class: 'row-flex' });
       row.append(Button('\u2212', () => app.logWater(-1, today), { small: true, kind: 'ghost', ariaLabel: 'Ek glass kam' }));
-      row.append(Button('+', () => app.logWater(1, today), { small: true, kind: 'primary', ariaLabel: 'Ek glass zyada' }));
+      row.append(Button('+', () => app.logWater(1, today), { small: true, kind: 'primary', ariaLabel: T('habits.oneMoreGlass') }));
       water.append(row);
       record.append(water);
     }
@@ -84,7 +85,7 @@ export function renderHabits(ctx) {
         h('span', { class: 'record-value', text: last ? last.label + (last.occurredAt != null ? ' \u00b7 ' + formatClock(last.occurredAt) : '') : 'abhi kuch nahi' })));
       const row = h('div', { class: 'row-flex' });
       row.append(field);
-      row.append(Button('Add karo', async () => {
+      row.append(Button(T('habits.addIt'), async () => {
         const value = field.value;
         if (!value || !value.trim()) return;
         await app.logFood(value, today);
@@ -93,7 +94,7 @@ export function renderHabits(ctx) {
       food.append(row);
       record.append(food);
     }
-    record.append(h('p', { class: 'small dim', text: 'Ye dono Progress me bhi dikhte hain.' }));
+    record.append(h('p', { class: 'small dim', text: T('habits.bothInProgress') }));
     wide.append(record);
   }
 
@@ -105,10 +106,10 @@ export function renderHabits(ctx) {
     if (habit.pausedAt) {
       const paused = h('article', { class: 'habit is-paused' });
       paused.append(h('div', { class: 'spread habit-head' },
-        h('h3', { text: habit.name || habit.label }),
-        h('span', { class: 'tag', text: 'Ruka hua' })));
-      paused.append(h('p', { class: 'habit-state', text: 'Abhi pause hai. Wapas chalu karo to roz ka hisaab phir shuru ho jayega.' }));
-      paused.append(Button('Wapas chalu karo', () => app.pauseHabit(habit.id, false), { small: true, kind: 'primary' }));
+        h('h3', { text: habitName(habit, state.locale) }),
+        h('span', { class: 'tag', text: T('habits.paused') })));
+      paused.append(h('p', { class: 'habit-state', text: T('habits.pausedNote') }));
+      paused.append(Button(T('habits.resume'), () => app.pauseHabit(habit.id, false), { small: true, kind: 'primary' }));
       yours.append(paused);
       continue;
     }
@@ -120,7 +121,7 @@ export function renderHabits(ctx) {
     const doneByBlock = Boolean(fromBlock && fromBlock.source === 'blocks' && fromBlock.minutes > 0);
     const card = h('article', { class: 'habit' });
     const head = h('div', { class: 'spread habit-head' });
-    head.append(h('h3', { text: habit.name || habit.label }));
+    head.append(h('h3', { text: habitName(habit, state.locale) }));
     head.append(h('div', { class: 'habit-head-side' },
       h('span', { class: 'tag', text: habit.unit }),
       RowMenu(habit, [
@@ -132,7 +133,9 @@ export function renderHabits(ctx) {
 
     const targetValue = Math.max(1, Number(habit.target || 1));
     const step = Number(habit.step || 1);
-    const doneValue = logged && logged.value != null ? Number(logged.value) : null;
+    // A walk block can already carry today's minutes. The habit still gets its
+    // own stepper: the number shown is the one that already counts.
+    const doneValue = logged && logged.value != null ? Number(logged.value) : (doneByBlock ? fromBlock.minutes : null);
     const progress = habit.direction === 'decrease'
       ? Math.max(0, Math.min(1, habit.target / Math.max(1, habit.current)))
       : Math.max(0, Math.min(1, (doneValue == null ? 0 : doneValue) / targetValue));
@@ -148,7 +151,7 @@ export function renderHabits(ctx) {
       })
       : T('ui.notLogged');
     card.append(h('p', { class: 'habit-state' + (logged || doneByBlock ? ' is-set' : ''), text: doneByBlock && !logged
-      ? 'Aaj ke plan me ho gaya · ' + humanDuration(fromBlock.minutes) + ' Movement me jud gaya'
+      ? T('habits.fromPlan', { duration: humanDuration(fromBlock.minutes) })
       : statusText }));
     // The bar only earns its space once this habit has something this week.
     if (logged || progress > 0) card.append(Meter({ value: progress, label: '', showValue: false, tone: 'quiet' }));
@@ -160,14 +163,12 @@ export function renderHabits(ctx) {
         if (decision.decision === 'grow') card.append(Alert('info', T('habits.curveGrow', { value: decision.next, unit: habit.unit }), Button(T('habits.accept'), () => app.acceptHabitDecision(habit.id), { small: true, kind: 'primary' })));
         else if (decision.decision === 'ease') card.append(Alert('warn', T('habits.curveEase', { value: decision.next, unit: habit.unit }), Button(T('habits.accept'), () => app.acceptHabitDecision(habit.id), { small: true, kind: 'primary' })));
       }
-      yours.append(card);
-      continue;
     }
     const amountRow = h('div', { class: 'habit-amount' });
     const amount = h('input', {
       class: 'habit-amount-input', type: 'number', inputmode: 'decimal',
       min: '0', step: String(step), value: String(doneValue == null ? targetValue : doneValue),
-      'aria-label': (habit.name || habit.label) + ' ' + (habit.unit || ''),
+      'aria-label': habitName(habit, state.locale) + ' ' + (habit.unit || ''),
     });
     const commit = (value) => {
       const v = Math.max(0, Number(value) || 0);
@@ -203,7 +204,7 @@ export function renderHabits(ctx) {
   const chips = h('div', { class: 'row-flex' });
   for (const entry of createLibraryHabits()) {
     if (existing.has(entry.label)) continue;
-    const shown = entry.name || entry.label;
+    const shown = habitName(entry, state.locale);
     chips.append(Chip(shown, {
       onClick: async () => { await app.addHabit({ ...entry, label: entry.label }); app.toast(shown + ' add hua'); },
     }));
@@ -215,14 +216,14 @@ export function renderHabits(ctx) {
   const paused = state.habits.filter((habit) => habit.archivedAt);
   if (paused.length) {
     const archived = Surface(T('ui.archived'));
-    for (const habit of paused) archived.append(h('p', { class: 'small muted', text: habit.name || habit.label }));
+    for (const habit of paused) archived.append(h('p', { class: 'small muted', text: habitName(habit, state.locale) }));
     side.append(archived);
   }
 
   const manage = Surface(T('ui.manage'));
   for (const habit of habits) {
     const row = h('div', { class: 'row-flex' });
-    row.append(h('span', { class: 'small', text: habit.name || habit.label }));
+    row.append(h('span', { class: 'small', text: habitName(habit, state.locale) }));
     row.append(Button(T('habits.pause'), () => app.pauseHabit(habit.id, !habit.pausedAt), { small: true, kind: 'ghost' }));
     row.append(Button(T('habits.archive'), () => app.archiveHabit(habit.id), { small: true, kind: 'ghost' }));
     manage.append(row);

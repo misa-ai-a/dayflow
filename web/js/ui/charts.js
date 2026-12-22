@@ -9,6 +9,7 @@
  * - animation is transform / dash offset / opacity only, 300ms, once
  * - the accent family is the only colour: base, 60%, 25%
  */
+import { T } from '../core/i18n.js';
 const NS = 'http://www.w3.org/2000/svg';
 
 let uid = 0;
@@ -299,7 +300,7 @@ export function Bars(options) {
     if (onPick) {
       bar.setAttribute('role', 'button');
       bar.setAttribute('tabindex', '0');
-      bar.setAttribute('aria-label', row.date + (row.value == null ? ', koi entry nahi' : ', ' + fmt(row.value, unit)));
+      bar.setAttribute('aria-label', row.date + (row.value == null ? T('charts.noEntrySuffix') : ', ' + fmt(row.value, unit)));
       const fire = () => onPick(row);
       bar.addEventListener('click', fire);
       bar.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') fire(); });
@@ -388,10 +389,10 @@ export function Ring(percent, label, sublabel, options = {}) {
 // Four shades: nothing logged, under target, on target, past it. The legend is
 // built from this list, so what it says is what the grid shows.
 export const HEAT_LEVELS = [
-  { level: 3, label: 'Target se zyada', test: (row) => row.value != null && row.target && row.value > row.target * 1.1 },
+  { level: 3, label: T('charts.aboveTarget'), test: (row) => row.value != null && row.target && row.value > row.target * 1.1 },
   { level: 2, label: 'Target pe', test: (row) => row.value != null && row.target && row.value >= row.target * 0.85 },
-  { level: 1, label: 'Target se kam', test: (row) => row.value != null },
-  { level: 0, label: 'Koi entry nahi', test: () => true },
+  { level: 1, label: T('charts.belowTarget'), test: (row) => row.value != null },
+  { level: 0, label: T('charts.noEntry'), test: () => true },
 ];
 
 function heatLevel(row) {

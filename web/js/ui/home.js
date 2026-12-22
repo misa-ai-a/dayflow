@@ -182,7 +182,9 @@ export function renderHome(ctx) {
 
   if (state.prefs.tracking.energy) {
     const energy = Surface(T('home.energySample'));
-    const chips = h('div', { class: 'row-flex' });
+    // A scale you can hit with a thumb: five across, two rows, never a line of
+    // ten tiny numbers.
+    const chips = h('div', { class: 'energy-scale' });
     for (let i = 1; i <= 10; i += 1) chips.append(Chip(String(i), { onClick: () => app.addSample(i), tone: i <= 3 ? 'warn' : undefined }));
     energy.append(chips);
     const insight = app.insights();
@@ -395,57 +397,57 @@ function checkinSteps(ctx, date, draft, repaint, advance) {
   const at = (list) => list.map((value) => ({ key: value, label: String(value) }));
   const steps = [];
 
-  steps.push({ key: 'wake', title: T('checkin.wake'), hint: 'Theek karna ho to karo, warna Aage dabao.',
+  steps.push({ key: 'wake', title: T('checkin.wake'), hint: T('home.fixOrNext'),
     control: () => TimeField('', draft.wake, (v) => { draft.wake = v; save(); }) });
   steps.push({ key: 'bed', title: T('checkin.bed'),
     control: () => TimeField('', draft.bed, (v) => { draft.bed = v; save(); }) });
-  steps.push({ key: 'from', title: 'Kab se free ho?',
+  steps.push({ key: 'from', title: T('checkin.freeFrom'),
     control: () => TimeField('', draft.from, (v) => { draft.from = v; save(); }) });
-  steps.push({ key: 'until', title: 'Kab tak free ho?',
+  steps.push({ key: 'until', title: T('checkin.freeUntil'),
     control: () => TimeField('', draft.until, (v) => { draft.until = v; save(); }) });
   steps.push({ key: 'mode', title: T('checkin.mode'),
     control: () => chips([
-      { key: 'normal', label: 'Normal' }, { key: 'recovery', label: 'Recovery' },
-      { key: 'low-energy', label: 'Kam energy' }, { key: 'no-motivation', label: 'Mann nahi' },
-      { key: 'travel', label: 'Safar me' }, { key: 'off', label: 'Chhutti' },
+      { key: 'normal', label: T('checkin.normal') }, { key: 'recovery', label: T('checkin.recovery') },
+      { key: 'low-energy', label: T('checkin.lowEnergy') }, { key: 'no-motivation', label: T('checkin.noMood') },
+      { key: 'travel', label: T('checkin.travel') }, { key: 'off', label: T('checkin.off') },
     ], (item) => draft.mode === item.key, (item) => { draft.mode = item.key; }, T('checkin.mode')) });
   steps.push({ key: 'condition', title: T('checkin.condition'),
     control: () => chips([
-      { key: 'fine', label: 'Theek' }, { key: 'tired', label: 'Thaki hui' },
-      { key: 'unwell', label: 'Tabiyat kharab' }, { key: 'unknown', label: 'Pata nahi' },
+      { key: 'fine', label: T('checkin.sleepOk') }, { key: 'tired', label: T('checkin.sleepTired') },
+      { key: 'unwell', label: T('checkin.sleepSick') }, { key: 'unknown', label: T('checkin.dontKnow') },
     ], (item) => draft.condition === item.key, (item) => { draft.condition = item.key; }, T('checkin.condition')) });
   steps.push({ key: 'context', title: T('checkin.context'),
     control: () => chips([
-      { key: 'home', label: 'Ghar' }, { key: 'college', label: 'College' }, { key: 'office', label: 'Office' },
-      { key: 'commute', label: 'Raaste me' }, { key: 'other', label: 'Kahin aur' },
+      { key: 'home', label: T('checkin.home') }, { key: 'college', label: T('checkin.college') }, { key: 'office', label: T('checkin.office') },
+      { key: 'commute', label: T('checkin.commuting') }, { key: 'other', label: T('checkin.elsewhere') },
     ], (item) => draft.context === item.key, (item) => { draft.context = item.key; }, T('checkin.context')) });
 
   if ((state.profile.roles || []).includes('student')) {
-    steps.push({ key: 'classes', title: 'Aaj kitni classes hui?',
+    steps.push({ key: 'classes', title: T('checkin.classesQ'),
       control: () => chips([0, 1, 2, 3, 4, 5].map((n) => ({ key: n, label: n === 5 ? '5+' : String(n) })),
         (item) => Number(draft.classes) === item.key, (item) => { draft.classes = item.key; }, T('checkin.classes')) });
   } else {
-    steps.push({ key: 'focusMinutes', title: 'Aaj focus ke liye kitne minute?',
+    steps.push({ key: 'focusMinutes', title: T('checkin.focusQ'),
       control: () => chips(at([0, 30, 60, 90, 120, 180]), (item) => Number(draft.focusMinutes) === item.key,
-        (item) => { draft.focusMinutes = item.key; }, 'Focus minutes') });
-    steps.push({ key: 'commuteMinutes', title: 'Aane-jaane me kitne minute?',
+        (item) => { draft.focusMinutes = item.key; }, T('checkin.focusLabel')) });
+    steps.push({ key: 'commuteMinutes', title: T('checkin.commuteQ'),
       control: () => chips(at([0, 15, 30, 45, 60, 90]), (item) => Number(draft.commuteMinutes) === item.key,
-        (item) => { draft.commuteMinutes = item.key; }, 'Commute minutes') });
+        (item) => { draft.commuteMinutes = item.key; }, T('checkin.commuteLabel')) });
   }
 
-  steps.push({ key: 'energy', title: 'Energy kitni hai?',
+  steps.push({ key: 'energy', title: T('checkin.energyQ'),
     control: () => chips([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({ key: n, label: String(n) }))
-      .concat([{ key: 'unknown', label: 'Pata nahi' }]),
+      .concat([{ key: 'unknown', label: T('checkin.dontKnow') }]),
       (item) => (draft.energy == null ? 'unknown' : Number(draft.energy)) === item.key,
-      (item) => { draft.energy = item.key === 'unknown' ? null : item.key; }, 'Energy') });
-  steps.push({ key: 'quality', title: 'Neend kaisi thi?',
+      (item) => { draft.energy = item.key === 'unknown' ? null : item.key; }, T('checkin.energyLabel')) });
+  steps.push({ key: 'quality', title: T('checkin.sleepQ'),
     control: () => chips([
-      { key: 'unknown', label: 'Pata nahi' }, { key: 1, label: '1' }, { key: 2, label: '2' },
+      { key: 'unknown', label: T('checkin.dontKnow') }, { key: 1, label: '1' }, { key: 2, label: '2' },
       { key: 3, label: '3' }, { key: 4, label: '4' }, { key: 5, label: '5' },
     ], (item) => (draft.quality == null ? 'unknown' : draft.quality) === item.key,
     (item) => { draft.quality = item.key === 'unknown' ? null : item.key; }, T('checkin.quality')) });
-  steps.push({ key: 'mood', title: 'Mood (marzi ho to)', hint: 'Ek shabd kaafi hai.',
-    control: () => TextField('', draft.mood || '', (v) => { draft.mood = v; save(); }, { placeholder: 'theek / ghabrahat / acha' }) });
+  steps.push({ key: 'mood', title: T('checkin.moodQ'), hint: T('checkin.moodHint'),
+    control: () => TextField('', draft.mood || '', (v) => { draft.mood = v; save(); }, { placeholder: T('checkin.moodPlaceholder') }) });
   return steps;
 }
 
@@ -458,7 +460,7 @@ function submitCheckin(ctx, date) {
     return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
   };
   if (minutes(draft.until) <= minutes(draft.from)) {
-    app.toast('Free window ulta hai: "kab tak" ko "kab se" ke baad hona chahiye.', { kind: 'error' });
+    app.toast(T('checkin.windowReversed'), { kind: 'error' });
     return Promise.resolve(false);
   }
   return app.runCheckin({
@@ -509,7 +511,7 @@ function openCheckinSheet(ctx) {
   const paint = () => {
     delete frame.host.dataset.leave;
     const step = steps[view.step];
-    flowHead(frame.head, { label: 'Plan', step: view.step, total: steps.length });
+    flowHead(frame.head, { label: T('nav.plan'), step: view.step, total: steps.length });
     frame.body.replaceChildren();
     frame.foot.replaceChildren();
     frame.body.append(h('h1', { class: 'ob-title', text: step.title }));
@@ -522,7 +524,7 @@ function openCheckinSheet(ctx) {
       frame.foot.append(Button(T('common.cancel'), () => { dialog.close(); dialog.remove(); }, { kind: 'ghost' }));
     }
     frame.foot.append(h('span', { class: 'spacer' }));
-    frame.foot.append(Button(last() ? 'Plan banao' : T('ui.continue'), () => {
+    frame.foot.append(Button(last() ? T('home.buildPlan') : T('ui.continue'), () => {
       if (last()) submitCheckin(ctx, date);
       else go(1);
     }, { kind: 'primary' }));

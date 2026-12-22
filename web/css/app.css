@@ -301,7 +301,7 @@ main#view {
 
 /* fields */
 .field {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 56%);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
   align-items: center; gap: 4px 12px;
   padding: 10px 0; min-width: 0;
   border-top: 1px solid var(--line);
@@ -318,20 +318,20 @@ main#view {
   border: 0; border-radius: 0;
   background: transparent;
   color: var(--text-muted); font: inherit; font-size: var(--fs-3); font-weight: var(--fw-medium);
-  width: auto; min-width: 76px; max-width: 62%; text-align: right;
+  width: auto; min-width: 76px; max-width: 100%; text-align: right;
   transition: color var(--motion-base) var(--ease), box-shadow var(--motion-base) var(--ease);
 }
 .field .input:focus-visible { outline: none; color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
 .input {
   min-height: var(--tap); padding: 11px 12px;
   border-radius: var(--radius-1);
-  border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--bg-deep) 55%, transparent);
+  border: 1px solid var(--card-line);
+  background: var(--surface-2);
   color: var(--text); font: inherit; font-size: var(--fs-3); width: 100%; max-width: 100%;
   transition: border-color var(--motion-base) var(--ease), box-shadow var(--motion-base) var(--ease);
 }
 :root[data-theme="light"] .input,
-:root[data-theme="system"] .input { background: color-mix(in srgb, var(--bg) 70%, transparent); }
+:root[data-theme="system"] .input { background: var(--surface-2); border-color: var(--card-line); }
 .input:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .input[aria-invalid="true"] { border-color: var(--danger); }
 textarea.input { min-height: 84px; resize: vertical; line-height: 1.45; }
@@ -355,8 +355,8 @@ input[type="time"].input, input[type="number"].input { font-variant-numeric: tab
    instead of a bare patch of background with no edge */
 .field .input[type="number"] {
   min-height: var(--tap); padding: 10px 12px; text-align: right;
-  border: 1px solid var(--line); border-radius: var(--radius-1);
-  background: color-mix(in srgb, var(--bg-deep) 45%, transparent);
+  border: 1px solid var(--card-line); border-radius: var(--radius-1);
+  background: var(--surface-2);
   color: var(--text); width: 100%; max-width: 100%;
 }
 
@@ -465,7 +465,13 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline
 .meter-label { display: flex; justify-content: space-between; gap: var(--space-2); font-size: var(--fs-2); color: var(--text-dim); letter-spacing: 0; text-transform: none; }
 .meter-value { color: var(--text-muted); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
 .meter { height: 6px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; }
-.meter-fill { height: 100%; border-radius: var(--radius-pill); background: var(--accent); transition: width var(--motion-slow) var(--ease); }
+.meter-fill {
+  height: 100%; border-radius: var(--radius-pill);
+  background: var(--accent);
+  transition: width var(--motion-slow) var(--ease);
+}
+:root[data-theme="dark"] .meter-fill,
+:root[data-theme="system"] .meter-fill { background: color-mix(in srgb, var(--accent) 86%, #ffffff 14%); }
 .meter-warn .meter-fill { background: var(--warn); }
 .meter-quiet .meter-fill { background: color-mix(in srgb, var(--text) 38%, transparent); }
 
@@ -541,6 +547,10 @@ dialog.sheet {
   padding: 0;
   width: min(560px, calc(100vw - 24px));
   max-height: 88dvh;
+  /* a column, so the body scrolls inside the sheet and the flow's action row
+     stays reachable instead of dropping below the screen */
+  display: flex;
+  flex-direction: column;
   box-shadow: var(--shadow-lg);
   backdrop-filter: blur(var(--chrome-blur)) saturate(var(--chrome-sat));
   -webkit-backdrop-filter: blur(var(--chrome-blur)) saturate(var(--chrome-sat));
@@ -556,7 +566,8 @@ dialog.sheet::backdrop { background: rgba(4, 6, 9, 0.55); backdrop-filter: blur(
   background: inherit; border-radius: var(--radius-4) var(--radius-4) 0 0;
 }
 .sheet-title { font-size: var(--fs-5); font-weight: var(--fw-semibold); }
-.sheet-body { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); overflow: auto; }
+.sheet-body { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); overflow: auto; min-height: 0; }
+.sheet-head { flex: none; }
 
 .toast {
   /* Under the status bar, never over a row: the view makes room for it while
@@ -831,11 +842,11 @@ body.ob-focus .scroll-edge { display: none !important; }
 .btn:disabled { opacity: 1; cursor: default; }
 .btn-primary:disabled,
 [data-skin] .btn-primary:disabled {
-  background: color-mix(in srgb, var(--text) 10%, transparent) !important;
+  background: color-mix(in srgb, var(--surface-2) 92%, var(--text) 4%) !important;
   background-image: none !important;
-  color: var(--text-dim);
+  color: var(--text-muted);
   box-shadow: none;
-  border: 1px solid var(--line);
+  border: 1px solid var(--card-line);
 }
 .btn-primary:disabled .ripple { display: none; }
 
@@ -1129,12 +1140,22 @@ body.intent-focus .scroll-edge { display: none !important; }
 .lead-habit.is-done .lead-habit-dot { background: var(--accent); border-color: var(--accent); }
 .lead-habit-name { font-size: var(--fs-4); flex: 1; min-width: 0; }
 .lead-habit-value { font-size: var(--fs-2); color: var(--text-dim); font-variant-numeric: tabular-nums; }
-.field.has-action { display: flex; align-items: center; gap: var(--space-3); grid-template-columns: none; }
-.field.has-action .field-label { flex: 1 1 auto; min-width: 0; }
-.field.has-action .field-value { flex: 0 1 auto; text-align: right; }
-.field.has-action .btn { flex: none; }
-.field-input-wrap { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
-.field-input-wrap .input { min-width: 0; text-align: right; }
+.field.has-action {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px var(--space-3);
+  grid-template-areas: "label label" "value action"; align-items: center;
+  border-top: 1px solid var(--line);
+}
+.field.has-action .field-label { grid-area: label; min-width: 0; }
+.field.has-action .field-value { grid-area: value; text-align: left; white-space: normal; overflow: visible; }
+.field.has-action .btn { grid-area: action; justify-self: end; }
+.field-input-wrap { position: relative; display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; max-width: 100%; }
+.field-input-wrap .field-suffix { position: absolute; right: 12px; pointer-events: none; }
+.field-input-wrap .input,
+.field-input-wrap .input[type="number"] { padding-right: 46px; }
+.field-input-wrap .input { flex: 1 1 auto; width: auto; min-width: 0; max-width: 100%; text-align: right; }
+/* the number field's own box rule must not out-rank the wrap: the unit stays
+   inside the card instead of hanging off its edge */
+.field-input-wrap .input[type="number"] { flex: 1 1 auto; width: auto; min-width: 0; max-width: 100%; }
 .field-suffix { font-size: var(--fs-3); color: var(--text-muted); font-weight: var(--fw-medium); }
 .field-value { font-size: var(--fs-3); color: var(--text-muted); text-align: right; font-weight: var(--fw-medium); }
 
@@ -1196,7 +1217,20 @@ body.journal-focus .scroll-edge { display: none !important; }
   backdrop-filter: none;
 }
 .ob-inline .ob-title { font-size: 20px; }
+/* inside a sheet the flow scrolls, so its one action stays pinned to the
+   sheet's bottom edge instead of falling below the screen */
+dialog.sheet .ob-inline .ob-actions {
+  position: sticky; bottom: calc(var(--space-4) * -1);
+  margin: var(--space-3) calc(var(--space-4) * -1) calc(var(--space-4) * -1);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  z-index: 2;
+}
 .ob-field { max-width: 220px; }
+/* a rating scale, not a row of labels: five across so each tap is thumb-sized */
+.energy-scale { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-2); }
+.energy-scale .chip { min-height: 44px; padding: 0; justify-content: center; font-variant-numeric: tabular-nums; }
 .chip-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .chip-row .chip { min-height: 40px; padding: 0 16px; font-size: var(--fs-3); }
 .setup-summary { display: flex; flex-direction: column; margin-top: var(--space-2); border-top: 1px solid var(--line); }

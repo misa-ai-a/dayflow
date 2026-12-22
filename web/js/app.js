@@ -16,6 +16,7 @@ import { renderOnboarding } from './ui/onboarding.js';
 import { renderJournal } from './ui/journal.js';
 import { animateCounts, transitionTheme } from './ui/motion.js';
 import { suggestedView, lastSeen } from './core/smart-entry.js';
+import { setActiveLocale } from './core/i18n.js';
 
 const VIEWS = {
   home: { render: renderHome, key: 'nav.home' },
@@ -78,6 +79,8 @@ function renderTabs(state) {
 
 function render() {
   const state = app.state;
+  // Deep modules draw in the same language as the screen around them.
+  setActiveLocale(state.locale);
   applyTheme(state);
   document.body.classList.toggle('has-toast', Boolean(state.toast));
   // Screens that take the chrome away put these back when they paint.
