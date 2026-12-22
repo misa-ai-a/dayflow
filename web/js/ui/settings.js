@@ -8,6 +8,8 @@ import { stepsState } from '../core/steps.js';
 import { GOALS, STUDY_FOCUS, normalizeIntent, effortLabel, goalText, studyFocusText } from '../core/intent.js';
 import { goalLabel } from '../core/i18n.js';
 import { renderOnboarding, ROLE_OPTIONS, roleLabel } from './onboarding.js';
+import { EXAMS, CLASS_LEVELS, BOARDS, examCountdowns, examsFromProfile } from '../core/examplan.js';
+import { normalizeCapacity } from '../core/ramp.js';
 
 const THEMES = [
   { id: 'gold', name: 'Obsidian Gold', note: 'Warm and quiet' },
@@ -59,7 +61,9 @@ export function renderSettings(ctx) {
   const editRow = (label, value, step, sheetTitle) => {
     const row = h('div', { class: 'field has-action' });
     row.append(h('span', { class: 'field-label', text: label }));
-    row.append(h('span', { class: 'field-value', text: value }));
+    // A long answer wraps instead of ending in an ellipsis: the exams list is
+    // the whole point of the row.
+    row.append(h('span', { class: 'field-value' + (String(value).length > 24 ? ' field-value-wrap' : ''), text: value }));
     row.append(Button(T('ui.change'), () => {
       setupDialog = Sheet(sheetTitle, renderOnboarding(ctx, () => {
         if (setupDialog) setupDialog.close();
@@ -93,9 +97,70 @@ export function renderSettings(ctx) {
     Sheet(T('ui.sleepNeeded'), body);
   }, { small: true, kind: 'ghost' }));
   setup.append(sleepRow);
+  const detail = state.profile.goalDetail || {};
+  const labelOf = (list, key) => {
+    const found = list.find((item) => item.key === key);
+    return found ? (state.locale === 'hi-Latn' ? found.label : (found.enLabel || found.label)) : T('ui.notSet');
+  };
+  if (detail.classLevel) setup.append(editRow(T('ui.class'), labelOf(CLASS_LEVELS, detail.classLevel), 'exams', T('onboarding.title.exams')));
+  if (detail.board) setup.append(editRow(T('ui.board'), labelOf(BOARDS, detail.board), 'exams', T('onboarding.title.exams')));
+  const exams = examsFromProfile(state.profile);
+  if (exams.length) {
+    const line = exams.map((exam) => {
+      const meta = EXAMS.find((item) => item.key === exam.key);
+      return (meta ? meta.label : exam.key) + ' ' + (exam.date || '').split('-').reverse().join('/');
+    }).join(', ');
+    setup.append(editRow(T('ui.exams'), line, 'exams', T('onboarding.title.exams')));
+  }
+  const coaching = detail.coaching;
+  if (coaching && Array.isArray(coaching.days) && coaching.days.length) {
+    const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const days = coaching.days.map((d) => names[(d - 1) % 7]).join(' ');
+    setup.append(editRow(T('ui.coaching'), days + ' ' + (coaching.start || '') + '-' + (coaching.end || ''), 'exams', T('onboarding.title.exams')));
+  }
+  if (detail.ramp && detail.ramp.capacity) {
+    setup.append(editRow(T('ui.capacity'), normalizeCapacity(detail.ramp.capacity) + ' min', 'study', T('onboarding.title.study')));
+  }
   setup.append(editRow(T('ui.effort'), effortLabel(state.profile.effort, state.locale), 'effort', T('onboarding.title.effort')));
   setup.append(h('p', { class: 'field-hint', text: T('ui.setupHint') }));
+  // What the plan looks like right now, from the same answers.
+  const todayBlocks = (app.currentDay().blocks || []).filter((b) => b.kind !== 'break');
+  const studyMinutes = todayBlocks.filter((b) => b.kind === 'study' || b.kind === 'practice').reduce((sum, b) => sum + (b.minutes || 0), 0);
+  const counts = examCountdowns(exams, state.today);
+  const stateLine = T('ui.planNow', { blocks: todayBlocks.length, minutes: studyMinutes })
+    + (counts.length ? ' · ' + counts.slice(0, 2).map((c) => c.label + ' ' + c.daysLeft + 'd').join(' · ') : '');
+  setup.append(h('p', { class: 'field-hint', text: stateLine }));
+  setup.append(h('p', { class: 'field-hint', text: T('ui.changesTomorrow') }));
   wide.append(setup);
+
+  // What the app learned from this person's own days: questions, never edits.
+  const queue = typeof app.learnQueue === 'function' ? app.learnQueue() : [];
+  const log = ((state.prefs.learn || {}).log) || [];
+  const learned = Surface(T('ui.learnedTitle'), { subtitle: T('ui.learnedLead') });
+  if (queue.length) {
+    for (const proposal of queue) {
+      const row = h('div', { class: 'stack learn-row' });
+      row.append(h('p', { text: proposal.ask }));
+      const actions = h('div', { class: 'row-flex' });
+      actions.append(Button(T('ui.learnYes'), () => app.acceptProposal(proposal), { small: true, kind: 'primary' }));
+      actions.append(Button(T('ui.learnNo'), () => app.dismissProposal(proposal), { small: true, kind: 'ghost' }));
+      row.append(actions);
+      learned.append(row);
+    }
+  } else {
+    learned.append(h('p', { class: 'small muted', text: T('ui.learnedNone') }));
+  }
+  if (log.length) {
+    learned.append(h('p', { class: 'field-label', text: T('ui.learnedLog') }));
+    for (const entry of log.slice().reverse().slice(0, 8)) {
+      const row = h('div', { class: 'field has-action' });
+      row.append(h('span', { class: 'field-label', text: entry.label + ' · ' + (entry.accepted ? T('ui.learnedApplied') : T('ui.learnedSkipped')) }));
+      row.append(h('span', { class: 'field-value', text: (entry.at || '').slice(0, 10) }));
+      if (entry.accepted) row.append(Button(T('home.undo'), () => app.undoLearn(entry.id), { small: true, kind: 'ghost' }));
+      learned.append(row);
+    }
+  }
+  wide.append(learned);
 
   // goals
   const goals = Surface(T('settings.goals'), { subtitle: T('settings.goalsHint') });

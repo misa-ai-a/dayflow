@@ -10,6 +10,7 @@ import { buildStudentDay, revisionsDueOn, capacityReport } from './core/student.
 import { examsFromProfile } from './core/examplan.js';
 import { rampState, studyPlanFor } from './core/ramp.js';
 import { inferType, kindForType } from './core/tasktype.js';
+import { learnProposals, proposalQuestion, changedThisWeek, weekKey, alreadyAnswered } from './core/learn.js';
 import { buildDayForRoles, punctuality, reviewDue } from './core/days.js';
 import { evaluateAll, applyDecision, logOpportunity, createLibraryHabits, fromLibrary } from './core/habits.js';
 import { allocate } from './core/goals.js';
@@ -308,6 +309,29 @@ export function createApp(env) {
       }));
   }
 
+  /**
+   * A change the person accepted, applied to the block it belongs to. Without
+   * this the learned change would sit in a log and the plan would ignore it.
+   */
+  function applyOverrides(tasks) {
+    const overrides = state.prefs.blockOverrides || {};
+    const out = [];
+    for (const task of tasks) {
+      const change = overrides[task.id];
+      if (!change) { out.push(task); continue; }
+      if (change.hidden) continue;
+      const next = { ...task };
+      if (Number.isFinite(change.minutes)) {
+        next.minutes = change.minutes;
+        next.microMinutes = change.minutes;
+        next.minChunk = Math.min(Number(next.minChunk) || change.minutes, change.minutes);
+      }
+      if (Number.isFinite(change.start)) next.notBefore = clockText(change.start);
+      out.push(next);
+    }
+    return out;
+  }
+
   function applyGoalDetail(tasks, detail, bed) {
     const out = tasks.map((task) => ({ ...task }));
     const d = detail || {};
@@ -376,6 +400,97 @@ export function createApp(env) {
     return out;
   }
 
+  // ---- what the app has learned -------------------------------------------
+  /**
+   * Proposals, not changes. Each one needs the person's yes, one per block per
+   * week, and every accepted change is written down so it can be read or undone.
+   */
+  function learnState() {
+    const learn = state.prefs.learn || {};
+    return { log: Array.isArray(learn.log) ? learn.log : [], dismissed: Array.isArray(learn.dismissed) ? learn.dismissed : [] };
+  }
+
+  function learnQueue() {
+    const { log, dismissed } = learnState();
+    return learnProposals({
+      days: state.days,
+      today: state.today,
+      profile: state.profile,
+      prefs: state.prefs,
+      habits: state.habits,
+    })
+      .filter((proposal) => !dismissed.includes(proposal.id))
+      .filter((proposal) => !alreadyAnswered(proposal, log))
+      .filter((proposal) => !changedThisWeek(proposal, log, state.today))
+      .map((proposal) => ({ ...proposal, ask: proposalQuestion(proposal, state.locale) }));
+  }
+
+  async function acceptProposal(proposal) {
+    if (!proposal || !proposal.id) return null;
+    const { log } = learnState();
+    const overrides = { ...(state.prefs.blockOverrides || {}) };
+    if (proposal.blockId) {
+      const current = overrides[proposal.blockId] || {};
+      if (proposal.kind === 'drop') overrides[proposal.blockId] = { ...current, hidden: true };
+      else if (proposal.kind === 'longer' || proposal.kind === 'shorter') overrides[proposal.blockId] = { ...current, minutes: proposal.to };
+      else if (proposal.kind === 'shift-time') overrides[proposal.blockId] = { ...current, start: proposal.to };
+    }
+    const entry = {
+      id: 'learn-' + Date.now().toString(36),
+      proposalId: proposal.id,
+      blockId: proposal.blockId,
+      kind: proposal.kind,
+      label: proposal.label,
+      from: proposal.from,
+      to: proposal.to,
+      reason: proposal.reason,
+      evidence: proposal.evidence,
+      week: weekKey(state.today),
+      at: clock().toISOString(),
+      accepted: true,
+    };
+    await savePrefs({ blockOverrides: overrides, learn: { ...learnState(), log: log.concat([entry]) } });
+    // The plan changes from tomorrow: today already happened.
+    state.learnNote = proposal.ask;
+    emit();
+    return entry;
+  }
+
+  async function dismissProposal(proposal) {
+    if (!proposal || !proposal.id) return;
+    const { log, dismissed } = learnState();
+    await savePrefs({
+      learn: {
+        ...learnState(),
+        dismissed: dismissed.concat([proposal.id]),
+        log: log.concat([{
+          id: 'learn-' + Date.now().toString(36),
+          proposalId: proposal.id,
+          blockId: proposal.blockId,
+          kind: proposal.kind,
+          label: proposal.label,
+          at: clock().toISOString(),
+          accepted: false,
+          week: weekKey(state.today),
+        }]),
+      },
+    });
+    emit();
+  }
+
+  async function undoLearn(entryId) {
+    const { log } = learnState();
+    const entry = log.find((item) => item.id === entryId);
+    if (!entry) return;
+    const overrides = { ...(state.prefs.blockOverrides || {}) };
+    if (entry.blockId) delete overrides[entry.blockId];
+    await savePrefs({
+      blockOverrides: overrides,
+      learn: { ...learnState(), log: log.filter((item) => item.id !== entryId) },
+    });
+    emit();
+  }
+
   /**
    * What fills a long empty stretch for this role. A student practices, a job
    * has work to do, a home has its own work, and anyone can read or walk.
@@ -427,7 +542,7 @@ export function createApp(env) {
     });
     const bed = input.bed || (state.profile.goalDetail && state.profile.goalDetail.sleepTarget) || state.profile.bed;
     return {
-      tasks: applyGoalDetail(built.tasks, state.profile.goalDetail, bed),
+      tasks: applyOverrides(applyGoalDetail(built.tasks, state.profile.goalDetail, bed)),
       locks: built.locks || [],
       heavy: built.heavy,
       breaks: built.breaks || [],
@@ -1338,6 +1453,10 @@ export function createApp(env) {
     T,
     // selectors
     currentDay,
+    learnQueue,
+    acceptProposal,
+    dismissProposal,
+    undoLearn,
     daysAway,
     nextAction,
     summaryFor,
@@ -1424,4 +1543,10 @@ export function createApp(env) {
     setPeriod: (key) => { state.progressPeriod = key; emit(); },
     humanDuration,
   };
+}
+
+function clockText(minutes) {
+  const h = String(Math.floor(minutes / 60) % 24).padStart(2, '0');
+  const m = String(minutes % 60).padStart(2, '0');
+  return h + ':' + m;
 }
