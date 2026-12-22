@@ -34,7 +34,7 @@ function shortRange(start, end) {
 function labels(T) {
   return {
     done: T('home.markDone'), partial: T('home.markPartial'), skip: T('home.markSkipped'),
-    locked: T('plan.locked'), manual: T('plan.add'), minutes: (m) => humanDuration(m),
+    locked: T('plan.locked'), past: T('plan.past'), manual: T('plan.add'), minutes: (m) => humanDuration(m),
     reason: (code) => REASON_TEXT[code] || code,
     move: T('plan.move'), split: T('plan.split'), remove: T('plan.remove'),
     start: 'Start', stop: 'Stop', more: T('common.more'),

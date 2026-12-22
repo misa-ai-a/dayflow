@@ -228,13 +228,14 @@ export function TimelineRow(block, handlers, labels) {
   const status = block.status || 'unknown';
   const running = Boolean(block.timer && block.timer.startedAt);
   const row = h('article', {
-    class: 'row row-' + status + (block.locked ? ' row-lock' : '') + (running ? ' row-running' : ''),
+    class: 'row row-' + status + (block.locked ? ' row-lock' : '') + (running ? ' row-running' : '') + (block.past ? ' row-past' : ''),
     'aria-label': (time ? time + ' ' : '') + name,
   });
   const timeEl = h('div', { class: 'row-time' }, h('strong', { text: time || '--:--' }), h('span', { class: 'muted', text: end || '' }));
   const main = h('div', { class: 'row-main' });
   const title = h('div', { class: 'row-title' }, h('span', { text: name }));
   if (block.locked) title.append(h('span', { class: 'tag', text: labels.locked }));
+  if (block.past && labels.past) title.append(h('span', { class: 'tag tag-past', text: labels.past }));
   main.append(title);
   const meta = [];
   if (block.minutes) meta.push(labels.minutes(block.minutes));

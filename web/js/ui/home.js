@@ -333,7 +333,7 @@ function blockRow(ctx, block) {
     },
     {
       done: T('home.markDone'), partial: T('home.markPartial'), skip: T('home.markSkipped'),
-      locked: T('plan.locked'), minutes: (m) => humanDuration(m), reason: (code) => reasonText(T, code),
+      locked: T('plan.locked'), past: T('plan.past'), minutes: (m) => humanDuration(m), reason: (code) => reasonText(T, code),
       start: 'Start', stop: 'Stop', more: T('common.more'),
     },
   );

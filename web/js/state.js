@@ -621,8 +621,13 @@ export function createApp(env) {
     const built = tasksFor({ ...input, date });
     const locks = (built.locks || []).concat(input.locks || []).map((l, i) => ({ ...l, id: l.id || 'lock-' + i }));
     // A skip is a real answer about the day: rebuilding must not quietly undo it.
-    const doneBlocks = day.blocks.filter((b) => b.status === 'done' || b.status === 'partial' || b.status === 'skipped' || b.source === 'manual');
+    const doneBlocks = day.blocks.filter((b) => b.status === 'done' || b.status === 'partial' || b.source === 'manual');
     const doneIds = new Set(doneBlocks.map((b) => b.id));
+    // A skip is not a decision to never do it again: the app handles it by
+    // bringing the block back shorter later in the day, and says so. The
+    // skipped row itself stays on the day as the record of what happened.
+    const skippedBlocks = day.blocks.filter((b) => b.status === 'skipped');
+    const skippedById = new Map(skippedBlocks.map((b) => [b.id, b]));
     const completed = doneBlocks.filter((b) => Number.isInteger(b.start) && Number.isInteger(b.end))
       .map((b) => ({ id: b.id, label: b.label, start: b.start, end: b.end }));
 
@@ -640,7 +645,16 @@ export function createApp(env) {
       // at seven does not reappear at noon.
       tasks: filterByEffort(built.tasks, effort)
         .filter((task) => !doneIds.has(task.id))
-        .map((task) => ({ ...task, deps: (task.deps || []).filter((dep) => !doneIds.has(dep)) })),
+        .map((task) => {
+          const deps = (task.deps || []).filter((dep) => !doneIds.has(dep));
+          const skipped = skippedById.get(task.id);
+          if (!skipped) return { ...task, deps };
+          // Half the length, never under a quarter hour: the second ask is
+          // smaller than the first, so it is easier to say yes to.
+          const original = Number(task.minutes) || Number(skipped.minutes) || 30;
+          const shorter = Math.max(15, Math.round(original / 2));
+          return { ...task, deps, minutes: shorter, microMinutes: shorter, minChunk: Math.min(shorter, 15) };
+        }),
       mode: input.mode || activeMode(),
       heavy: built.heavy,
       date,
@@ -657,6 +671,23 @@ export function createApp(env) {
       source: 'lock',
       status: 'unknown',
       reason: null,
+    }));
+    // Meals whose window closed before the plan was built stay on the day,
+    // marked as past: nothing new is placed in the past, but what the day
+    // already contained is never erased.
+    const pastBlocks = (result.pastBlocks || []).map((b) => ({
+      id: b.id,
+      label: b.label,
+      kind: b.kind,
+      start: b.start,
+      end: b.end,
+      minutes: b.minutes,
+      locked: false,
+      reason: b.reason,
+      status: 'unknown',
+      source: 'plan',
+      tier: b.tier,
+      past: true,
     }));
     const blocks = result.placed.map((b) => ({
       id: b.id,
@@ -675,13 +706,33 @@ export function createApp(env) {
     }));
 
     // Preserve manual rows and completed statuses by id.
-    const merged = lockBlocks.concat(blocks).map((b) => {
+    const merged = lockBlocks.concat(blocks, pastBlocks).map((b) => {
       const previous = day.blocks.find((old) => old.id === b.id);
-      return previous && (previous.status === 'done' || previous.status === 'partial') ? { ...b, status: previous.status, completedAt: previous.completedAt } : b;
+      if (!previous) return b;
+      if (previous.status === 'done' || previous.status === 'partial') {
+        return { ...b, status: previous.status, completedAt: previous.completedAt };
+      }
+      // A skipped block keeps its own row when nothing replaced it, so the day
+      // still says what was skipped. If a shorter version came back, that new
+      // row is the plan and the change line records the skip.
+      if (previous.status === 'skipped' && !result.placed.some((p) => p.id === previous.id)) {
+        return { ...previous, past: true };
+      }
+      return b;
     });
     const manual = day.blocks.filter((b) => b.source === 'manual' && !merged.some((m) => m.id === b.id));
     const manualMerged = manual.map((b) => ({ ...b, source: 'manual' }));
 
+    // The skip handling is written where every other plan decision is written.
+    if (skippedBlocks.length) {
+      for (const skipped of skippedBlocks) {
+        const placedNow = result.placed.find((b) => b.id === skipped.id);
+        const original = Number(skipped.minutes) || 30;
+        result.changes = (result.changes || []).concat([placedNow
+          ? { id: skipped.id, type: 'shrunk', reason: 'SKIP_MOVED', before: original, after: placedNow.minutes }
+          : { id: skipped.id, type: 'dropped', reason: 'SKIP_MOVED', before: original, after: 0 }]);
+      }
+    }
     const next = {
       ...day,
       revision: (day.revision || 0) + 1,
@@ -910,6 +961,44 @@ export function createApp(env) {
     }, { undo: false });
     emit();
     return minutes;
+  }
+
+  /**
+   * The day plans itself before anyone asks.
+   *
+   * A person who finished setup should never meet an empty day: the plan is
+   * built from what they already told us, silently, and the screen shows the
+   * result. Nothing here invents an answer they never gave - no onboarding, no
+   * plan - and a mode that means "no plan today" (off) is respected.
+   */
+  async function ensureTodayPlan() {
+    const date = state.today;
+    if (!state.profile || !state.profile.onboardingDone) return { built: false, reason: 'no-onboarding' };
+    const day = state.days[date];
+    if (day && Array.isArray(day.blocks) && day.blocks.some((b) => b.kind !== 'break')) return { built: false, reason: 'already' };
+    const raw = state.mode || { type: 'normal', until: null };
+    const mode = !raw.until || new Date(raw.until).getTime() > clock().getTime() ? (raw.type || 'normal') : 'normal';
+    if (mode === 'off') return { built: false, reason: 'off-day' };
+    const wake = state.profile.wake || '07:00';
+    const bed = state.profile.bed || '22:00';
+    try {
+      await runCheckin({
+        date,
+        wake,
+        bed,
+        from: wake,
+        until: bed,
+        classes: (state.profile.roles || []).includes('student')
+          ? (Number(state.profile.classes) || 0)
+          : null,
+        effort: state.profile.effort,
+        mode,
+        auto: true,
+      }, { silent: true });
+      return { built: true };
+    } catch (error) {
+      return { built: false, reason: 'failed', error: String(error && error.message || error) };
+    }
   }
 
   async function addBlock(label, minutes, date = state.selectedDate, type = null) {
@@ -1629,6 +1718,7 @@ export function createApp(env) {
     loadDraft,
     clearDraft,
     setBlockTiming,
+    ensureTodayPlan,
     iconState,
     setIcon,
     setMode: (type, until) => {

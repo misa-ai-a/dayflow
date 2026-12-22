@@ -1991,3 +1991,8 @@ dialog.sheet.flow-screen .ob-actions .btn-primary { flex: 0 1 auto; min-width: 5
 .icon-art svg { display: block; }
 .icon-name { font-size: var(--fs-1); }
 .icon-now { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); }
+
+/* A block the day already contained, shown quietly: still tickable, never loud. */
+.row-past { opacity: .62; }
+.row-past .row-title span { font-weight: var(--fw-regular); }
+.tag-past { color: var(--text-dim); border-color: var(--line); }

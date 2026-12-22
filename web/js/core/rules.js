@@ -267,6 +267,7 @@ export function planDay(input) {
   const tlog = (msg) => { if (trace) trace(msg); };
   const changes = [];
   const placed = [];
+  const pastBlocks = [];
   const unplaced = [];
   const placedIds = new Set();
   const placedById = new Map();
@@ -286,8 +287,19 @@ export function planDay(input) {
     // A meal that belongs to a time already gone is not moved to now: nobody
     // eats lunch at four. The window is the anchor, the clock is the judge.
     if (t.kind === 'meal' && t.notBefore != null && now > t.notBefore + 90) {
-      unplaced.push({ id: t.id, label: t.label, reason: REASON.NO_WINDOW, detail: 'meal-window-passed' });
-      changes.push({ id: t.id, type: 'dropped', reason: 'MEAL_WINDOW', before: t.minutes, after: 0 });
+      // The window has gone, but the meal has not: it stays on the day in its
+      // own slot, marked as past, so the person can still tick it off or say it
+      // did not happen. Nothing new is ever placed in the past.
+      const start = t.notBefore;
+      const end = Math.min(start + t.minutes, start + 60);
+      pastBlocks.push({
+        id: t.id, label: t.label, kind: t.kind, minutes: end - start, start, end,
+        startLabel: formatClock(start), endLabel: formatClock(end),
+        tier: t.tier, locked: false, past: true, reason: null, date: dateKey,
+      });
+      placedIds.add(t.id);
+      // Not a drop: the meal is on the day, in its own slot. The change list is
+      // for what the planner did to the plan, and it did nothing to this one.
       continue;
     }
     if (heavy && t.droppableOnHeavy) {
@@ -584,6 +596,7 @@ export function planDay(input) {
 
   return {
     placed,
+    pastBlocks,
     unplaced,
     conflicts,
     changes,
@@ -610,6 +623,7 @@ export const REASON_TEXT = Object.freeze({
   GAP_FILL: 'Added to fill a long empty stretch.',
   NO_WINDOW: 'No window is long enough today.',
   USER_EDIT: 'You changed this yourself.',
+  SKIP_MOVED: 'You skipped it earlier, so it came back shorter.',
 });
 
 /** Validate that a result never overlaps itself (property used by tests). */

@@ -288,13 +288,18 @@ test('app: a rebuild never schedules work that is already done', async () => {
   const walks = rebuilt.blocks.filter((b) => b.kind === 'movement');
   assert.equal(walks.length, 1, 'the walk is not planned a second time');
   assert.equal(walks[0].status, 'done', 'and it still counts as done');
-  assert.ok(rebuilt.blocks.every((b) => b.status === 'done' || b.start >= 660), 'nothing new in the past');
+  // Nothing NEW is placed in the past; what the day already contained may stay,
+  // marked as past, so a meal that already happened is never erased.
+  assert.ok(rebuilt.blocks.every((b) => b.status === 'done' || b.start >= 660 || b.past === true), 'nothing new in the past');
+  assert.ok(rebuilt.blocks.filter((b) => b.past === true).every((b) => b.kind === 'meal'), 'only meals keep a past slot');
 
   // A ticked lunch is not served again either, and a passed window is dropped.
   const lunch = rebuilt.blocks.find((b) => b.kind === 'meal');
   if (lunch) {
     await app.markBlock(lunch.id, 'done');
     const later = await app.runCheckin({ date: '2026-12-21', classes: 0, wake: '07:00', bed: '22:00' }, { now: 900 });
-    assert.ok(!later.blocks.some((b) => /lunch/i.test(b.label) && b.status !== 'done'), 'no lunch at four');
+    // A lunch that already passed is never re-placed as fresh work at four; it
+    // may only stay as a past row that can still be ticked.
+    assert.ok(!later.blocks.some((b) => /lunch/i.test(b.label) && b.status !== 'done' && b.past !== true), 'no lunch at four');
   }
 });

@@ -227,6 +227,9 @@ async function boot() {
   });
   app = createApp({ store: opened.store, clock: () => new Date(), storageWarning: opened.warning });
   await app.init();
+  // The day is planned before it is shown: no "build your plan?" step for
+  // someone who already told us how their days work.
+  try { await app.ensureTodayPlan(); } catch (error) { /* an empty day is honest, a crash is not */ }
   // The phone answers asynchronously: a permission result, a fresh step count,
   // or a refusal. Without this listener the page never learns that a tap did
   // anything, which reads as a dead button.
@@ -267,16 +270,22 @@ async function boot() {
 
   // The plan re-anchors itself to the real clock: on open, when the day
   // changes, and when the screen comes back. One guard so it never loops.
+  // The plan follows the clock on every screen, not only on Home: a person who
+  // opens the app on the Plan tab at 11:20 needs the 11:20 day, and nobody
+  // should have to go Home first for the day to catch up with them.
   let reanchoring = false;
   const followClock = () => {
     if (reanchoring || !app) return;
-    if (app.state.view !== 'home') return;
     if (!app.planStale(app.state.today)) return;
     reanchoring = true;
     app.reanchor(app.state.today).catch(() => {}).finally(() => { reanchoring = false; });
   };
   followClock();
   setTimeout(followClock, 4000);
+  // A phone that stays open through the morning still has a current day: the
+  // check runs on its own every few minutes, and only re-plans when the day
+  // has actually moved past the plan.
+  setInterval(followClock, 5 * 60 * 1000);
   window.addEventListener('online', render);
   window.addEventListener('offline', render);
   document.addEventListener('visibilitychange', () => {
