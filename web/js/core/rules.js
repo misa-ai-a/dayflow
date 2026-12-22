@@ -15,7 +15,10 @@ import {
   subtractIntervals, mergeIntervals, duration, MINUTES_PER_DAY,
 } from './time.js';
 
-export const RULE_VERSION = '1.0.0';
+export const RULE_VERSION = '1.0.1';
+
+/** A block shorter than this is not a plan: it is a fragment. */
+export const MIN_BLOCK = 15;
 
 export const REASON = Object.freeze({
   SLEEP_HOLD: 'SLEEP_HOLD',
@@ -105,10 +108,12 @@ function normaliseInterval(raw, label) {
 }
 
 function stableOrder(a, b) {
+  // Precedence first, then the builder's own order inside a tier. Meals are
+  // protected before any class can claim the hour they belong to.
+  if (a.tier !== b.tier) return a.tier - b.tier;
   const ao = a.order == null ? Number.MAX_SAFE_INTEGER : a.order;
   const bo = b.order == null ? Number.MAX_SAFE_INTEGER : b.order;
   if (ao !== bo) return ao - bo;
-  if (a.tier !== b.tier) return a.tier - b.tier;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
@@ -139,7 +144,7 @@ function splitFit(free, task, earliest, deadline) {
     const start = Math.max(gap.start, earliest);
     const limit = deadline == null ? gap.end : Math.min(gap.end, deadline);
     const room = limit - start;
-    if (room < task.minChunk) continue;
+    if (room < Math.max(task.minChunk, MIN_BLOCK)) continue;
     const take = Math.min(room, remaining);
     if (remaining - take > 0 && remaining - take < task.minChunk) {
       // avoid leaving an unusable tail: take enough to finish or skip this gap
@@ -258,8 +263,27 @@ export function planDay(input) {
   const recoveryMode = mode === 'recovery' || mode === 'illness';
   const offMode = mode === 'off';
 
+  // The same kind of block never runs straight into itself: a second study
+  // sitting waits for a short gap, so the day does not read as one long pile.
+  const lastEndByKind = new Map();
   const placeOne = (task, minutes, reasonOverride) => {
-    const earliest = Math.max(now, task.notBefore == null ? 0 : task.notBefore);
+    // A block defined short on purpose (a five-minute entry, a two-page micro
+    // step) stays short. What is not allowed is shrinking a real block into a
+    // fragment: if only ten minutes fit, the block is dropped, not squeezed.
+    // Under fifteen minutes only where the product means it: the five-minute
+    // entry that gets someone started, and the recall right after a class.
+    // A habit is a small daily act by design: two minutes is the whole point of
+    // starting small, so it is never treated as a squeezed block.
+    const meansIt = task.kind === 'recall' || task.kind === 'recovery' || task.kind === 'rest' || task.kind === 'habit'
+      || (reasonOverride === REASON.MICRO_FIT && task.kind === 'optional');
+    if (minutes < MIN_BLOCK && !meansIt) {
+      unplaced.push({ id: task.id, label: task.label, reason: REASON.MICRO_FIT, detail: 'below-minimum-block' });
+      changes.push({ id: task.id, type: 'dropped', reason: 'MIN_BLOCK', before: minutes, after: 0 });
+      return null;
+    }
+    const sameKindEnd = lastEndByKind.get(task.kind);
+    const afterSameKind = sameKindEnd == null ? 0 : sameKindEnd + 10;
+    const earliest = Math.max(now, task.notBefore == null ? 0 : task.notBefore, afterSameKind);
     let deadline = task.deadline;
     if (deadline != null && deadline <= earliest && deadline < MINUTES_PER_DAY) deadline = null;
     const fit = earliestFit(free, minutes, earliest, deadline);
@@ -284,6 +308,7 @@ export function planDay(input) {
       // itself leaves room for a break instead of packing the next block on.
       const withGap = minutes >= 50 ? { start: block.start, end: block.end + 10 } : block;
       free = occupy(free, withGap);
+      lastEndByKind.set(task.kind, block.end);
       placed.push(block);
       placedIds.add(task.id);
       placedById.set(task.id, block);

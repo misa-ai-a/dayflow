@@ -1,5 +1,6 @@
 /** Plan: timeline, add / move / split / remove, unscheduled list, conflicts, revisions. */
 import { h } from './dom.js';
+import { TASK_TYPES, DEFAULT_TYPE, inferType, kindForType, typeLabel } from '../core/tasktype.js';
 import { Surface, PageHeader, Button, Chip, Alert, EmptyState, TimelineRow, TextField, NumberField, TimeField, Sheet, SelectField } from './components.js';
 import { openChecklistSheet } from './home.js';
 import { formatClock, addDays, dayKey, weekdayOf, humanDuration, fromDayKey, parseClock } from '../core/time.js';
@@ -150,12 +151,33 @@ export function renderPlan(ctx) {
 
   // add task
   const add = Surface(T('plan.addTask'));
-  const draft = { label: '', minutes: 30 };
-  add.append(TextField(T('plan.addLabel'), '', (v) => { draft.label = v; }));
+  const draft = { label: '', minutes: 30, type: DEFAULT_TYPE, typed: false };
+  const typeRow = h('div', { class: 'chip-row', role: 'radiogroup', 'aria-label': T('plan.taskType') });
+  const paintTypes = () => {
+    typeRow.replaceChildren();
+    for (const type of TASK_TYPES) {
+      typeRow.append(Chip(typeLabel(type.key, state.locale), {
+        selected: draft.type === type.key,
+        onClick: () => { draft.type = type.key; draft.typed = true; paintTypes(); },
+      }));
+    }
+  };
+  paintTypes();
+  add.append(TextField(T('plan.addLabel'), '', (v) => {
+    draft.label = v;
+    // The name guesses the type until the person picks one; after that their
+    // choice stays put, even if they keep typing.
+    if (!draft.typed) {
+      const guessed = inferType(v);
+      if (guessed !== draft.type) { draft.type = guessed; paintTypes(); }
+    }
+  }, { live: true }));
+  add.append(h('p', { class: 'flow-q', text: T('plan.taskType') }));
+  add.append(typeRow);
   add.append(NumberField(T('plan.minutes'), 30, (v) => { draft.minutes = v; }, { min: 5, max: 480, step: 5 }));
   add.append(Button(T('plan.add'), async () => {
     try {
-      await app.addBlock(draft.label, draft.minutes, date);
+      await app.addBlock(draft.label, draft.minutes, date, draft.type);
     } catch (error) {
       app.toast(error.message, { kind: 'error' });
     }

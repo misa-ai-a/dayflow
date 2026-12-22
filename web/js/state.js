@@ -7,6 +7,9 @@ import {
 } from './core/time.js';
 import { planDay, RULE_VERSION, REASON_TEXT } from './core/rules.js';
 import { buildStudentDay, revisionsDueOn, capacityReport } from './core/student.js';
+import { examsFromProfile } from './core/examplan.js';
+import { rampState, studyPlanFor } from './core/ramp.js';
+import { inferType, kindForType } from './core/tasktype.js';
 import { buildDayForRoles, punctuality, reviewDue } from './core/days.js';
 import { evaluateAll, applyDecision, logOpportunity, createLibraryHabits, fromLibrary } from './core/habits.js';
 import { allocate } from './core/goals.js';
@@ -273,14 +276,57 @@ export function createApp(env) {
    * blocks are, focus length sets the deep-work block, wind-down becomes a real
    * block at the end of the evening, and the sleep target sets bedtime.
    */
+  /**
+   * A tracked habit with a slot becomes a small block on the day. A habit with
+   * no slot stays a list row: the app never invents a time for it.
+   */
+  function habitBlocks() {
+    const list = Array.isArray(state.habits) ? state.habits : [];
+    return list
+      .filter((habit) => habit && habit.archived !== true && habit.slot)
+      .map((habit) => ({
+        id: habit.id,
+        label: habit.name || habit.label || 'Habit',
+        slot: habit.slot === 'evening' ? 'evening' : 'morning',
+        minutes: Math.max(2, Math.min(30, Number(habit.minutes) || 5)),
+        notBefore: habit.notBefore || null,
+      }));
+  }
+
   function applyGoalDetail(tasks, detail, bed) {
     const out = tasks.map((task) => ({ ...task }));
     const d = detail || {};
-    const studyHours = Number(d.studyHours) || 0;
-    if (studyHours > 0) {
+    // The ramp sets the total; the onboarding answer is the fallback when no
+    // ramp is stored yet. Total grows, sittings grow, no sitting over an hour.
+    const ramp = d.ramp && Number(d.ramp.capacity)
+      ? studyPlanFor(rampState({
+        capacity: d.ramp.capacity,
+        sittings: d.ramp.sittings,
+        completion: d.ramp.completion,
+        misses: d.ramp.misses,
+        examDaysLeft: d.ramp.examDaysLeft,
+      }))
+      : null;
+    const studyHours = ramp ? ramp.totalMinutes / 60 : (Number(d.studyHours) || 0);
+    if (ramp) {
+      // The ramp owns both numbers: how many sittings, and how long each one is.
+      // Extra sittings the template carries are removed, not shortened, so the
+      // day never quietly holds more study than the person agreed to.
+      const study = out.filter((t) => t.kind === 'study');
+      const keep = study.slice(0, ramp.sittings);
+      const drop = new Set(study.slice(ramp.sittings).map((t) => t.id));
+      for (let i = out.length - 1; i >= 0; i -= 1) if (drop.has(out[i].id)) out.splice(i, 1);
+      for (const task of keep) {
+        task.minutes = ramp.minutesPerSitting;
+        task.microMinutes = ramp.minutesPerSitting;
+        task.minChunk = ramp.minutesPerSitting;
+      }
+    } else if (studyHours > 0) {
       const study = out.filter((t) => t.kind === 'study');
       if (study.length) {
-        const per = Math.max(15, Math.round(((studyHours * 60) / study.length) / 5) * 5);
+        // No single sitting longer than an hour: the answer is a total, and a
+        // total is spread over sittings a person actually finishes.
+        const per = Math.min(60, Math.max(15, Math.round(((studyHours * 60) / study.length) / 5) * 5));
         for (const task of study) {
           // The answer is the length of a sitting: a 3-hour answer across four
           // blocks is 45 minutes each, not four 30-minute pieces.
@@ -329,6 +375,11 @@ export function createApp(env) {
       locks: input.locks,
       tasks: input.customTasks,
       intent: state.profile.intent,
+      // Every exam the student named, so a sitting carries the subject and the
+      // exam it belongs to instead of a generic "Study".
+      exams: examsFromProfile(state.profile),
+      coaching: (state.profile.goalDetail || {}).coaching || null,
+      habits: habitBlocks(),
     });
     const bed = input.bed || (state.profile.goalDetail && state.profile.goalDetail.sleepTarget) || state.profile.bed;
     return {
@@ -431,6 +482,29 @@ export function createApp(env) {
       built,
       updatedAt: new Date().toISOString(),
     };
+    // Two sittings of the same kind that end up next to each other are one
+    // sitting: one row of 50 minutes reads better than 40 + 10 with a gap.
+    const joined = [];
+    for (const block of next.blocks.slice().sort((a, b) => (a.start || 0) - (b.start || 0))) {
+      const prev = joined[joined.length - 1];
+      // Joining two sittings is only worth it while the result is still one
+      // sitting. Past an hour it reads as a wall and people leave it, so the
+      // second block keeps its own row and the break marker stays.
+      const MAX_JOINED = 60;
+      const joinable = prev && prev.kind === block.kind && (block.kind === 'study' || block.kind === 'recall')
+        && block.status !== 'done' && prev.status !== 'done'
+        && (block.start || 0) - (prev.end || 0) <= 20
+        && (Math.max(prev.end, block.end) - prev.start) <= MAX_JOINED;
+      if (joinable) {
+        prev.end = Math.max(prev.end, block.end);
+        prev.minutes = prev.end - prev.start;
+        prev.endLabel = formatClock(prev.end);
+        continue;
+      }
+      joined.push({ ...block });
+    }
+    next.blocks = joined;
+
     // A long sitting gets a short break marker after it when the day leaves
     // room. It is a marker, not a timer: nothing is forced, nothing is scored.
     const withBreaks = [];
@@ -573,7 +647,7 @@ export function createApp(env) {
     return event;
   }
 
-  async function addBlock(label, minutes, date = state.selectedDate) {
+  async function addBlock(label, minutes, date = state.selectedDate, type = null) {
     if (!label || !label.trim()) throw new Error('Give the task a name');
     const value = Number(minutes);
     if (!Number.isFinite(value) || value < 5 || value > 480) throw new Error('Minutes must be between 5 and 480');
@@ -581,10 +655,12 @@ export function createApp(env) {
     const lastEnd = day.blocks.reduce((max, b) => (Number.isInteger(b.end) ? Math.max(max, b.end) : max), parseClock(state.profile.wake));
     const start = Math.min(1440 - value, Math.max(parseClock(state.profile.wake), lastEnd));
     await updateDay(date, (draft) => {
+      const taskType = type || inferType(label);
       draft.blocks.push({
         id: 'manual-' + Date.now().toString(36),
         label: label.trim(),
-        kind: 'essential',
+        type: taskType,
+        kind: kindForType(taskType),
         start,
         end: start + value,
         minutes: value,

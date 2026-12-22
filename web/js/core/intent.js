@@ -101,7 +101,7 @@ export function suggestedHabits(intent) {
 }
 
 const SEEDS = {
-  study: { id: 'intent-recall', label: 'Recall', kind: 'optional', minutes: 20, microMinutes: 10, order: 120, splittable: true, minChunk: 10 },
+  study: { id: 'intent-recall', label: 'Recall', kind: 'optional', minutes: 20, microMinutes: 15, order: 120, splittable: false, minChunk: 15 },
   focus: { id: 'intent-focus', label: 'Deep work', kind: 'essential', minutes: 45, microMinutes: 25, order: 110, splittable: true, minChunk: 25 },
   habits: { id: 'intent-reps', label: 'Daily reps', kind: 'optional', minutes: 15, microMinutes: 5, order: 300 },
   fitness: { id: 'intent-train', label: 'Training', kind: 'movement', minutes: 30, microMinutes: 10, order: 910, splittable: true, minChunk: 10 },

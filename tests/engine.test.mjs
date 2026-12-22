@@ -58,17 +58,21 @@ test('rules: reproduces the documented two-class example', () => {
   // rather than served at 14:45.
   // A long sitting now leaves ten minutes after it, so the day keeps a real
   // gap for a break instead of packing the next block straight on.
+  // Meals are protected first, then each class with its own recall and DPP,
+  // then the next class. Nothing is left unplaced.
   assert.deepEqual(placed.filter((line) => /class|recall|dpp|meal/.test(line)), [
-    '12:15-14:15 class',
-    '14:25-14:30 recall',
-    '14:30-14:55 dpp',
-    '14:55-16:55 class',
-    '17:05-17:10 recall',
-    '17:10-17:35 dpp',
+    '13:00-13:45 meal',
+    '13:45-15:45 class',
+    '15:55-16:00 recall',
+    '16:00-16:25 dpp',
+    '16:25-18:25 class',
+    '18:35-18:40 recall',
+    '18:40-19:05 dpp',
+    '19:45-20:25 meal',
+    '21:05-21:30 recall',
   ]);
   assert.equal(result.ruleVersion, RULE_VERSION);
-  assert.deepEqual(result.unplaced.map((u) => u.label), ['Lunch']);
-  assert.match(result.unplaced[0].detail, /window|gap/);
+  assert.equal(result.unplaced.length, 0, 'lunch is never dropped for a class');
 });
 
 test('rules: four two-hour classes cannot be forced into an eight-hour window', () => {
@@ -145,15 +149,20 @@ test('rules: heavy day drops optional challenges first', () => {
   assert.ok(result.changes.some((c) => c.type === 'dropped' && c.reason === 'HEAVY_DAY'));
 });
 
-test('rules: an approved micro step is used before giving up', () => {
+test('rules: a real block is dropped rather than squeezed into a fragment', () => {
+  // A ten-minute fragment is not a plan. If the day cannot hold the block, it
+  // leaves the plan with a reason the user can read; only optional extras keep
+  // a shortened version, and the five-minute entry and after-class recall are
+  // short on purpose.
   const result = planDay({
     ...BASE,
     windows: [{ start: '07:00', end: '07:40' }],
     tasks: [{ id: 'walk', label: 'Long walk', kind: 'movement', minutes: 60, microMinutes: 10 }],
   });
-  const block = result.placed.find((b) => b.id === 'walk');
-  assert.equal(block.minutes, 10);
-  assert.equal(block.reason, REASON.MICRO_FIT);
+  assert.equal(result.placed.find((b) => b.id === 'walk'), undefined);
+  const dropped = result.unplaced.find((u) => u.id === 'walk');
+  assert.ok(dropped);
+  assert.equal(dropped.reason, REASON.MICRO_FIT);
 });
 
 test('rules: property - no overlap, inside the window, stable, no duplicates', () => {

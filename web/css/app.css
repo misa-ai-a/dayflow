@@ -547,6 +547,13 @@ dialog.sheet {
   padding: 0;
   width: min(560px, calc(100vw - 24px));
   max-height: 88dvh;
+  /* A sheet comes up from the bottom edge and covers what is behind it. The
+     native dialog centres itself, which left the plan showing underneath and
+     the action row floating over those rows. */
+  margin: auto auto 0;
+  border-radius: var(--radius-4) var(--radius-4) 0 0;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  overflow: hidden;
   /* a column, so the body scrolls inside the sheet and the flow's action row
      stays reachable instead of dropping below the screen */
   display: flex;
@@ -566,7 +573,7 @@ dialog.sheet::backdrop { background: rgba(4, 6, 9, 0.55); backdrop-filter: blur(
   background: inherit; border-radius: var(--radius-4) var(--radius-4) 0 0;
 }
 .sheet-title { font-size: var(--fs-5); font-weight: var(--fw-semibold); }
-.sheet-body { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); overflow: auto; min-height: 0; }
+.sheet-body { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); overflow: auto; min-height: 0; flex: 1 1 auto; }
 .sheet-head { flex: none; }
 
 .toast {
@@ -1226,10 +1233,11 @@ body.journal-focus .scroll-edge { display: none !important; }
 dialog.sheet .ob-inline .ob-actions {
   position: sticky; bottom: calc(var(--space-4) * -1);
   margin: var(--space-3) calc(var(--space-4) * -1) calc(var(--space-4) * -1);
-  padding: var(--space-3) var(--space-4) var(--space-4);
+  padding: var(--space-3) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
   background: var(--surface);
   border-top: 1px solid var(--line);
   z-index: 2;
+  flex: none;
 }
 .ob-field { max-width: 220px; }
 /* free time is part of the plan, drawn quieter than work */
@@ -1915,8 +1923,9 @@ dialog.sheet.flow-screen .ob-body input[type="time"] { min-width: 9ch; font-vari
 dialog.sheet.sheet-tall { max-height: 92vh; }
 dialog.sheet.sheet-tall .sheet-body { overflow-y: auto; overscroll-behavior: contain; }
 .field.has-action .field-value { min-width: 0; flex: 1 1 auto; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* same centering inside the full-screen plan flow (overrides the older flex-start) */
-dialog.sheet.flow-screen .ob-body { justify-content: center; }
+/* The plan flow is a page, not a panel: the question starts below the progress
+   rule instead of floating in the middle of an empty screen. */
+dialog.sheet.flow-screen .ob-body { justify-content: flex-start; padding-top: clamp(20px, 9vh, 88px); }
 
 /* the plan flow: content scrolls, the actions never leave the safe area */
 dialog.sheet.flow-screen { overflow: hidden; padding-bottom: 0; }

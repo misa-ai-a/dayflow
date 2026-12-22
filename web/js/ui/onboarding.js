@@ -19,6 +19,8 @@ import {
 import { HABIT_LIBRARY as HABIT_DATA } from '../data/habits.js';
 import { buildDayForRoles } from '../core/days.js';
 import { planDay } from '../core/rules.js';
+import { EXAMS, CLASS_LEVELS, BOARDS } from '../core/examplan.js';
+import { CAPACITY_CHOICES, DEFAULT_CAPACITY, START_SITTINGS } from '../core/ramp.js';
 
 // label is Hinglish, enLabel is English: the chips follow the app's language.
 export const ROLE_OPTIONS = [
@@ -74,6 +76,7 @@ const STEP_TITLE = {
   shape: 'onboarding.title.shape',
   times: 'onboarding.title.times',
   study: 'onboarding.title.study',
+  exams: 'onboarding.title.exams',
   focus: 'onboarding.title.focus',
   habits: 'onboarding.title.habits',
   fitness: 'onboarding.title.fitness',
@@ -122,9 +125,16 @@ export function renderOnboarding(ctx, onDone, options = {}) {
     effort: normalizeEffort(profile.effort),
     studyHours: detail.studyHours || 2,
     examDate: detail.examDate || '',
+    capacity: (detail.ramp && detail.ramp.capacity) || DEFAULT_CAPACITY,
+    classLevel: detail.classLevel || '',
+    board: detail.board || '',
+    examPicks: Array.isArray(detail.exams) ? detail.exams.slice() : [],
+    coachingDays: Array.isArray((detail.coaching || {}).days) ? detail.coaching.days.slice() : [],
+    coachingStart: (detail.coaching || {}).start || '18:00',
+    coachingEnd: (detail.coaching || {}).end || '20:00',
     focusLength: detail.focusLength || 45,
     focusWindow: detail.focusWindow || 'morning',
-    habitPicks: Array.isArray(detail.habits) ? detail.habits.slice(0, 3) : [],
+    habitPicks: Array.isArray(detail.habits) ? detail.habits.slice(0, 8) : [],
     fitnessKind: detail.fitnessKind || 'walk',
     fitnessDays: detail.fitnessDays || 4,
     sleepTarget: detail.sleepTarget || profile.bed || '22:30',
@@ -150,7 +160,8 @@ export function renderOnboarding(ctx, onDone, options = {}) {
   const sequence = () => {
     if (only) return [only];
     const goal = goalScreen();
-    return ['goals', 'shape', 'times'].concat(goal ? [goal] : [], ['effort', 'sample']);
+    const examStep = goal === 'study' ? ['exams'] : [];
+    return ['goals', 'shape', 'times'].concat(goal ? [goal] : [], examStep, ['effort', 'sample']);
   };
   const stepKey = () => sequence()[Math.min(draft.step, sequence().length - 1)];
 
@@ -189,6 +200,13 @@ export function renderOnboarding(ctx, onDone, options = {}) {
       goalDetail: {
         studyHours: draft.studyHours,
         examDate: draft.examDate,
+        ramp: { capacity: draft.capacity, sittings: START_SITTINGS },
+        classLevel: draft.classLevel,
+        board: draft.board,
+        exams: draft.examPicks.filter((e) => e.key && e.date),
+        coaching: draft.coachingDays.length
+          ? { days: draft.coachingDays, start: draft.coachingStart, end: draft.coachingEnd }
+          : null,
         focusLength: draft.focusLength,
         focusWindow: draft.focusWindow,
         habits: draft.habitPicks,
@@ -258,6 +276,7 @@ export function renderOnboarding(ctx, onDone, options = {}) {
     }
     return grid;
   };
+  const CAPACITY_OPTIONS = CAPACITY_CHOICES.map((minutes) => ({ key: minutes, label: minutes + ' min', enLabel: minutes + ' min' }));
   const chipRow = (items, isOn, pick, label) => {
     const row = h('div', { class: 'chip-row', role: 'radiogroup', 'aria-label': label || undefined });
     for (const item of items) {
@@ -319,7 +338,8 @@ export function renderOnboarding(ctx, onDone, options = {}) {
       const focus = STUDY_FOCUS.find((f) => f.key === draft.studyFocus);
       const days = draft.examDate ? Math.max(0, Math.round((new Date(draft.examDate + 'T00:00:00') - new Date(state.today + 'T00:00:00')) / 86400000)) : null;
       const parts = [];
-      parts.push(focus ? T('onboarding.studyLine', { hours: draft.studyHours, focus: optLabel(focus) }) : T('onboarding.pickOneStudy'));
+      const capacity = draft.capacity || DEFAULT_CAPACITY;
+      parts.push(focus ? T('onboarding.studyLine2', { minutes: capacity, focus: optLabel(focus) }) : T('onboarding.pickOneStudy'));
       if (days != null) parts.push(T('onboarding.examIn', { n: days }));
       return parts.join(' ');
     }
@@ -330,8 +350,8 @@ export function renderOnboarding(ctx, onDone, options = {}) {
     if (key === 'habits') {
       const picked = draft.habitPicks.length;
       if (!picked) return T('onboarding.nonePicked');
-      if (picked < 3) return T('onboarding.habitsSome', { picked });
-      return T('onboarding.habitsAll');
+      if (picked <= 8) return T('onboarding.habitsSome', { picked });
+      return T('onboarding.habitsMany', { picked });
     }
     if (key === 'fitness') {
       return T('onboarding.fitnessLine', { n: draft.fitnessDays, kind: optLabel(FITNESS_KIND.find((f) => f.key === draft.fitnessKind) || FITNESS_KIND[0]) });
@@ -435,10 +455,79 @@ export function renderOnboarding(ctx, onDone, options = {}) {
     if (key === 'study') {
       body.append(h('h1', { class: 'ob-title', text: T(STEP_TITLE.study) }));
       body.append(chipRow(STUDY_FOCUS, (f) => draft.studyFocus === f.key, (focus) => { draft.studyFocus = draft.studyFocus === focus.key ? null : focus.key; }, T('onboarding.studyFocusLabel')));
-      body.append(question(T('onboarding.studyHoursQ')));
-      body.append(chipRow(HOUR_CHOICES, (c) => draft.studyHours === c.key, (c) => { draft.studyHours = c.key; }, T('onboarding.studyHoursLabel')));
+      body.append(question(T('onboarding.capacityQ')));
+      body.append(chipRow(CAPACITY_OPTIONS, (c) => draft.capacity === c.key, (c) => { draft.capacity = c.key; }, T('onboarding.capacityQ')));
       body.append(question(T('onboarding.examWhen')));
       body.append(examDateField());
+    }
+
+    if (key === 'exams') {
+      body.append(h('h1', { class: 'ob-title', text: T(STEP_TITLE.exams) }));
+      body.append(question(T('onboarding.classQ')));
+      body.append(chipRow(CLASS_LEVELS, (c) => draft.classLevel === c.key, (c) => { draft.classLevel = draft.classLevel === c.key ? '' : c.key; }, T('onboarding.classQ')));
+      body.append(question(T('onboarding.boardQ')));
+      body.append(chipRow(BOARDS, (c) => draft.board === c.key, (c) => { draft.board = draft.board === c.key ? '' : c.key; }, T('onboarding.boardQ')));
+      body.append(question(T('onboarding.examsQ')));
+      const picked = (k) => draft.examPicks.some((e) => e.key === k);
+      const row = h('div', { class: 'chip-row', role: 'group', 'aria-label': T('onboarding.examsQ') });
+      for (const exam of EXAMS) {
+        row.append(Chip(optLabel(exam), {
+          selected: picked(exam.key),
+          onClick: () => {
+            draft.examPicks = picked(exam.key)
+              ? draft.examPicks.filter((e) => e.key !== exam.key)
+              : draft.examPicks.concat([{ key: exam.key, date: '' }]);
+            render();
+          },
+        }));
+      }
+      body.append(row);
+      // Every chosen exam gets its own date: one date cannot answer for three
+      // papers in three different months.
+      for (const entry of draft.examPicks) {
+        const exam = EXAMS.find((e) => e.key === entry.key);
+        if (!exam) continue;
+        const field = h('div', { class: 'flow-date' });
+        field.append(h('p', { class: 'flow-q', text: T('onboarding.examDateFor', { exam: optLabel(exam) }) }));
+        const input = h('input', {
+          class: 'input', type: 'text', inputmode: 'numeric', maxlength: '10',
+          placeholder: 'dd/mm/yyyy', 'aria-label': T('onboarding.examDateFor', { exam: optLabel(exam) }),
+          value: toDayMonthYear(entry.date || ''),
+        });
+        input.addEventListener('change', () => {
+          const iso = fromDayMonthYear(input.value.trim());
+          entry.date = iso && iso >= state.today ? iso : '';
+          if (!entry.date) input.value = '';
+          render();
+        });
+        field.append(input);
+        body.append(field);
+      }
+      body.append(question(T('onboarding.coachingQ')));
+      const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      const dayRow = h('div', { class: 'chip-row', role: 'group', 'aria-label': T('onboarding.coachingDays') });
+      for (let i = 0; i < days.length; i += 1) {
+        const on = draft.coachingDays.includes(i + 1);
+        dayRow.append(Chip(days[i], {
+          selected: on,
+          onClick: () => {
+            draft.coachingDays = on ? draft.coachingDays.filter((d) => d !== i + 1) : draft.coachingDays.concat([i + 1]);
+            render();
+          },
+        }));
+      }
+      body.append(dayRow);
+      if (draft.coachingDays.length) {
+        const time = h('div', { class: 'flow-date' });
+        time.append(h('p', { class: 'flow-q', text: T('onboarding.coachingTime') }));
+        const from = h('input', { class: 'input', type: 'time', value: draft.coachingStart, 'aria-label': T('onboarding.coachingTime') });
+        const to = h('input', { class: 'input', type: 'time', value: draft.coachingEnd, 'aria-label': T('onboarding.coachingTime') });
+        from.addEventListener('change', () => { draft.coachingStart = from.value || '18:00'; render(); });
+        to.addEventListener('change', () => { draft.coachingEnd = to.value || '20:00'; render(); });
+        time.append(from, h('span', { class: 'flow-help', text: 'to' }), to);
+        body.append(time);
+      }
+      body.append(h('p', { class: 'flow-help', text: T('onboarding.examsHint') }));
     }
 
     if (key === 'focus') {
@@ -455,7 +544,9 @@ export function renderOnboarding(ctx, onDone, options = {}) {
       const list = suggested.concat(HABIT_LIBRARY.filter((t) => !suggested.includes(t)));
       // Three is the cap: once it is full the rest go quiet, so a fourth tap is
       // never swallowed silently.
-      const full = draft.habitPicks.length >= 3;
+      // Eight at once is the ceiling: past that none of them survive. The app
+      // says so and still lets the tap through.
+      const full = false;
       const row = h('div', { class: 'chip-row', role: 'group', 'aria-label': T('onboarding.startHabits') });
       for (const key of list) {
         const on = draft.habitPicks.includes(key);
@@ -464,8 +555,7 @@ export function renderOnboarding(ctx, onDone, options = {}) {
           disabled: full && !on,
           onClick: () => {
             if (draft.habitPicks.includes(key)) draft.habitPicks = draft.habitPicks.filter((t) => t !== key);
-            else if (draft.habitPicks.length < 3) draft.habitPicks = draft.habitPicks.concat(key);
-            else return;
+            else draft.habitPicks = draft.habitPicks.concat(key);
             render();
           },
         }));
@@ -525,7 +615,7 @@ export function renderOnboarding(ctx, onDone, options = {}) {
       foot.append(Button(T('ui.continue'), () => go(1), { kind: 'primary', disabled: true }));
     } else {
       const advance = () => (draft.returnTo === 'sample' ? backToPreview() : go(1));
-      if (key === 'study' || key === 'focus' || key === 'habits' || key === 'fitness' || key === 'sleepGoal') {
+      if (key === 'study' || key === 'exams' || key === 'focus' || key === 'habits' || key === 'fitness' || key === 'sleepGoal') {
         foot.append(Button(T('ui.skip'), advance, { kind: 'ghost' }));
       }
       foot.append(Button(draft.returnTo === 'sample' ? T('ui.backToPreview') : T('ui.continue'), advance, { kind: 'primary' }));

@@ -1,5 +1,6 @@
 /** Home: one hero (next action + progress), then check-in, priorities, side cards. */
 import { h } from './dom.js';
+import { examCountdowns, examsFromProfile } from '../core/examplan.js';
 import { Surface, PageHeader, Button, Chip, Meter, Alert, ProgressRing, TimeField, NumberField, SelectField, TextField, EmptyState, TimelineRow, Sheet, RowMenu } from './components.js';
 import { formatClock, minutesOfDay, humanDuration, addDays, parseClock, planTarget } from '../core/time.js';
 import { flowFrame, flowHead, flowQuestion, flowStep, flowChips } from './flow.js';
@@ -313,10 +314,11 @@ function renderGoalLead(ctx, day, next) {
     if (supportMinutes) {
       section.append(h('p', { class: 'lead-meta', text: T('home.studySupport', { duration: humanDuration(supportMinutes) }) }));
     }
-    const examDate = (state.profile.goalDetail || {}).examDate;
-    if (examDate) {
-      const days = Math.round((new Date(examDate + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000);
-      section.append(h('p', { class: 'lead-meta', text: days >= 0 ? days + ' days to the exam' : 'Exam date has passed' }));
+    // Every exam the student is preparing for, nearest first. A single date
+    // answers nothing once there are two or three papers in the year.
+    const counts = examCountdowns(examsFromProfile(state.profile), today);
+    for (const exam of counts.slice(0, 3)) {
+      section.append(h('p', { class: 'lead-meta', text: exam.label + ': ' + exam.daysLeft + (exam.daysLeft === 1 ? ' day' : ' days') + ' left' }));
     }
     section.append(Button(T('ui.openPlan'), () => app.setView('plan'), { small: true, kind: 'ghost' }));
     return section;

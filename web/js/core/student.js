@@ -9,6 +9,7 @@
  */
 import { STUDENT_PRESET } from '../data/student.js';
 import { addDays, daysBetween } from './time.js';
+import { subjectPlan, rotationForDay, examLabelFor, mockForWeek, backlogSlot } from './examplan.js';
 
 export const REVISION_OFFSETS = [1, 3, 7];
 
@@ -46,6 +47,54 @@ export function buildStudentDay(opts = {}) {
   const classStart = opts.classStart || preset.recordedEarliest || '12:15';
   const subjects = Array.isArray(opts.subjects) && opts.subjects.length ? opts.subjects : ['Physics', 'Chemistry', 'Maths', 'Biology'];
   const tasks = [];
+  // Coaching runs on its own days at its own time. It is a fixed block, and the
+  // subject sits right after it: same-day recall is the only thing that keeps a
+  // two-hour class from evaporating by evening.
+  const coaching = opts.coaching && Array.isArray(opts.coaching.days) && opts.coaching.days.length ? opts.coaching : null;
+  if (coaching) {
+    const weekday = new Date(opts.date + 'T00:00:00').getDay();
+    // Stored days are Mon=1 .. Sun=7; Date uses Sun=0 .. Sat=6.
+    const todayIndex = weekday === 0 ? 7 : weekday;
+    if (coaching.days.includes(todayIndex)) {
+      const subject = subjects[0];
+      const startMin = clockToMinutes(coaching.start || '18:00');
+      const endMin = clockToMinutes(coaching.end || '20:00');
+      const minutes = Math.max(30, endMin - startMin);
+      tasks.push({
+        id: 'coaching',
+        label: 'Coaching - ' + subject,
+        kind: 'class',
+        minutes,
+        order: 5,
+        notBefore: coaching.start || '18:00',
+        subject,
+        topic: subject + ' coaching',
+        tags: ['fixed-coaching'],
+      });
+      tasks.push({
+        id: 'coaching-recall',
+        label: 'Recall - ' + subject,
+        kind: 'recall',
+        minutes: 5,
+        microMinutes: 3,
+        priority: 5,
+        order: 5.1,
+        deps: ['coaching'],
+        subject,
+      });
+      tasks.push({
+        id: 'coaching-dpp',
+        label: 'DPP - ' + subject,
+        kind: 'dpp',
+        minutes: 25,
+        microMinutes: 10,
+        priority: 5,
+        order: 5.2,
+        deps: ['coaching'],
+        subject,
+      });
+    }
+  }
 
   if (count === 0) {
     // No recorded classes: a self-study day, not an empty one. Nothing here
@@ -56,7 +105,7 @@ export function buildStudentDay(opts = {}) {
     // notBefore, so a late start simply drops what no longer fits.
     const study = [
       { id: 'self-move', label: 'Walk or stretch', kind: 'movement', minutes: 15, microMinutes: 5, order: 10, tags: [] },
-      { id: 'self-revision', label: 'Revision', kind: 'recall', minutes: 20, microMinutes: 10, order: 100, splittable: true, minChunk: 10, tags: [] },
+      { id: 'self-revision', label: 'Revision', kind: 'recall', minutes: 25, microMinutes: 15, order: 100, splittable: false, minChunk: 15, tags: [] },
       // Study is spread across the day, not stacked at wake: one sitting in the
       // morning, one before lunch, one in the afternoon. A short break falls
       // between them because each block has its own anchor.
@@ -65,8 +114,8 @@ export function buildStudentDay(opts = {}) {
       { id: 'self-study-3', label: 'Study', kind: 'study', minutes: 40, microMinutes: 40, order: 320, splittable: false, notBefore: '11:05', tags: [] },
       { id: 'self-lunch', label: 'Lunch', kind: 'meal', minutes: 40, order: 250, notBefore: '12:45' },
       { id: 'self-study-4', label: 'Study', kind: 'study', minutes: 40, microMinutes: 40, order: 350, splittable: false, notBefore: '14:10', tags: [] },
-      { id: 'self-reading', label: 'Reading', kind: 'optional', minutes: 20, microMinutes: 10, order: 400, splittable: true, minChunk: 10, notBefore: '16:00', tags: ['optional'] },
-      { id: 'self-light', label: 'Light revision', kind: 'optional', minutes: 25, microMinutes: 10, order: 420, splittable: true, minChunk: 10, notBefore: '17:30', tags: ['optional'] },
+      { id: 'self-reading', label: 'Reading', kind: 'optional', minutes: 20, microMinutes: 15, order: 400, splittable: true, minChunk: 15, notBefore: '16:00', tags: ['optional'] },
+      { id: 'self-light', label: 'Light revision', kind: 'optional', minutes: 25, microMinutes: 15, order: 420, splittable: false, minChunk: 15, notBefore: '17:30', tags: ['optional'] },
       { id: 'self-dinner', label: 'Dinner', kind: 'meal', minutes: 40, order: 450, notBefore: '19:45' },
     ];
     for (const task of study) tasks.push(task);
@@ -99,7 +148,10 @@ export function buildStudentDay(opts = {}) {
       kind: 'recall',
       minutes: recall,
       microMinutes: 3,
-      order: base + 1,
+      // Same tier as the class it follows, so the pair never splits: recall
+      // lands right after its own class, before the next one starts.
+      priority: 30,
+      order: base + 0.1,
       deps: ['class-' + i],
       subject,
       topic: subject + ' recording ' + i,
@@ -110,7 +162,8 @@ export function buildStudentDay(opts = {}) {
       kind: 'dpp',
       minutes: dpp,
       microMinutes: 10,
-      order: base + 2,
+      priority: 30,
+      order: base + 0.2,
       deps: ['class-' + i],
       subject,
     });
@@ -143,13 +196,94 @@ export function buildStudentDay(opts = {}) {
       label: 'Puzzles or chess (optional)',
       kind: 'optional',
       minutes: 25,
-      microMinutes: 10,
+      microMinutes: 15,
       order: 950,
       droppableOnHeavy: true,
       tags: ['optional', 'game'],
     });
   }
+  // Habits belong on the day, not in a separate list: a habit with a slot is a
+  // small block in the part of the day it belongs to.
+  const habits = Array.isArray(opts.habits) ? opts.habits.filter((hb) => hb && hb.label) : [];
+  for (const habit of habits) {
+    const minutes = Math.max(2, Math.min(30, Number(habit.minutes) || 5));
+    const evening = habit.slot === 'evening';
+    tasks.push({
+      id: 'habit-' + (habit.id || habit.label),
+      label: habit.label,
+      kind: 'habit',
+      minutes,
+      microMinutes: minutes,
+      order: evening ? 1500 : 12,
+      notBefore: evening ? (habit.notBefore || '21:00') : (habit.notBefore || '07:30'),
+      habitId: habit.id || null,
+      tags: ['habit'],
+    });
+  }
+
   const heavy = count >= 4;
+  // A class day is not only classes: the afternoon and the evening still have
+  // study in them, so the day is not left with a four-hour hole.
+  if (count > 0) {
+    tasks.push(
+      // The morning before school is study time too, not an empty page.
+      { id: 'self-study-am1', label: 'Study', kind: 'study', minutes: 40, microMinutes: 40, order: 20, splittable: false, notBefore: '07:40', tags: [] },
+      { id: 'self-study-am2', label: 'Study', kind: 'study', minutes: 40, microMinutes: 40, order: 30, splittable: false, notBefore: '08:40', tags: [] },
+      { id: 'self-study-am3', label: 'Study', kind: 'study', minutes: 40, microMinutes: 40, order: 50, splittable: false, notBefore: '10:10', tags: [] },
+      { id: 'self-reading-am', label: 'Reading', kind: 'optional', minutes: 20, microMinutes: 15, order: 60, splittable: true, minChunk: 15, notBefore: '11:20', tags: ['optional'] },
+      { id: 'self-study-pm', label: 'Study', kind: 'study', minutes: 40, microMinutes: 40, order: 400, splittable: false, notBefore: '16:30', tags: [] },
+      { id: 'self-revision-pm', label: 'Revision', kind: 'recall', minutes: 25, microMinutes: 15, order: 420, splittable: false, minChunk: 15, notBefore: '17:20', tags: [] },
+      { id: 'self-study-eve', label: 'Study', kind: 'study', minutes: 40, microMinutes: 40, order: 440, splittable: false, notBefore: '18:10', tags: [] },
+      // Dinner belongs to the evening the same way lunch belongs to noon.
+      { id: 'class-dinner', label: 'Dinner', kind: 'meal', minutes: 40, order: 450, notBefore: '19:45', tags: [] },
+    );
+  }
+  // Several exams at once: the day's study sittings are subject sittings, each
+  // one tagged with the exam it serves, heaviest subject first thing.
+  const exams = Array.isArray(opts.exams) ? opts.exams.filter(Boolean) : [];
+  const plan = exams.length ? subjectPlan(exams, opts.date) : [];
+  const rotation = plan.length ? rotationForDay(plan, opts.date) : null;
+  if (rotation && rotation.heavy.length) {
+    const order = [rotation.heavy[0], rotation.heavy[1] || rotation.heavy[0], rotation.heavy[0],
+      rotation.light[0] || rotation.heavy[1] || rotation.heavy[0], rotation.heavy[1] || rotation.heavy[0]];
+    const sittings = ['self-study-am1', 'self-study-am2', 'self-study-am3', 'self-study-pm', 'self-study-eve'];
+    for (let i = 0; i < sittings.length; i += 1) {
+      const task = tasks.find((t) => t.id === sittings[i]);
+      const entry = order[i];
+      if (!task || !entry) continue;
+      task.subject = entry.subject;
+      task.exam = entry.exams[0] ? entry.exams[0].key : null;
+      task.label = examLabelFor(entry.subject, entry);
+    }
+    const weekday = new Date(opts.date + 'T00:00:00').getDay();
+    const mock = mockForWeek(exams, opts.date);
+    if (mock && weekday === mock.dayOfWeek) tasks.push(mock);
+    const backlog = backlogSlot();
+    if (weekday === backlog.dayOfWeek) tasks.push(backlog);
+  }
+
+  // Coaching ends when it ends: dinner moves to after it instead of fighting
+  // the same half hour.
+  const coachingTask = tasks.find((t) => t.id === 'coaching');
+  if (coachingTask) {
+    // The evening belongs to coaching on a coaching day: anything else that
+    // wanted that window moves after it instead of squeezing into it.
+    const endClock = clockToMinutes(coachingTask.notBefore || '18:00') + coachingTask.minutes;
+    const hh = String(Math.floor((endClock + 10) / 60) % 24).padStart(2, '0');
+    const mm = String((endClock + 10) % 60).padStart(2, '0');
+    for (const task of tasks) {
+      if (task.id === 'coaching' || task.id === 'coaching-recall' || task.id === 'coaching-dpp') continue;
+      const start = clockToMinutes(task.notBefore || '00:00');
+      if (start >= 16 * 60 && start < endClock + 10) task.notBefore = hh + ':' + mm;
+    }
+    const dinner = tasks.find((t) => t.kind === 'meal' && /dinner/i.test(t.label || ''));
+    const endMin = clockToMinutes(coaching.notBefore || '18:00') + coachingTask.minutes + 10;
+    if (dinner && clockToMinutes(dinner.notBefore || '19:45') < endMin) {
+      const hh = String(Math.floor(endMin / 60)).padStart(2, '0');
+      const mm = String(endMin % 60).padStart(2, '0');
+      dinner.notBefore = hh + ':' + mm;
+    }
+  }
   return { tasks, variant: variantFor(count), heavy, overflow: count >= 5, breaks };
 }
 
@@ -204,4 +338,10 @@ export function capacityReport(classCount, windowMinutes, opts = {}) {
 
 export function daysUntil(dateA, dateB) {
   return daysBetween(dateA, dateB);
+}
+
+function clockToMinutes(text) {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(String(text || ''));
+  if (!match) return 0;
+  return Number(match[1]) * 60 + Number(match[2]);
 }

@@ -20,7 +20,7 @@ test('app: a check-in builds a plan and keeps it on the date', async () => {
   assert.equal(day.date, '2026-12-21');
   assert.ok(day.blocks.length >= 7);
   assert.equal(app.currentDay('2026-12-21').blocks.length, day.blocks.length);
-  assert.equal(day.ruleVersion, '1.0.0');
+  assert.equal(day.ruleVersion, '1.0.1');
 });
 
 test('app: rebuilding a plan preserves completed rows and manual rows', async () => {
