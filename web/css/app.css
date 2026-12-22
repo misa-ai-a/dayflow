@@ -1392,6 +1392,12 @@ html, body { overflow-x: clip; }
 .sheet-body .kpi strong { white-space: nowrap; }
 .heat + .surface-title, .heat-caption { margin-top: 4px; }
 .heat-caption { font-size: .75rem; color: var(--text-3, #8a8a94); margin: 0 0 14px; }
+/* setup check: label, one honest note, and the button that opens the screen */
+.setup-check { display: flex; flex-direction: column; margin-top: var(--space-2); }
+.setup-check .setup-row { align-items: flex-start; gap: var(--space-3); cursor: default; }
+.setup-check .setup-row:last-child { border-bottom: 0; }
+.setup-row-body { flex: 1 1 auto; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.setup-row-note { font-size: var(--fs-2); color: var(--text-dim); line-height: 1.4; }
 .setup-row-action { margin-left: auto; font-size: .8125rem; font-weight: 600; color: var(--accent); flex: none; }
 .setup-summary .setup-row { gap: var(--space-2); }
 /* the edit sheet: value hugs the right edge, the action sits after it */

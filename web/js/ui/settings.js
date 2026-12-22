@@ -147,22 +147,61 @@ export function renderSettings(ctx) {
   }
   tracking.append(trackerRows);
 
-  // Steps stop on phones that pause background work. The row only appears where
-  // that is the likely cause: an OEM phone, or steps that are not counting.
-  const stepsBridge = typeof window !== 'undefined' ? window.DayflowSteps : null;
-  const stepsReading = stepsState();
-  const oem = /xiaomi|redmi|poco|oppo|vivo|realme|oneplus|iqoo|infinix|tecno/i.test((typeof navigator !== 'undefined' && navigator.userAgent) || '');
-  const stepsQuiet = !stepsReading || stepsReading.permission !== 'granted' || stepsReading.watching !== true;
-  if (stepsBridge && typeof stepsBridge.openBatterySettings === 'function' && (oem || stepsQuiet)) {
-    const battery = h('div', { class: 'stack' });
-    battery.append(h('p', { class: 'tracker-name', text: T('settings.batteryTitle') }));
-    battery.append(h('p', { class: 'tracker-note', text: T('settings.batteryBody') }));
-    battery.append(Button(T('settings.batteryAction'), () => {
-      try { stepsBridge.openBatterySettings(); } catch (error) { /* nothing to open on this phone */ }
-    }, { small: true, kind: 'ghost' }));
-    tracking.append(h('div', { class: 'surface-note' }, battery));
-  }
   wide.append(tracking);
+
+  // Setup check: the three things a phone can silently block. Autostart has no
+  // API, so it is stated as "check it yourself" instead of guessed; battery and
+  // notifications are real queries.
+  const deviceBridge = typeof window !== 'undefined' ? window.DayflowSteps : null;
+  if (deviceBridge && typeof deviceBridge.deviceInfo === 'function') {
+    const check = Surface(T('setup.title'), { subtitle: T('setup.subtitle') });
+    let info = null;
+    try { info = JSON.parse(deviceBridge.deviceInfo() || '{}'); } catch (error) { info = null; }
+    const brand = (info && info.autostart) || 'other';
+
+    const checkList = h('div', { class: 'setup-check' });
+
+    const autostartStatus = h('span', { class: 'setup-row-note', text: T('setup.autostartUnknown') });
+    checkList.append(h('div', { class: 'setup-row' },
+      h('div', { class: 'setup-row-body' },
+        h('span', { class: 'setup-row-label', text: T('setup.autostart') }),
+        h('span', { class: 'setup-row-note', text: T('setup.autostart.' + brand) }),
+        autostartStatus),
+      Button(T('setup.autostartOpen'), () => {
+        try {
+          if (deviceBridge.openAutostartSettings() === false) autostartStatus.textContent = T('setup.autostartFailed');
+        } catch (error) {
+          autostartStatus.textContent = T('setup.autostartFailed');
+        }
+      }, { small: true, kind: 'ghost' })));
+
+    let unrestricted = null;
+    try { unrestricted = deviceBridge.batteryUnrestricted(); } catch (error) { unrestricted = null; }
+    const batteryNote = unrestricted === null
+      ? T('setup.autostartUnknown')
+      : (unrestricted ? T('setup.batteryOk') : T('setup.batteryOff'));
+    checkList.append(h('div', { class: 'setup-row' },
+      h('div', { class: 'setup-row-body' },
+        h('span', { class: 'setup-row-label', text: T('setup.battery') }),
+        h('span', { class: 'setup-row-note', text: batteryNote })),
+      Button(T('setup.batteryOpen'), () => {
+        try { deviceBridge.openBatterySettings(); } catch (error) { /* nothing to open */ }
+      }, { small: true, kind: 'ghost' })));
+
+    const permission = alertBridge() ? (alertPermission().permission || 'unknown') : 'none';
+    const notifRow = h('div', { class: 'setup-row' },
+      h('div', { class: 'setup-row-body' },
+        h('span', { class: 'setup-row-label', text: T('setup.notifications') }),
+        h('span', { class: 'setup-row-note', text: permission === 'granted' ? T('setup.notifOk') : T('setup.notifOff') })));
+    if (permission !== 'granted' && alertBridge()) {
+      notifRow.append(Button(T('setup.notifAllow'), () => {
+        try { alertBridge().requestPermission(); } catch (error) { /* the list below still works */ }
+      }, { small: true, kind: 'ghost' }));
+    }
+    checkList.append(notifRow);
+    check.append(checkList);
+    wide.append(check);
+  }
 
   // appearance
   const appearance = Surface(T('settings.appearance'));

@@ -123,6 +123,53 @@ class StepsBridge(
     @JavascriptInterface
     fun openAutostartSettings(): Boolean = openFirst(autostartIntents())
 
+    /**
+     * What the Settings card needs to say the right thing: the phone, and which
+     * maker's autostart instructions apply. No text here; the page owns the words.
+     */
+    @JavascriptInterface
+    fun deviceInfo(): String {
+        val maker = (Build.MANUFACTURER + " " + Build.BRAND).lowercase(Locale.ROOT)
+        val autostart = when {
+            maker.contains("vivo") || maker.contains("iqoo") -> "vivo"
+            maker.contains("xiaomi") || maker.contains("redmi") || maker.contains("poco") -> "xiaomi"
+            maker.contains("oppo") || maker.contains("realme") || maker.contains("oplus") -> "oppo"
+            maker.contains("oneplus") -> "oneplus"
+            maker.contains("samsung") -> "samsung"
+            maker.contains("huawei") || maker.contains("honor") -> "huawei"
+            maker.contains("tecno") || maker.contains("infinix") || maker.contains("itel") || maker.contains("transsion") -> "transsion"
+            maker.contains("asus") -> "asus"
+            maker.contains("nokia") -> "nokia"
+            maker.contains("meizu") -> "meizu"
+            maker.contains("letv") -> "letv"
+            else -> "other"
+        }
+        return JSONObject()
+            .put("manufacturer", Build.MANUFACTURER)
+            .put("brand", Build.BRAND)
+            .put("model", Build.MODEL)
+            .put("autostart", autostart)
+            .put("platform", Build.VERSION.SDK_INT)
+            .toString()
+    }
+
+    /**
+     * true when Android is not restricting this app's background work. This one
+     * is a real query (PowerManager), so the card can state it instead of asking
+     * the user to look.
+     */
+    @JavascriptInterface
+    fun batteryUnrestricted(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        return try {
+            val power = activity.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+            power?.isIgnoringBatteryOptimizations(activity.packageName) ?: false
+        } catch (error: Exception) {
+            Log.e(StepsStore.TAG, "could not read the battery optimisation state", error)
+            false
+        }
+    }
+
     /** Battery optimisation / app battery settings, the non-maker-specific half. */
     @JavascriptInterface
     fun openBatterySettings(): Boolean = openFirst(batteryIntents())
@@ -134,6 +181,8 @@ class StepsBridge(
         Autostart(listOf("oppo", "realme", "oneplus"), ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity")),
         Autostart(listOf("oppo", "realme", "oneplus"), ComponentName("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity")),
         Autostart(listOf("vivo", "iqoo"), ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity")),
+        // Older Funtouch (Vivo V9 and friends) names this screen differently.
+        Autostart(listOf("vivo", "iqoo"), ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.PurviewTabActivity")),
         Autostart(listOf("vivo", "iqoo"), ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity")),
         Autostart(listOf("huawei", "honor"), ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity")),
         Autostart(listOf("samsung"), ComponentName("com.samsung.android.lool", "com.samsung.android.sm.ui.battery.BatteryActivity")),
@@ -142,6 +191,11 @@ class StepsBridge(
         Autostart(listOf("meizu"), ComponentName("com.meizu.safe", "com.meizu.safe.permission.SmartBGActivity")),
         Autostart(listOf("letv"), ComponentName("com.letv.android.letvsafe", "com.letv.android.letvsafe.AutobootManageActivity")),
         Autostart(listOf("nokia"), ComponentName("com.evenwell.powersaving.g3", "com.evenwell.powersaving.g3.exception.PowerSaverExceptionActivity")),
+        // Transsion (Tecno, Infinix, itel): Phone Master holds the autostart list.
+        // The activity names differ between builds, so both known ones are tried
+        // and a miss simply falls through to the next screen.
+        Autostart(listOf("tecno", "infinix", "itel", "transsion"), ComponentName("com.transsion.phonemaster", "com.transsion.phonemaster.ui.power.PowerActivity")),
+        Autostart(listOf("tecno", "infinix", "itel", "transsion"), ComponentName("com.transsion.phonemaster", "com.transsion.phonemaster.ui.optimize.OptimizeActivity")),
     )
 
     private fun isThisMaker(makers: List<String>): Boolean {

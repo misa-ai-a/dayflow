@@ -222,7 +222,7 @@ function parseDex(buffer) {
 
 const CLASS_METHODS = {
   'Lexample/dayflow/AlertsBridge;': ['setPlan', 'setSettings', 'getSettings', 'pendingActions', 'clearActions', 'firedToday', 'permissionState', 'requestPermission', 'exactAlarmSettings', 'testNotification', 'deliver'],
-  'Lexample/dayflow/StepsBridge;': ['permissionState', 'requestPermission', 'todaySteps', 'stepsFor', 'startWatching', 'stopWatching', 'setManualSteps', 'setNotificationText', 'openBatterySettings', 'openAutostartSettings', 'detach'],
+  'Lexample/dayflow/StepsBridge;': ['permissionState', 'requestPermission', 'todaySteps', 'stepsFor', 'startWatching', 'stopWatching', 'setManualSteps', 'setNotificationText', 'openBatterySettings', 'openAutostartSettings', 'deviceInfo', 'batteryUnrestricted', 'detach'],
   'Lexample/dayflow/StepsService;': ['onStartCommand', 'onSensorChanged', 'onDestroy'],
   'Lexample/dayflow/StepsCatchupJob;': ['onStartJob', 'onStopJob', 'onSensorChanged', 'schedule', 'cancel'],
   'Lexample/dayflow/StepsStore;': ['record', 'stepsToday', 'stepsFor', 'setManual', 'notificationStrings', 'isEnabled'],
@@ -260,6 +260,8 @@ const STRINGS = [
   'com.miui.permcenter.autostart.AutoStartManagementActivity',
   'com.coloros.safecenter.permission.startup.StartupAppListActivity',
   'com.vivo.permissionmanager.activity.BgStartUpManagerActivity',
+  'com.vivo.permissionmanager.activity.PurviewTabActivity',
+  'com.transsion.phonemaster.ui.power.PowerActivity',
 ];
 
 /* ---------- run ---------- */
