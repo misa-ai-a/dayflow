@@ -182,6 +182,21 @@ export function createApp(env) {
     return state;
   }
 
+  /**
+   * How long the person has been away, in days. Counted from the last day that
+   * had anything in it, so a gap is noticed without being turned into a lecture.
+   */
+  function daysAway(today = state.today) {
+    const dates = Object.keys(state.days || {}).filter((d) => {
+      const day = state.days[d];
+      return day && Array.isArray(day.blocks) && day.blocks.some((b) => b.status === 'done');
+    }).sort();
+    const last = dates[dates.length - 1];
+    if (!last) return 0;
+    const diff = Math.round((new Date(today + 'T00:00:00') - new Date(last + 'T00:00:00')) / 86400000);
+    return Math.max(0, diff);
+  }
+
   const currentDay = (date = state.selectedDate) => state.days[date] || blankDay(date);
 
   // ---- profile & preferences -------------------------------------------------
@@ -616,7 +631,7 @@ export function createApp(env) {
   }
 
   /** Mark one block done / partial / skipped. Records occurredAt and recordedAt. */
-  async function markBlock(blockId, status, date = state.selectedDate) {
+  async function markBlock(blockId, status, date = state.selectedDate, options = {}) {
     if (!['done', 'partial', 'skipped', 'unknown'].includes(status)) throw new Error('Bad status');
     const now = clock();
     await updateDay(date, (draft) => {
@@ -644,6 +659,15 @@ export function createApp(env) {
     state.events = state.events.filter((e) => e.id !== event.id).concat([event]);
     await store.putEvents([event]);
     emit();
+    // A tick is one tap away from being wrong. The undo stays on screen for a
+    // few seconds, and it takes back the mark, not the block.
+    if (options.silent !== true) {
+      const label = event.label || '';
+      const line = status === 'done'
+        ? T('plan.markedDone', { label })
+        : status === 'skipped' ? T('plan.markedSkipped', { label }) : T('plan.markedPartial', { label });
+      toast(line, { actionLabel: T('home.undo'), action: () => undo() });
+    }
     return event;
   }
 
@@ -724,6 +748,16 @@ export function createApp(env) {
       block.timer = { startedAt: clock().toISOString() };
       block.occurredAt = block.occurredAt || clock().toISOString();
     }, { undoLabel: 'timer' });
+    // A running block is shown in the notification shade, and a foreground
+    // service is what keeps the phone from clearing the app mid-block.
+    const block = currentDay(date).blocks.find((b) => b.id === blockId);
+    const bridge = typeof window !== 'undefined' ? window.DayflowSteps : null;
+    if (block && bridge && typeof bridge.startBlock === 'function') {
+      try {
+        const endsAt = Number.isInteger(block.end) ? new Date(date + 'T00:00:00').getTime() + block.end * 60000 : 0;
+        bridge.startBlock(block.label || 'Block', endsAt);
+      } catch (error) { /* the timer still runs without the notification */ }
+    }
     emit();
   }
 
@@ -731,6 +765,10 @@ export function createApp(env) {
     const day = currentDay(date);
     const block = day.blocks.find((b) => b.id === blockId);
     if (!block || !block.timer) return null;
+    const bridge = typeof window !== 'undefined' ? window.DayflowSteps : null;
+    if (bridge && typeof bridge.stopBlock === 'function') {
+      try { bridge.stopBlock(); } catch (error) { /* nothing to clear */ }
+    }
     const elapsed = Math.max(1, Math.round((clock().getTime() - new Date(block.timer.startedAt).getTime()) / 60000));
     await updateDay(date, (draft) => {
       const target = draft.blocks.find((b) => b.id === blockId);
@@ -1265,6 +1303,7 @@ export function createApp(env) {
     T,
     // selectors
     currentDay,
+    daysAway,
     nextAction,
     summaryFor,
     period,

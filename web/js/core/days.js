@@ -33,10 +33,14 @@ export function buildWorkerDay(opts = {}) {
     locks.push({ id: meeting.id || 'meeting-' + (i + 1), label: meeting.label || 'Meeting', start: meeting.start, end: meeting.end });
   });
   const tasks = [
-    { id: 'focus-1', label: 'Mindfulness block', kind: 'essential', minutes: focus, microMinutes: 25, order: 100, splittable: true, minChunk: 25 },
+    // Zero means the person said they have no focus time today. A zero-minute
+    // block is not a block: it never reaches the planner.
+    ...(focus > 0 ? [{ id: 'focus-1', label: 'Mindfulness block', kind: 'essential', minutes: focus, microMinutes: Math.min(25, focus), order: 100, splittable: true, minChunk: Math.min(25, focus) }] : []),
+    { id: 'breakfast', label: 'Breakfast', kind: 'meal', minutes: 25, order: 5, notBefore: '07:30' },
     { id: 'lunch', label: 'Lunch', kind: 'meal', minutes: 40, order: 90, notBefore: '12:30' },
+    { id: 'dinner', label: 'Dinner', kind: 'meal', minutes: 40, order: 91, notBefore: '19:45' },
     { id: 'movement', label: 'Walk', kind: 'movement', minutes: 20, microMinutes: 8, order: 10, splittable: true, minChunk: 8 },
-    { id: 'shutdown', label: 'Shutdown and tomorrow', kind: 'optional', minutes: 10, microMinutes: 5, order: 940, droppableOnHeavy: false },
+    { id: 'shutdown', label: 'Shutdown and tomorrow', kind: 'wind-down', minutes: 10, microMinutes: 5, order: 940, droppableOnHeavy: false },
   ];
   return { tasks, locks, variant: { key: 'worker', label: 'Working day', load: 'normal' }, heavy: meetings.length >= 4, breaks: [] };
 }
@@ -47,7 +51,9 @@ export function buildBusinessDay(opts = {}) {
   const tasks = [
     { id: 'client', label: 'Client work', kind: 'essential', minutes: client, microMinutes: 30, order: 100, splittable: true, minChunk: 30 },
     { id: 'admin', label: 'Admin and replies', kind: 'optional', minutes: 30, microMinutes: 10, order: 200, droppableOnHeavy: false },
+    { id: 'breakfast', label: 'Breakfast', kind: 'meal', minutes: 25, order: 5, notBefore: '07:30' },
     { id: 'lunch', label: 'Lunch', kind: 'meal', minutes: 40, order: 90, notBefore: '13:00' },
+    { id: 'dinner', label: 'Dinner', kind: 'meal', minutes: 40, order: 91, notBefore: '19:45' },
     { id: 'movement', label: 'Walk', kind: 'movement', minutes: 15, microMinutes: 5, order: 10, splittable: true, minChunk: 5 },
   ];
   if (opts.deadline) tasks.push({ id: 'deadline', label: opts.deadlineLabel || 'Deadline work', kind: 'essential', minutes: 90, microMinutes: 30, order: 50, deadline: opts.deadline });
@@ -63,7 +69,9 @@ export function buildHomemakerDay(opts = {}) {
     { id: 'kitchen', label: 'Kitchen and meals', kind: 'meal', minutes: 45, order: 90, notBefore: '08:00' },
     { id: 'tidy', label: 'Tidy and reset', kind: 'movement', minutes: 20, microMinutes: 10, order: 10, splittable: true, minChunk: 10 },
     { id: 'personal', label: 'Something for you', kind: 'optional', minutes: 30, microMinutes: 10, order: 300, splittable: true, minChunk: 10 },
+    { id: 'breakfast', label: 'Breakfast', kind: 'meal', minutes: 25, order: 5, notBefore: '07:30' },
     { id: 'lunch', label: 'Lunch', kind: 'meal', minutes: 40, order: 95, notBefore: '12:30' },
+    { id: 'dinner', label: 'Dinner', kind: 'meal', minutes: 40, order: 96, notBefore: '19:45' },
   ];
   if (opts.focusMinutes) {
     tasks.push({ id: 'focus', label: 'Interruptible focus', kind: 'essential', minutes: opts.focusMinutes, microMinutes: 10, order: 150, splittable: true, minChunk: 10 });

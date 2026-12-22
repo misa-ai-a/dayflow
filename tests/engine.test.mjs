@@ -61,6 +61,7 @@ test('rules: reproduces the documented two-class example', () => {
   // Meals are protected first, then each class with its own recall and DPP,
   // then the next class. Nothing is left unplaced.
   assert.deepEqual(placed.filter((line) => /class|recall|dpp|meal/.test(line)), [
+    '07:30-07:55 meal',
     '13:00-13:45 meal',
     '13:45-15:45 class',
     '15:55-16:00 recall',

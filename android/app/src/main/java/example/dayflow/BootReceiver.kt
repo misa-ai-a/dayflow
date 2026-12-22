@@ -21,7 +21,11 @@ class BootReceiver : BroadcastReceiver() {
             Log.i(StepsStore.TAG, "locked boot seen, waiting for the unlocked boot")
             return
         }
-        if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        // Vivo, Oppo and HTC send QUICKBOOT_POWERON instead of BOOT_COMPLETED.
+        // Without this the app never comes back after a restart on those phones.
+        val quickBoot = action == "android.intent.action.QUICKBOOT_POWERON" ||
+            action == "com.htc.intent.action.QUICKBOOT_POWERON"
+        if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED && !quickBoot) return
         try {
             replayReminders(context, action)
             restartSteps(context, action)

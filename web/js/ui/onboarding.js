@@ -421,7 +421,8 @@ export function renderOnboarding(ctx, onDone, options = {}) {
       // Before the goals are known the path is one step longer than the base
       // five (a goal always adds its own question), so the count is honest from
       // the first screen instead of appearing at step two.
-      flowHead(head, { step: answered, total: draft.goals.size ? steps.length : 6, only });
+      flowHead(head, { step: answered, total: draft.goals.size ? steps.length : null, only });
+
     } else {
       head.replaceChildren();
     }
@@ -442,7 +443,7 @@ export function renderOnboarding(ctx, onDone, options = {}) {
 
     if (key === 'shape') {
       body.append(h('h1', { class: 'ob-title', text: T(STEP_TITLE.shape) }));
-      body.append(choiceGrid(ROLE_OPTIONS, (r) => draft.role === r.key, (role) => { draft.role = role.key; }, true));
+      body.append(choiceGrid(ROLE_OPTIONS, (r) => draft.role === r.key, (role) => { draft.role = role.key; }, false));
     }
 
     if (key === 'times') {
@@ -604,6 +605,10 @@ export function renderOnboarding(ctx, onDone, options = {}) {
 
     // actions
     foot.classList.toggle('ob-actions-stack', key === 'sample' && !only);
+    // A first run you cannot leave is a trap: one quiet way out on every step.
+    if (!only && key !== 'sample') {
+      foot.append(Button(T('onboarding.skip'), () => finish(), { kind: 'ghost', small: true }));
+    }
     if (!options.inline && draft.step > 0) foot.append(Button(T('ui.back'), () => go(-1), { kind: 'ghost' }));
     if (key === 'sample') {
       foot.append(Button(T('ui.changeSomething'), () => { draft.planEdited = true; sortBlocks(); render(); }, { kind: 'ghost' }));

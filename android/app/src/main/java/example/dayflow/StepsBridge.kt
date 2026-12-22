@@ -342,6 +342,32 @@ class StepsBridge(
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) { /* not used */ }
 
+    /** The one dialog that actually changes Vivo's mind about killing the app. */
+    @JavascriptInterface
+    fun requestBatteryExemption(): Boolean {
+        return try {
+            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.fromParts("package", activity.packageName, null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            activity.startActivity(intent)
+            true
+        } catch (error: Exception) {
+            Log.w("DayflowSteps", "battery exemption dialog failed", error)
+            openBatterySettings()
+        }
+    }
+
+    /** The block that is running, so the phone keeps the app alive while it runs. */
+    @JavascriptInterface
+    fun startBlock(label: String, endsAt: Long) {
+        FocusService.start(activity, label, endsAt)
+    }
+
+    @JavascriptInterface
+    fun stopBlock() {
+        FocusService.stop(activity)
+    }
+
     private fun emit(method: String, payload: JSONObject) {
         val script = "window.__dayflowSteps && window.__dayflowSteps(" +
             JSONObject.quote(method) + ", " + payload.toString() + ");"

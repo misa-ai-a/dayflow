@@ -143,6 +143,12 @@ export function renderHome(ctx) {
   } else {
     // A day with nothing placed is honest about why: either it still needs a
     // plan, or the day is already gone and tomorrow is the next real slot.
+    // A gap is worth naming once, without guilt: the app noticed, and today
+    // starts fresh rather than carrying the old plan forward.
+    const away = app.daysAway ? app.daysAway() : 0;
+    if (away >= 2) {
+      actions.append(h('p', { class: 'muted', text: T('home.backAfter', { n: away }) }));
+    }
     if (dayIsOver(state)) {
       actions.append(h('p', { class: 'muted', text: T('home.dayOver') }));
       actions.append(Button(T('checkin.buildTomorrow'), () => openCheckinSheet(ctx, { date: addDays(state.today, 1) }), { kind: 'primary' }));

@@ -19,6 +19,7 @@ export const RULE_VERSION = '1.0.1';
 
 /** A block shorter than this is not a plan: it is a fragment. */
 export const MIN_BLOCK = 15;
+export const MAX_BLOCK = 60;
 
 export const REASON = Object.freeze({
   SLEEP_HOLD: 'SLEEP_HOLD',
@@ -27,6 +28,7 @@ export const REASON = Object.freeze({
   RECOVERY: 'RECOVERY',
   PORTABLE_ONLY: 'PORTABLE_ONLY',
   MICRO_FIT: 'MICRO_FIT',
+  LOW_ENERGY: 'LOW_ENERGY',
   NO_WINDOW: 'NO_WINDOW',
   USER_EDIT: 'USER_EDIT',
 });
@@ -56,7 +58,10 @@ export const KIND_TIER = Object.freeze({
   rest: TIER.RECOVERY,
 });
 
-const ESSENTIAL_ON_RECOVERY = new Set(['recovery', 'rest', 'meal']);
+// On a recovery day the day still ends: meals and the wind-down stay, work goes.
+const ESSENTIAL_ON_RECOVERY = new Set(['recovery', 'rest', 'meal', 'wind-down']);
+// A day off is a day without work, not a day without food.
+const ESSENTIAL_ON_OFF = new Set(['recovery', 'rest', 'meal']);
 
 function clampInt(value, min, max, label) {
   if (!Number.isInteger(value) || value < min || value > max) {
@@ -74,8 +79,11 @@ function toMinutes(value, label) {
 function normaliseTask(task, index) {
   if (!task || typeof task.id !== 'string' || !task.id) throw new Error('Task at index ' + index + ' needs a string id');
   if (typeof task.label !== 'string' || !task.label) throw new Error('Task ' + task.id + ' needs a label');
-  const minutes = clampInt(task.minutes, 1, 24 * 60, 'Task ' + task.id + ' minutes');
   const kind = task.kind || 'essential';
+  // An hour is as long as one sitting gets. A class is a class, and a meal is a
+  // meal; everything else is a piece of work a person sits through.
+  const raw = clampInt(task.minutes, 1, 24 * 60, 'Task ' + task.id + ' minutes');
+  const minutes = (kind === 'class' || kind === 'meal') ? raw : Math.min(raw, MAX_BLOCK);
   const tier = task.priority != null ? clampInt(task.priority, 0, 999, 'Task ' + task.id + ' priority')
     : (KIND_TIER[kind] != null ? KIND_TIER[kind] : TIER.ESSENTIAL);
   return {
@@ -220,6 +228,10 @@ export function planDay(input) {
     if (task.kind === 'meal' && task.notBefore != null && task.deadline == null) {
       return { ...task, deadline: task.notBefore + 90 };
     }
+    // Closing the day belongs at the end of it, not at the first free minute.
+    if (task.kind === 'wind-down' && task.notBefore == null) {
+      return { ...task, notBefore: Math.max(0, bed - task.minutes) };
+    }
     return task;
   });
   const byId = new Map(tasks.map((t) => [t.id, t]));
@@ -263,6 +275,34 @@ export function planDay(input) {
   const recoveryMode = mode === 'recovery' || mode === 'illness';
   const offMode = mode === 'off';
 
+  // Low energy is its own day, not a label on a normal one: half the work, one
+  // heavy subject, a light walk, and one real rest. A plan that looks identical
+  // to a normal day is a mode that does nothing.
+  if (mode === 'low-energy') {
+    let workSeen = 0;
+    for (let i = active.length - 1; i >= 0; i -= 1) {
+      const task = active[i];
+      if (task.kind === 'movement') {
+        task.minutes = Math.min(task.minutes, 15);
+        continue;
+      }
+      if (task.kind !== 'study' && task.kind !== 'focus' && task.kind !== 'practice' && task.kind !== 'dpp') continue;
+      workSeen += 1;
+      if (workSeen > 2) {
+        active.splice(i, 1);
+        unplaced.push({ id: task.id, label: task.label, reason: REASON.LOW_ENERGY, detail: 'mode:low-energy' });
+        changes.push({ id: task.id, type: 'dropped', reason: 'LOW_ENERGY', before: task.minutes, after: 0 });
+        continue;
+      }
+      task.minutes = Math.max(MIN_BLOCK, Math.round((task.minutes / 2) / 5) * 5);
+      task.microMinutes = Math.min(task.microMinutes || task.minutes, task.minutes);
+    }
+    active.push({
+      id: 'low-energy-rest', label: 'Rest', kind: 'rest', minutes: 20, microMinutes: 20,
+      tier: TIER.RECOVERY, order: 998, deps: [], deadline: null, tags: [],
+    });
+  }
+
   // The same kind of block never runs straight into itself: a second study
   // sitting waits for a short gap, so the day does not read as one long pile.
   const lastEndByKind = new Map();
@@ -274,7 +314,8 @@ export function planDay(input) {
     // entry that gets someone started, and the recall right after a class.
     // A habit is a small daily act by design: two minutes is the whole point of
     // starting small, so it is never treated as a squeezed block.
-    const meansIt = task.kind === 'recall' || task.kind === 'recovery' || task.kind === 'rest' || task.kind === 'habit'
+    const meansIt = task.kind === 'recall' || task.kind === 'recovery' || task.kind === 'rest'
+      || task.kind === 'habit' || task.kind === 'wind-down' || task.kind === 'break'
       || (reasonOverride === REASON.MICRO_FIT && task.kind === 'optional');
     if (minutes < MIN_BLOCK && !meansIt) {
       unplaced.push({ id: task.id, label: task.label, reason: REASON.MICRO_FIT, detail: 'below-minimum-block' });
@@ -346,11 +387,11 @@ export function planDay(input) {
       unplaced.push({ id: task.id, label: task.label, reason: REASON.RECOVERY, detail: 'mode:' + mode });
       continue;
     }
-    if (offMode && task.kind !== 'rest' && task.kind !== 'recovery' && task.kind !== 'optional') {
+    if (offMode && !ESSENTIAL_ON_OFF.has(task.kind) && task.kind !== 'optional') {
       unplaced.push({ id: task.id, label: task.label, reason: REASON.RECOVERY, detail: 'mode:off' });
       continue;
     }
-    if (mode === 'travel' && !task.portable) {
+    if (mode === 'travel' && !task.portable && task.kind !== 'meal' && task.kind !== 'wind-down') {
       unplaced.push({ id: task.id, label: task.label, reason: REASON.PORTABLE_ONLY, detail: 'mode:travel' });
       continue;
     }
@@ -453,6 +494,7 @@ export const REASON_TEXT = Object.freeze({
   RECOVERY: 'Paused for today because today is a recovery day.',
   PORTABLE_ONLY: 'Needs more than a phone-sized window while travelling.',
   MICRO_FIT: 'Shortened to the smallest useful version.',
+  LOW_ENERGY: 'Not today - low energy day.',
   NO_WINDOW: 'No window is long enough today.',
   USER_EDIT: 'You changed this yourself.',
 });

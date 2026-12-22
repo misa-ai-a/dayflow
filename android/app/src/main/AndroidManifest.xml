@@ -47,6 +47,11 @@
     -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
+    <!-- The active-block notification: a low-priority foreground service that
+         keeps the process alive while a block is running. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Asked for once, from the setup card, because Vivo kills more than it says. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!--
       Proactive notifications. SCHEDULE_EXACT_ALARM is the user-grantable one:
@@ -124,8 +129,24 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <!-- Vivo, Oppo and HTC send QUICKBOOT_POWERON instead of
+                     BOOT_COMPLETED; without it the app never comes back after a
+                     restart on those phones. -->
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
+
+        <!-- Shown while a block is running: the process stays alive and the
+             person sees what they are supposed to be doing. -->
+        <service
+            android:name=".FocusService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="active block timer" />
+        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"

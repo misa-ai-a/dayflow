@@ -579,7 +579,7 @@ dialog.sheet::backdrop { background: rgba(4, 6, 9, 0.55); backdrop-filter: blur(
 .toast {
   /* Under the status bar, never over a row: the view makes room for it while
      it is open (body.has-toast), so no line of content is ever hidden. */
-  position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 8px); bottom: auto; z-index: 50;
+  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 76px); top: auto; z-index: 50;
   display: flex; align-items: center; gap: var(--space-2);
   max-width: min(380px, calc(100vw - 48px));
   padding: 6px 6px 6px var(--space-4);
@@ -589,12 +589,12 @@ dialog.sheet::backdrop { background: rgba(4, 6, 9, 0.55); backdrop-filter: blur(
   color: var(--text); box-shadow: var(--shadow-lg);
   backdrop-filter: blur(var(--chrome-blur));
   -webkit-backdrop-filter: blur(var(--chrome-blur));
-  transform: translateX(-50%) translateY(-150%); opacity: 0; pointer-events: none;
+  transform: translateX(-50%) translateY(150%); opacity: 0; pointer-events: none;
   transition: transform var(--motion-slow) var(--ease), opacity var(--motion-slow) var(--ease);
 }
 .toast.is-open { transform: translateX(-50%) translateY(0); opacity: 1; pointer-events: auto; }
-body.has-toast #view { padding-top: 64px; transition: padding-top var(--motion-base) var(--ease); }
-body.has-toast .statusbar { opacity: 0; }
+/* the toast sits above the tab bar, so no content needs to make room for it */
+body.has-toast #view { padding-bottom: 0; }
 .toast-text { font-size: var(--fs-2); }
 
 .alert {
@@ -1958,3 +1958,18 @@ dialog.sheet.flow-screen .ob-actions .btn-primary { flex: 0 1 auto; min-width: 5
   .record-row .input { max-width: none; flex: 1 1 auto; min-width: 0; }
   .record-row .row-flex .btn { flex: 0 0 auto; }
 }
+
+/* Five tabs on a 320px screen: the labels of the tabs you are not on step
+   aside, so nothing is clipped and the icon still says where you are going. */
+@media (max-width: 344px) {
+  .tabbar { gap: 0; padding: 4px; }
+  .tab { padding-inline: 2px; min-width: 0; }
+  .tab span { font-size: 9.5px; letter-spacing: 0; }
+  .tab[aria-selected="false"] span { display: none; }
+  .tab[aria-selected="true"] { flex: 1 1 auto; }
+}
+
+/* setup steps: numbered, and only marked done by the person */
+.setup-step .setup-row-label { font-size: var(--fs-1); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-dim); }
+.setup-step.is-done .setup-row-note { color: var(--text-dim); }
+.setup-step.is-done { opacity: 0.7; }

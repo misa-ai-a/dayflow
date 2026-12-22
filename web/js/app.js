@@ -122,10 +122,8 @@ function render() {
     view.append(renderOnboarding({ app, state, T: app.T }, (result) => {
       app.setView('home');
       // One chain: setup, then the plan builder, then Today.
-      if (result && result.afterSetup) {
-        const target = planTarget(state.today, state.profile.wake, state.profile.bed, minutesNow());
-        window.requestAnimationFrame(() => openCheckinSheet({ app, state, T: app.T }, target.late ? { date: target.date } : {}));
-      }
+      // The plan builder opens from the render path (planMissing), once, with
+      // its own guard. Opening it here as well put two sheets on the screen.
     }));
     document.getElementById('tabbar').hidden = true;
     return;

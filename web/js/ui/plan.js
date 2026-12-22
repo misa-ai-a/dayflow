@@ -75,7 +75,7 @@ export function renderPlan(ctx) {
     grid.append(col);
   }
   week.append(grid);
-  week.append(h('p', { class: 'week-note', text: (weekBlocks ? 'Is week ' + weekBlocks + (weekBlocks === 1 ? ' block' : ' blocks') + ' · ' : '') + T('plan.tapDay') }));
+  week.append(h('p', { class: 'week-note', text: (weekBlocks ? T('plan.weekBlocks', { n: weekBlocks }) + ' · ' : '') + T('plan.tapDay') }));
   const navRow = h('div', { class: 'row-flex week-nav' });
   const prev = Button('', () => app.setDate(addDays(date, -1)), { small: true, kind: 'ghost', ariaLabel: T('plan.prevDay') });
   prev.innerHTML = icon('chevron-left');

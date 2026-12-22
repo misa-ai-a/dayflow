@@ -149,6 +149,13 @@ export function renderSettings(ctx) {
 
   wide.append(tracking);
 
+  const AUTOSTART_PATH = {
+    vivo: 'Settings > More settings > Applications > Autostart (iManager > App Manager > Autostart is a second list)',
+    oppo: 'Settings > Battery > App battery management > DAYFLOW',
+    xiaomi: 'Settings > Apps > Manage apps > DAYFLOW > Autostart',
+    transsion: 'Phone Master > App freeze / Autostart',
+    other: 'Settings > Apps > DAYFLOW > Battery > Unrestricted',
+  };
   // Setup check: the three things a phone can silently block. Autostart has no
   // API, so it is stated as "check it yourself" instead of guessed; battery and
   // notifications are real queries.
@@ -162,31 +169,89 @@ export function renderSettings(ctx) {
     const checkList = h('div', { class: 'setup-check' });
 
     const autostartStatus = h('span', { class: 'setup-row-note', text: T('setup.autostartUnknown') });
+    const openButton = Button(T('setup.autostartOpen'), () => {
+      try {
+        if (deviceBridge.openAutostartSettings() === false) autostartStatus.textContent = T('setup.autostartFailed');
+      } catch (error) {
+        autostartStatus.textContent = T('setup.autostartFailed');
+      }
+    }, { small: true, kind: 'ghost' });
     checkList.append(h('div', { class: 'setup-row' },
       h('div', { class: 'setup-row-body' },
         h('span', { class: 'setup-row-label', text: T('setup.autostart') }),
         h('span', { class: 'setup-row-note', text: T('setup.autostart.' + brand) }),
         autostartStatus),
-      Button(T('setup.autostartOpen'), () => {
-        try {
-          if (deviceBridge.openAutostartSettings() === false) autostartStatus.textContent = T('setup.autostartFailed');
-        } catch (error) {
-          autostartStatus.textContent = T('setup.autostartFailed');
+      openButton));
+
+    // Autostart is the screen people are told to look for, but on a Vivo the
+    // app is often not listed there at all - that is the phone's quirk, not a
+    // fault. What actually keeps it alive is battery, floating window, lock
+    // screen and the recents lock, so those are the steps. Autostart stays as
+    // an optional extra: it is opened if it opens, and it blocks nothing.
+    if (brand === 'vivo' || brand === 'oppo' || brand === 'xiaomi' || brand === 'transsion') {
+      const confirmed = new Set(((state.profile.setup || {}).autostartSteps) || []);
+      const steps = [
+        { text: T('setup.step.power') },
+        { text: T('setup.step.floating') },
+        { text: T('setup.step.lockScreen') },
+        { text: T('setup.step.recents') },
+        { text: T('setup.step.autostartOptional'), optional: true },
+      ];
+      const required = steps.filter((step) => !step.optional).length;
+      const card = Surface(T('setup.autostartTitle'), { subtitle: T('setup.autostartLead') });
+      const list = h('div', { class: 'setup-check' });
+      const paint = () => {
+        list.replaceChildren();
+        steps.forEach((step, index) => {
+          const done = confirmed.has(index + 1);
+          const row = h('div', { class: 'setup-row setup-step' + (done ? ' is-done' : '') },
+            h('div', { class: 'setup-row-body' },
+              h('span', { class: 'setup-row-label', text: T('setup.stepNumber', { n: index + 1 }) + (step.optional ? ' - ' + T('setup.optional') : '') }),
+              h('span', { class: 'setup-row-note', text: step.text })),
+            done
+              ? h('span', { class: 'setup-row-note', text: T('setup.stepDone') })
+              : Button(T('setup.stepOk'), async () => {
+                confirmed.add(index + 1);
+                const setup = { ...(state.profile.setup || {}), autostartSteps: Array.from(confirmed).sort() };
+                await app.saveProfile({ setup });
+                paint();
+              }, { small: true, kind: 'ghost' }));
+          list.append(row);
+        });
+        const doneCount = steps.filter((step, index) => !step.optional && confirmed.has(index + 1)).length;
+        if (doneCount >= required) {
+          list.append(h('p', { class: 'setup-row-note', text: T('setup.stepAllDone') }));
+        } else {
+          list.append(h('p', { class: 'setup-row-note', text: T('setup.stepProgress', { done: doneCount, total: required }) }));
         }
-      }, { small: true, kind: 'ghost' })));
+        card.append(list);
+      };
+      paint();
+      card.append(h('p', { class: 'setup-row-note', text: T('setup.autostartQuirk') }));
+      card.append(h('p', { class: 'setup-row-note', text: T('setup.autostartFine') }));
+      card.append(openButton.cloneNode(true));
+      wide.append(card);
+    }
 
     let unrestricted = null;
     try { unrestricted = deviceBridge.batteryUnrestricted(); } catch (error) { unrestricted = null; }
-    const batteryNote = unrestricted === null
+    const exempt = unrestricted === 1 || unrestricted === true;
+    const batteryNote = h('span', { class: 'setup-row-note', text: unrestricted === null || unrestricted === -1
       ? T('setup.autostartUnknown')
-      : (unrestricted ? T('setup.batteryOk') : T('setup.batteryOff'));
-    checkList.append(h('div', { class: 'setup-row' },
+      : (exempt ? T('setup.batteryOk') : T('setup.batteryOff')) });
+    const batteryRow = h('div', { class: 'setup-row' },
       h('div', { class: 'setup-row-body' },
         h('span', { class: 'setup-row-label', text: T('setup.battery') }),
-        h('span', { class: 'setup-row-note', text: batteryNote })),
-      Button(T('setup.batteryOpen'), () => {
-        try { deviceBridge.openBatterySettings(); } catch (error) { /* nothing to open */ }
-      }, { small: true, kind: 'ghost' })));
+        batteryNote),
+      exempt
+        ? h('span', { class: 'setup-row-note', text: T('setup.stepDone') })
+        : Button(T('setup.batteryExempt'), () => {
+          try {
+            if (typeof deviceBridge.requestBatteryExemption === 'function') deviceBridge.requestBatteryExemption();
+            else deviceBridge.openBatterySettings();
+          } catch (error) { /* the settings screen is one tap away anyway */ }
+        }, { small: true, kind: 'ghost' }));
+    checkList.append(batteryRow);
 
     const permission = alertBridge() ? (alertPermission().permission || 'unknown') : 'none';
     const notifRow = h('div', { class: 'setup-row' },
