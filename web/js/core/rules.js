@@ -34,6 +34,8 @@ export const REASON = Object.freeze({
   GAP_FILL: 'GAP_FILL',
   GAP_FILL_TRAVEL: 'GAP_FILL_TRAVEL',
   NO_WINDOW: 'NO_WINDOW',
+  MEAL_LATE: 'MEAL_LATE',
+  CUTOFF: 'CUTOFF',
   USER_EDIT: 'USER_EDIT',
 });
 
@@ -185,6 +187,15 @@ export function planDay(input) {
   if (bed <= wake) bed += MINUTES_PER_DAY;
   const mode = input.mode || 'normal';
   const heavy = input.heavy === true;
+  // A plan built for the first time today starts now, not this morning: an
+  // afternoon build does not invent a 07:30 breakfast and three classes that
+  // already happened. A rebuild of an existing plan keeps them, marked past.
+  const fresh = input.fresh === true;
+  // Nothing that needs thinking starts in the last hour before bed: a five
+  // minute recall at 21:45 is not a plan, it is clutter. Meals, rest and the
+  // wind-down are the only things that belong there.
+  const studyCutoff = Math.max(0, bed - 60);
+  const AFTER_CUTOFF = new Set(['meal', 'rest', 'wind-down', 'class', 'recovery']);
   const dateKey = input.date || null;
 
   const locks = (input.locks || []).map((raw, i) => {
@@ -299,12 +310,19 @@ export function planDay(input) {
     // A class that has already started is not moved to now either: a school day
     // opened at two in the afternoon must not stack three classes into the
     // evening. It stays on the day where it was, marked past.
-    if (t.kind === 'class' && t.notBefore != null && now > t.notBefore + 30) {
+    if (t.kind === 'class' && t.notBefore != null && (now > t.notBefore + 30 || (fresh && now > t.notBefore))) {
       const start = t.notBefore;
       const end = start + t.minutes;
       // A class that is still running is today's current block, not a memory:
       // only one that has finished is marked past.
       const over = now >= end;
+      // A fresh plan does not open with a row that already ended. The class is
+      // gone, and so is its recall and its DPP: they depended on it.
+      if (fresh && over) {
+        unplaced.push({ id: t.id, label: t.label, reason: REASON.LATE_START, detail: 'class-already-over' });
+        changes.push({ id: t.id, type: 'dropped', reason: 'LATE_START', before: t.minutes, after: 0 });
+        continue;
+      }
       pastBlocks.push({
         id: t.id, label: t.label, kind: t.kind, minutes: t.minutes, start, end,
         startLabel: formatClock(start), endLabel: formatClock(end),
@@ -320,7 +338,14 @@ export function planDay(input) {
     }
     // A meal that belongs to a time already gone is not moved to now: nobody
     // eats lunch at four. The window is the anchor, the clock is the judge.
-    if (t.kind === 'meal' && t.notBefore != null && now > t.notBefore + 90) {
+    if (t.kind === 'meal' && t.notBefore != null && (now > t.notBefore + 90 || (fresh && now > t.notBefore + 30))) {
+      // A fresh plan does not carry a breakfast it never planned: the window is
+      // gone, so the meal is simply not on this plan.
+      if (fresh) {
+        unplaced.push({ id: t.id, label: t.label, reason: REASON.LATE_START, detail: 'meal-window-gone' });
+        changes.push({ id: t.id, type: 'dropped', reason: 'LATE_START', before: t.minutes, after: 0 });
+        continue;
+      }
       // The window has gone, but the meal has not: it stays on the day in its
       // own slot, marked as past, so the person can still tick it off or say it
       // did not happen. Nothing new is ever placed in the past.
@@ -407,7 +432,14 @@ export function planDay(input) {
     const earliest = Math.max(mealOpen ? 0 : now, task.notBefore == null ? 0 : task.notBefore, afterSameKind);
     let deadline = task.deadline;
     if (deadline != null && deadline <= earliest && deadline < MINUTES_PER_DAY) deadline = null;
-    const fit = earliestFit(free, minutes, earliest, deadline);
+    let fit = earliestFit(free, minutes, earliest, deadline);
+    // The last hour before bed is for food, rest and closing the day. A block
+    // that could only start in that hour is not a plan, it is clutter.
+    if (fit && fit.start >= studyCutoff && !AFTER_CUTOFF.has(task.kind)) {
+      unplaced.push({ id: task.id, label: task.label, reason: REASON.CUTOFF, detail: 'after-cutoff' });
+      changes.push({ id: task.id, type: 'dropped', reason: 'CUTOFF', before: minutes, after: 0 });
+      return 'cutoff';
+    }
     if (task.kind === 'meal') tlog('MEAL ' + task.id + ' placeOne(' + minutes + ') earliest=' + earliest + ' deadline=' + deadline + ' -> ' + (fit ? fit.start + '-' + fit.end : 'NO FIT'));
     if (fit) {
       const block = {
@@ -514,8 +546,15 @@ export function planDay(input) {
       return b ? Math.max(max, b.end) : max;
     }, 0);
     const effective = { ...task, notBefore: Math.max(earliest, depEnd) };
+    if (effective.notBefore >= studyCutoff && !AFTER_CUTOFF.has(task.kind)) {
+      unplaced.push({ id: task.id, label: task.label, reason: REASON.CUTOFF, detail: 'after-cutoff' });
+      changes.push({ id: task.id, type: 'dropped', reason: 'CUTOFF', before: task.minutes, after: 0 });
+      continue;
+    }
 
-    if (placeOne(effective, task.minutes, null)) {
+    const wholeBlock = placeOne(effective, task.minutes, null);
+    if (wholeBlock === 'cutoff') continue;
+    if (wholeBlock) {
       if (task.kind === 'meal') tlog('MEAL ' + task.id + ' placed whole');
       continue;
     }
@@ -524,6 +563,7 @@ export function planDay(input) {
     // Micro variant before giving up (approved smaller step).
     if (task.microMinutes && task.microMinutes < task.minutes) {
       const microBlock = placeOne(effective, task.microMinutes, REASON.MICRO_FIT);
+      if (microBlock === 'cutoff') continue;
       if (microBlock) {
         changes.push({ id: task.id, type: 'shrunk', reason: REASON.MICRO_FIT, before: task.minutes, after: task.microMinutes });
         continue;
@@ -641,6 +681,51 @@ export function planDay(input) {
     }
   }
 
+  // Meals are not optional. A day can run long, a class can eat the evening, and
+  // dinner still happens: a meal the engine could not fit is placed after the
+  // last block and marked late, instead of vanishing from the plan.
+  const lastEndNow = () => {
+    let last = 0;
+    for (const b of placed) last = Math.max(last, b.end);
+    for (const b of pastBlocks) last = Math.max(last, b.end);
+    return last;
+  };
+  for (const task of tasks.filter((t) => t.kind === 'meal')) {
+    if (placedIds.has(task.id)) continue;
+    const drop = unplaced.find((u) => u.id === task.id);
+    if (!drop) continue;
+    // A meal whose window is gone before the plan was made is not late, it is
+    // over: a fresh plan does not eat breakfast at four. Only a meal with no
+    // room left in a day that is simply full gets the late slot.
+    if (drop.detail === 'meal-window-gone') continue;
+    if (drop.reason !== REASON.NO_WINDOW) continue;
+    const start = Math.max(lastEndNow(), task.notBefore == null ? 0 : task.notBefore, now);
+    const end = start + task.minutes;
+    placed.push({
+      id: task.id,
+      label: task.label,
+      kind: task.kind,
+      minutes: task.minutes,
+      start,
+      end,
+      startLabel: formatClock(start),
+      endLabel: formatClock(end),
+      tier: task.tier,
+      locked: false,
+      topic: null,
+      subject: null,
+      reason: REASON.MEAL_LATE,
+      late: true,
+      date: dateKey,
+    });
+    placedIds.add(task.id);
+    placedById.set(task.id, { start, end });
+    const at = unplaced.findIndex((u) => u.id === task.id);
+    if (at >= 0) unplaced.splice(at, 1);
+    changes.push({ id: task.id, type: 'moved', reason: 'MEAL_LATE', before: task.minutes, after: task.minutes });
+  }
+  placed.sort((a, b) => a.start - b.start);
+
   return {
     placed,
     pastBlocks,
@@ -712,6 +797,8 @@ export const REASON_TEXT = Object.freeze({
   MICRO_FIT: 'Shortened to the smallest useful version.',
   LOW_ENERGY: 'Not today - low energy day.',
   GAP_FILL: 'Added to fill a long empty stretch.',
+  MEAL_LATE: 'After the long block - the meal still happens.',
+  CUTOFF: 'Too late in the day to start this - tomorrow is the next real slot.',
   GAP_FILL_TRAVEL: 'Travel-sized block - it fits on a phone.',
   NO_WINDOW: 'No window is long enough today.',
   USER_EDIT: 'You changed this yourself.',

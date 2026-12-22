@@ -59,20 +59,108 @@ test('rules: reproduces the documented two-class example', () => {
   // never waits behind a recall or a DPP, and two classes that meet at 10:00
   // meet at 10:00. Recall and DPP follow the block of classes, not the gaps
   // between them, and lunch keeps its own window after them.
+  // One class, one follow-up: each class carries its own five-minute recall, and
+  // the day has a single DPP instead of one behind every class.
   assert.deepEqual(placed.filter((line) => /class|recall|dpp|meal/.test(line)), [
     '07:30-07:55 meal',
     '08:00-10:00 class',
     '10:00-12:00 class',
     '12:00-12:05 recall',
-    '12:05-12:30 dpp',
-    '12:30-12:35 recall',
+    '12:15-12:20 recall',
+    '12:20-12:45 dpp',
     '13:00-13:45 meal',
-    '13:45-14:10 dpp',
     '17:20-17:45 recall',
     '19:45-20:25 meal',
   ]);
   assert.equal(result.ruleVersion, RULE_VERSION);
   assert.equal(result.unplaced.length, 0, 'lunch is never dropped for a class');
+});
+
+test('rules: a fresh afternoon plan holds nothing from the morning', () => {
+  // Built at 14:47 with classes at 08:00: those classes are over, and a plan
+  // made now does not open with rows that already happened.
+  const built = buildStudentDay({ date: '2026-12-22', classCount: 3, classStart: '08:00', classMinutes: 120 });
+  const now = 14 * 60 + 47;
+  const result = planDay({ ...BASE, now, fresh: true, tasks: built.tasks, date: '2026-12-22' });
+  assert.deepEqual(result.pastBlocks, [], 'a fresh plan has no past rows');
+  for (const block of result.placed) {
+    assert.ok(block.start >= now, block.label + ' starts at ' + block.startLabel + ', before ' + formatClock(now));
+  }
+  assert.equal(result.placed.filter((b) => b.kind === 'class').length, 0, 'finished classes are not re-run');
+  // Nothing depends on a class that never happened. The evening revision is
+  // not tied to a class, so it is allowed to stay.
+  const classWork = result.placed.filter((b) => /^(recall|dpp)-\d/.test(String(b.id)));
+  assert.deepEqual(classWork.map((b) => b.id), []);
+});
+
+test('rules: a fresh plan uses the class time the person gave', () => {
+  const built = buildStudentDay({ date: '2026-12-22', classCount: 2, classStart: '15:00', classMinutes: 90 });
+  const now = 14 * 60 + 47;
+  const result = planDay({ ...BASE, now, fresh: true, tasks: built.tasks, date: '2026-12-22' });
+  const classes = result.placed.filter((b) => b.kind === 'class').sort((a, b) => a.start - b.start);
+  assert.deepEqual(classes.map((b) => b.startLabel + '-' + b.endLabel), ['15:00-16:30', '16:30-18:00']);
+  assert.equal(result.pastBlocks.length, 0);
+  // The follow-ups sit after the classes, never between them.
+  for (const block of result.placed.filter((b) => b.kind === 'recall' || b.kind === 'dpp')) {
+    assert.ok(block.start >= 16 * 60 + 30, block.label + ' at ' + block.startLabel + ' interrupts the class block');
+  }
+});
+
+test('rules: a rebuild keeps the morning it already planned', () => {
+  // Same clock, but the day was built this morning: those rows are history and
+  // stay on it, marked past, instead of disappearing.
+  const built = buildStudentDay({ date: '2026-12-22', classCount: 3, classStart: '08:00', classMinutes: 120 });
+  const now = 14 * 60 + 47;
+  const result = planDay({ ...BASE, now, tasks: built.tasks, date: '2026-12-22' });
+  const past = result.pastBlocks.slice().sort((a, b) => a.start - b.start).map((b) => b.startLabel + '-' + b.endLabel);
+  assert.deepEqual(past, ['07:30-07:55', '08:00-10:00', '10:00-12:00', '12:00-14:00', '13:00-13:45']);
+});
+
+test('rules: a long timetable never costs a meal', () => {
+  // 3 classes x 2h from 15:00 fills the evening. Dinner still happens, after
+  // them, marked late - the day does not quietly stop eating.
+  const built = buildStudentDay({ date: '2026-12-22', classCount: 3, classStart: '15:00', classMinutes: 120 });
+  const now = 14 * 60 + 47;
+  const result = planDay({ ...BASE, now, fresh: true, tasks: built.tasks, date: '2026-12-22' });
+  const dinner = result.placed.find((b) => b.label === 'Dinner');
+  assert.ok(dinner, 'dinner is on the plan');
+  assert.equal(dinner.late, true, 'and it says it is late');
+  assert.ok(dinner.start >= 21 * 60, 'after the classes, not inside them');
+  assert.equal(result.unplaced.filter((u) => u.kind === 'meal').length, 0);
+
+  // The extreme case: five two-hour classes from 17:00. Every meal still shows.
+  const long = buildStudentDay({ date: '2026-12-22', classCount: 5, classStart: '17:00', classMinutes: 120 });
+  const extreme = planDay({ ...BASE, now: 16 * 60 + 30, fresh: true, tasks: long.tasks, date: '2026-12-22' });
+  const meals = extreme.placed.filter((b) => b.kind === 'meal').map((b) => b.label);
+  assert.ok(meals.includes('Dinner'), 'dinner survives five classes: ' + meals.join(','));
+  const rows = extreme.pastBlocks.concat(extreme.placed);
+  assertNoOverlap(rows);
+});
+
+test('rules: the last hour before bed is not study time', () => {
+  // 3 classes x 2h from 16:00 fill the evening. After 21:00 the plan holds the
+  // meal and nothing else: no recall at 21:45, no stacked five-minute scraps.
+  const built = buildStudentDay({ date: '2026-12-22', classCount: 3, classStart: '16:00', classMinutes: 120 });
+  const result = planDay({ ...BASE, now: 14 * 60 + 47, fresh: true, tasks: built.tasks, date: '2026-12-22' });
+  const cutoff = BASE.bed ? 22 * 60 - 60 : 21 * 60;
+  const late = result.placed.filter((b) => b.start >= cutoff);
+  assert.deepEqual(late.map((b) => b.kind), ['meal'], 'only the meal starts in the last hour: ' + late.map((b) => b.label).join(','));
+  assert.equal(late[0].late, true);
+  // One follow-up per class: no class carries both a recall and a DPP.
+  const follows = result.placed.filter((b) => /^(recall|dpp)-\d/.test(String(b.id)));
+  const perClass = new Map();
+  for (const b of follows) {
+    const key = String(b.id).split('-')[1];
+    perClass.set(key, (perClass.get(key) || 0) + 1);
+  }
+  for (const [key, count] of perClass) assert.equal(count, 1, 'class ' + key + ' has ' + count + ' follow-ups');
+});
+
+test('rules: no classes today means no class blocks', () => {
+  const built = buildStudentDay({ date: '2026-12-22', classCount: 0 });
+  const result = planDay({ ...BASE, now: 9 * 60, fresh: true, tasks: built.tasks, date: '2026-12-22' });
+  assert.equal(result.placed.filter((b) => b.kind === 'class').length, 0);
+  assert.ok(result.placed.length > 0, 'the day still has meals and study');
 });
 
 test('rules: a class hour is never taken by another block', () => {

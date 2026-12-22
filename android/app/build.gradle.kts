@@ -21,8 +21,8 @@ android {
         applicationId = "com.planora.app" // change before any distribution
         minSdk = 21
         targetSdk = 35
-        versionCode = 54
-        versionName = "1.5.49"
+        versionCode = 57
+        versionName = "1.5.52"
     }
 
     signingConfigs {

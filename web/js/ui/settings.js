@@ -11,6 +11,8 @@ import { goalLabel } from '../core/i18n.js';
 import { renderOnboarding, ROLE_OPTIONS, roleLabel } from './onboarding.js';
 import { EXAMS, CLASS_LEVELS, BOARDS, examCountdowns, examsFromProfile } from '../core/examplan.js';
 import { normalizeCapacity } from '../core/ramp.js';
+import { openQuickBuild } from './home.js';
+import { routineUntil } from '../core/routine.js';
 
 const THEMES = [
   { id: 'gold', name: 'Obsidian Gold', note: 'Warm and quiet' },
@@ -62,6 +64,36 @@ export function renderSettings(ctx) {
   consent.append(h('span', { text: T('ui.wakeConsent') }), consentBox);
   profile.append(consent);
   wide.append(profile);
+
+  // The timetable, kept where the person can see and change it: a routine they
+  // cannot find is a routine that quietly runs their day.
+  if (roles.includes('student')) {
+    const routine = typeof app.classRoutine === 'function' ? app.classRoutine() : null;
+    const routineCard = Surface(T('settings.classRoutine'), { subtitle: T('settings.classRoutineHint') });
+    if (routine) {
+      const lengthText = routine.minutes === 60 ? T('checkin.classHour1')
+        : routine.minutes === 90 ? T('checkin.classHour15') : T('checkin.classHour2');
+      routineCard.append(h('p', { class: 'small', text: T('routine.summary', {
+        n: routine.count, start: routine.start, length: lengthText,
+      }) }));
+      const until = routineUntil(routine);
+      routineCard.append(h('p', { class: 'small dim', text: until
+        ? T('routine.until', { date: until.split('-').reverse().join('/') })
+        : T('routine.ongoing') }));
+    } else {
+      routineCard.append(h('p', { class: 'small dim', text: T('routine.none') }));
+    }
+    const routineRow = h('div', { class: 'row-flex' });
+    routineRow.append(Button(T('routine.change'), () => openQuickBuild(ctx), { small: true, kind: 'ghost' }));
+    if (routine) {
+      routineRow.append(Button(T('routine.remove'), async () => {
+        await app.clearClassRoutine();
+        app.toast(T('routine.removed'));
+      }, { small: true, kind: 'ghost' }));
+    }
+    routineCard.append(routineRow);
+    wide.append(routineCard);
+  }
 
   // every first-run answer stays editable here
   const intent = normalizeIntent(state.profile.intent);

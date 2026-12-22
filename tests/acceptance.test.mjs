@@ -187,9 +187,13 @@ test('case 17: a screen limit decreases without a calendar block', () => {
 });
 
 test('case 18: two pages of reading fit a packed day as a micro step', () => {
+  // The window moved off 21:40: nothing that needs thinking starts in the last
+  // hour before bed any more, and that rule outranks a five-minute micro step.
+  // The behaviour under test - a 30-minute block shrunk to fit a small window -
+  // is unchanged.
   const result = planDay({
     ...BASE,
-    windows: [{ start: '21:40', end: '22:00' }],
+    windows: [{ start: '19:40', end: '20:00' }],
     tasks: [{ id: 'reading', label: 'Reading', kind: 'optional', minutes: 30, microMinutes: 5 }],
   });
   const block = result.placed.find((b) => b.id === 'reading');

@@ -13,6 +13,16 @@ import { labelFor } from '../core/i18n.js';
 
 const drafts = new Map();
 
+/**
+ * The first class of a day the app has never been told about starts at the next
+ * round hour. 08:00 is right for a morning; at two in the afternoon it is a
+ * plan for a day that is over.
+ */
+export function classStartDefault(nowMinutes) {
+  const hour = Math.max(7, Math.min(21, Math.ceil(nowMinutes / 60)));
+  return formatClock(hour * 60);
+}
+
 export function checkinDraft(state, date, clock) {
   if (!drafts.has(date)) {
     const day = state.days[date];
@@ -40,6 +50,10 @@ export function checkinDraft(state, date, clock) {
       from: (day && day.input && day.input.from) || formatClock(otherDay ? usualWake : minutesOfDay(now)),
       until: (day && day.input && day.input.until) || state.profile.bed || '22:00',
       classes: day && day.input && day.input.classes != null ? day.input.classes : 2,
+      // A class time is the person's, not the app's: the draft carries whatever
+      // they told it last, and only falls back to the next hour of today.
+      classStart: (day && day.input && day.input.classStart) || state.profile.classStart || classStartDefault(nowMinutes),
+      classMinutes: (day && day.input && day.input.classMinutes) || state.profile.classMinutes || 120,
       mode: (day && day.input && day.input.mode) || 'normal',
       energy: day && day.input ? day.input.energy : null,
       quality: day && day.input ? day.input.quality : null,
@@ -387,7 +401,7 @@ function blockRow(ctx, block) {
     },
     {
       done: T('home.markDone'), partial: T('home.markPartial'), skip: T('home.markSkipped'),
-      locked: T('plan.locked'), past: T('plan.past'), minutes: (m) => humanDuration(m), reason: (code) => reasonText(T, code),
+      locked: T('plan.locked'), past: T('plan.past'), late: T('plan.late'), minutes: (m) => humanDuration(m), reason: (code) => reasonText(T, code),
       start: 'Start', stop: 'Stop', more: T('common.more'),
     },
   );
@@ -653,6 +667,16 @@ function checkinSteps(ctx, date, draft, repaint, advance) {
     steps.push({ key: 'classes', title: T('checkin.classesQ'),
       control: () => chips([0, 1, 2, 3, 4, 5].map((n) => ({ key: n, label: n === 5 ? '5+' : String(n) })),
         (item) => Number(draft.classes) === item.key, (item) => { draft.classes = item.key; }, T('checkin.classes')) });
+    // The app cannot know a timetable it was never told: the hour and the length
+    // are asked here too, so the long path and the two-tap path agree.
+    steps.push({ key: 'classStart', title: T('checkin.classStartQ'),
+      control: () => TimeField('', draft.classStart, (v) => { draft.classStart = v; save(); }) });
+    steps.push({ key: 'classLength', title: T('checkin.classLengthQ'),
+      control: () => chips([
+        { key: 60, label: T('checkin.classHour1') },
+        { key: 90, label: T('checkin.classHour15') },
+        { key: 120, label: T('checkin.classHour2') },
+      ], (item) => Number(draft.classMinutes) === item.key, (item) => { draft.classMinutes = item.key; save(); }, T('checkin.classLengthQ')) });
   } else {
     steps.push({ key: 'focusMinutes', title: T('checkin.focusQ'),
       control: () => chips(at([0, 30, 60, 90, 120, 180]), (item) => Number(draft.focusMinutes) === item.key,
@@ -692,22 +716,138 @@ export function openQuickBuild(ctx) {
   const isStudent = (profile.roles || []).includes('student');
   let classes = Number(profile.classes);
   if (!Number.isFinite(classes)) classes = 2;
+
+  // The plan starts now, so the class time does too: an hour that has gone is
+  // not a chip, it is a trap that fills the day with rows already finished.
+  const nowMin = minutesOfDay(new Date());
+  const baseHour = Math.max(7, Math.min(21, Math.ceil(nowMin / 60)));
+  const savedStart = profile.classStart ? parseClock(profile.classStart) : null;
+  let start = Number.isFinite(savedStart) && savedStart >= baseHour * 60 ? savedStart : baseHour * 60;
+  let length = Number(profile.classMinutes);
+  if (![60, 90, 120].includes(length)) length = 120;
+  // How long the answer holds. A routine that already covers today keeps its
+  // scope, so editing one number does not quietly turn "every day" into "today".
+  const currentRoutine = typeof app.classRoutine === 'function' ? app.classRoutine() : null;
+  let scope = currentRoutine && currentRoutine.scope ? currentRoutine.scope : 'today';
+
   const body = h('div', { class: 'stack' });
   let sheet = null;
+
+  // The times offered are the next five hours, plus whatever the person told
+  // the app before when it is still ahead of them.
+  const hours = [];
+  for (let i = 0; i < 5; i += 1) {
+    const hour = baseHour + i;
+    if (hour <= 22) hours.push(hour * 60);
+  }
+  if (start > baseHour * 60 && !hours.includes(start) && start <= 22 * 60) hours.push(start);
+  hours.sort((a, b) => a - b);
+
+  const summary = h('p', { class: 'small dim' });
+  const timing = h('div', { class: 'stack' });
+
+  const paintSummary = () => {
+    if (!classes) {
+      summary.textContent = T('checkin.noClasses');
+      return;
+    }
+    const from = start;
+    const to = start + classes * length;
+    summary.textContent = T('checkin.classSpan', {
+      n: classes, from: formatClock(from), to: formatClock(Math.min(to, 24 * 60 - 1)),
+    });
+    // Six hours of classes in one stretch is a real day, and it has a real
+    // consequence: the evening meal moves after them. Better said now.
+    if (classes * length >= 360) {
+      summary.textContent += ' · ' + T('checkin.longTimetable');
+    }
+  };
+
+  const paintTiming = () => {
+    timing.replaceChildren();
+    timing.append(h('p', { class: 'flow-q', text: T('checkin.classStartQ') }));
+    const startRow = h('div', { class: 'chip-row' });
+    const customField = h('div', { class: 'stack' });
+    let customOpen = !hours.includes(start);
+    const paintStart = () => {
+      startRow.replaceChildren();
+      for (const minutes of hours) {
+        startRow.append(Chip(formatClock(minutes), {
+          selected: !customOpen && start === minutes,
+          onClick: () => { customOpen = false; start = minutes; paintStart(); paintSummary(); },
+        }));
+      }
+      // A timetable the chips do not cover is still a timetable: the clock is
+      // the person's, not a fixed list of hours.
+      startRow.append(Chip(T('checkin.classStartOther'), {
+        selected: customOpen,
+        onClick: () => { customOpen = true; paintStart(); paintSummary(); },
+      }));
+      customField.replaceChildren();
+      if (customOpen) {
+        customField.append(TimeField('', formatClock(start), (value) => {
+          if (/^\d{2}:\d{2}$/.test(value)) { start = parseClock(value); paintSummary(); }
+        }));
+      }
+    };
+    paintStart();
+    timing.append(startRow, customField);
+
+    timing.append(h('p', { class: 'flow-q', text: T('checkin.classLengthQ') }));
+    const lengthRow = h('div', { class: 'chip-row' });
+    const paintLength = () => {
+      lengthRow.replaceChildren();
+      for (const minutes of [60, 90, 120]) {
+        const key = minutes === 60 ? 'checkin.classHour1' : minutes === 90 ? 'checkin.classHour15' : 'checkin.classHour2';
+        lengthRow.append(Chip(T(key), {
+          selected: length === minutes,
+          onClick: () => { length = minutes; paintLength(); paintSummary(); },
+        }));
+      }
+    };
+    paintLength();
+    timing.append(lengthRow);
+    timing.append(summary);
+  };
+
+  const scopeBlock = h('div', { class: 'stack' });
+  const paintScope = () => {
+    scopeBlock.replaceChildren();
+    scopeBlock.append(h('p', { class: 'flow-q', text: T('routine.scopeQ') }));
+    const row = h('div', { class: 'chip-row' });
+    for (const key of ['today', '3d', '5d', 'weekdays', 'daily']) {
+      row.append(Chip(T('routine.scope.' + key), {
+        selected: scope === key,
+        onClick: () => { scope = key; paintScope(); },
+      }));
+    }
+    scopeBlock.append(row);
+    scopeBlock.append(h('p', { class: 'small dim', text: T('routine.remember') }));
+  };
+
   if (isStudent) {
     body.append(h('p', { class: 'flow-q', text: T('checkin.classesQ') }));
     const row = h('div', { class: 'chip-row' });
     const paint = () => {
       row.replaceChildren();
       for (const n of [0, 1, 2, 3, 4, 5]) {
-        row.append(Chip(n === 5 ? '5+' : String(n), { selected: classes === n, onClick: () => { classes = n; paint(); } }));
+        row.append(Chip(n === 5 ? '5+' : String(n), {
+          selected: classes === n,
+          onClick: () => { classes = n; paint(); paintTiming(); paintSummary(); },
+        }));
       }
     };
     paint();
     body.append(row);
+    body.append(timing);
+    paintTiming();
+    body.append(scopeBlock);
+    paintScope();
+    paintSummary();
   } else {
     body.append(h('p', { class: 'small dim', text: T('checkin.quickNote') }));
   }
+
   const close = () => { if (sheet) { sheet.close(); sheet.remove(); } };
   body.append(Button(T('checkin.quickBuild'), async () => {
     close();
@@ -723,10 +863,28 @@ export function openQuickBuild(ctx) {
         from: formatClock(from),
         until: profile.bed || '22:00',
         classes: isStudent ? classes : null,
+        // The timetable the person just gave, not the one the app assumed.
+        classStart: isStudent && classes ? formatClock(start) : undefined,
+        classMinutes: isStudent && classes ? length : undefined,
         mode: (state.mode && state.mode.type) || 'normal',
         effort: profile.effort,
       });
-      if (isStudent) await app.saveProfile({ classes });
+      if (isStudent) {
+        await app.saveProfile({
+          classes,
+          classStart: formatClock(start),
+          classMinutes: length,
+        });
+        // The answer, kept where tomorrow can find it: the same timetable, for
+        // as many days as the person said it holds.
+        await app.saveClassRoutine({
+          count: classes,
+          start: formatClock(start),
+          minutes: length,
+          scope,
+          from: state.today,
+        });
+      }
       app.toast(T('checkin.builtToast'));
     } catch (error) {
       app.toast(error.message, { kind: 'error' });
@@ -757,6 +915,8 @@ function submitCheckin(ctx, date, onSubmitted) {
     from: draft.from,
     until: draft.until,
     classes: (state.profile.roles || []).includes('student') ? draft.classes : null,
+    classStart: (state.profile.roles || []).includes('student') && draft.classes ? draft.classStart : undefined,
+    classMinutes: (state.profile.roles || []).includes('student') && draft.classes ? Number(draft.classMinutes) || 120 : undefined,
     focusMinutes: draft.focusMinutes,
     commuteMinutes: draft.commuteMinutes,
     mode: draft.mode,
@@ -805,13 +965,21 @@ export function openCheckinSheet(ctx, options = {}) {
   dialog.addEventListener('close', () => {
     if (dialog.dataset.submitted === '1') return;
     if (dayHasPlan(app, date)) return;
+    // Walking away is not an answer, so the app does not invent one: a routine
+    // the person actually gave builds the day, and without one the day stays
+    // empty and the card asks again. A silent build from stale defaults is the
+    // reason the app stopped asking at all.
+    const routine = typeof app.routineForDate === 'function' ? app.routineForDate(date) : null;
+    if (!routine) return;
     app.runCheckin({
       date,
       wake: draft.wake,
       bed: draft.bed,
       from: draft.from,
       until: draft.until,
-      classes: (state.profile.roles || []).includes('student') ? draft.classes : null,
+      classes: routine.count,
+      classStart: routine.count ? routine.start : undefined,
+      classMinutes: routine.count ? routine.minutes : undefined,
       effort: state.profile.effort,
       mode: 'normal',
     }, { silent: true }).then(() => app.emit()).catch(() => {});

@@ -5,7 +5,7 @@ const data = JSON.parse(readFileSync(new URL('../docs/traceability.json', import
 const rows = data.rows;
 const count = (status) => rows.filter((r) => r.status === status).length;
 const lines = [];
-lines.push('# DAYFLOW traceability matrix');
+lines.push('# Planora traceability matrix');
 lines.push('');
 lines.push('Requirement -> code -> acceptance test -> verified state. Generated from `docs/traceability.json` by `node tools/build-matrix.mjs`; edit the JSON, not this file.');
 lines.push('');

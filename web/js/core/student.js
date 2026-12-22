@@ -169,17 +169,22 @@ export function buildStudentDay(opts = {}) {
       subject,
       topic: subject + ' recording ' + i,
     });
-    tasks.push({
-      id: 'dpp-' + i,
-      label: 'DPP - ' + subject,
-      kind: 'dpp',
-      minutes: dpp,
-      microMinutes: 10,
-      priority: 30,
-      order: base + 0.2,
-      deps: ['class-' + i],
-      subject,
-    });
+    // One class, one follow-up. A recall and a DPP behind every class turned the
+    // evening into four five-minute scraps stacked at 21:00, which reads as
+    // clutter and is not what anyone does at that hour.
+    if (i === effectiveCount) {
+      tasks.push({
+        id: 'dpp-' + i,
+        label: 'DPP - ' + subject,
+        kind: 'dpp',
+        minutes: dpp,
+        microMinutes: 10,
+        priority: 30,
+        order: base + 0.2,
+        deps: ['class-' + i],
+        subject,
+      });
+    }
     if (i === 1) {
       tasks.push({
         id: 'lunch',

@@ -236,6 +236,7 @@ export function TimelineRow(block, handlers, labels) {
   const title = h('div', { class: 'row-title' }, h('span', { text: name }));
   if (block.locked) title.append(h('span', { class: 'tag', text: labels.locked }));
   if (block.past && labels.past) title.append(h('span', { class: 'tag tag-past', text: labels.past }));
+  if (block.late && labels.late) title.append(h('span', { class: 'tag tag-late', text: labels.late }));
   main.append(title);
   const meta = [];
   if (block.minutes) meta.push(labels.minutes(block.minutes));

@@ -30,6 +30,7 @@ import { normalizeIntent, normalizeEffort, filterByEffort, suggestedHabits as in
 import { applyNotifications, applyPendingActions, alertPlan } from './core/notify.js';
 import { pushStepNotificationText } from './core/steps.js';
 import { rememberView } from './core/smart-entry.js';
+import { normalizeRoutine, routineFor, routineCovers } from './core/routine.js';
 
 const DEFAULT_PROFILE = {
   roles: ['student'],
@@ -597,6 +598,7 @@ export function createApp(env) {
       classes: Number.isFinite(Number(input.classes)) ? Number(input.classes) : null,
       classCount: Number.isFinite(Number(input.classes)) ? Number(input.classes) : 0,
       classStart: input.classStart,
+      classMinutes: input.classMinutes,
       includeGames: input.includeGames !== false,
       commuteMinutes: input.commuteMinutes,
       focusMinutes: input.focusMinutes,
@@ -645,7 +647,12 @@ export function createApp(env) {
       .map((b) => ({ id: b.id, label: b.label, start: b.start, end: b.end }));
 
     const effort = normalizeEffort(input.effort || state.profile.effort);
+    // First build of the day or a rebuild of one that exists: the difference is
+    // whether this morning is history worth showing or a plan that was never
+    // made. Only a rebuild keeps the rows that already passed.
+    const alreadyPlanned = day.blocks.some((b) => b.source === 'plan' || b.source === 'lock');
     const result = planDay({
+      fresh: options.fresh != null ? options.fresh === true : !alreadyPlanned,
       now: options.now != null ? options.now : Math.max(0, minutesOfDay(clock())),
       wake: input.wake || state.profile.wake,
       bed: input.bed || (state.profile.goalDetail && state.profile.goalDetail.sleepTarget) || state.profile.bed,
@@ -719,6 +726,8 @@ export function createApp(env) {
       tier: b.tier,
       topic: b.topic || null,
       subject: b.subject || null,
+      // A meal that had to wait for a long block says so on its own row.
+      late: b.late === true,
     }));
 
     // Preserve manual rows and completed statuses by id.
@@ -872,13 +881,21 @@ export function createApp(env) {
     // A silent rebuild is used when the screen that follows already shows the
     // result, so no toast lands on top of it.
     if (!options.silent) {
-      if (built.overflow) {
-        toast(capacityReport(Number(input.classes), (parseClock(input.until || state.profile.bed) - parseClock(input.from || state.profile.wake) + 1440) % 1440).message || T('toast.notFit', { n: result.unplaced.length }), { kind: 'warn' });
-      } else if (result.unplaced.length) {
-        toast(result.unplaced.length === 1 ? T('toast.notFitOne') : T('toast.notFit', { n: result.unplaced.length }), { kind: 'warn' });
-      } else {
-        toast(T('checkin.saved'));
+      // Say what actually happened, in the day's own words: a count of dropped
+      // tasks tells nobody which part of their day moved or went.
+      const lateMeals = result.placed.filter((b) => b.late).map((b) => b.label);
+      const droppedLabels = result.unplaced.map((u) => u.label).filter((label) => !lateMeals.includes(label));
+      const parts = [];
+      if (lateMeals.length) parts.push(T('toast.mealsLate', { names: lateMeals.join(', ') }));
+      if (droppedLabels.length) {
+        const shown = droppedLabels.slice(0, 3).join(', ');
+        parts.push(T('toast.dropped', {
+          names: droppedLabels.length > 3 ? T('toast.droppedMore', { names: shown, n: droppedLabels.length - 3 }) : shown,
+        }));
       }
+      if (parts.length) toast(parts.join(' · '), { kind: 'warn' });
+      else if (built.overflow) toast(capacityReport(Number(input.classes), (parseClock(input.until || state.profile.bed) - parseClock(input.from || state.profile.wake) + 1440) % 1440).message || T('toast.notFit', { n: 0 }), { kind: 'warn' });
+      else toast(T('checkin.saved'));
     }
     emit();
     return next;
@@ -995,12 +1012,64 @@ export function createApp(env) {
    * The function stays as the honest answer to "is there a plan": it reports why
    * a day is empty instead of filling it behind the person's back.
    */
+  // ---- the class routine -----------------------------------------------------
+  /**
+   * The timetable the person told us once. Until it expires, the day's plan is
+   * built from it without asking again: the daily question was the app's job,
+   * not the person's.
+   */
+  function classRoutine() {
+    return normalizeRoutine(state.profile && state.profile.classRoutine);
+  }
+
+  function routineForDate(dateKey) {
+    return routineFor(classRoutine(), dateKey);
+  }
+
+  async function saveClassRoutine(routine) {
+    const normal = normalizeRoutine(routine);
+    await saveProfile({ classRoutine: normal });
+    return normal;
+  }
+
+  async function clearClassRoutine() {
+    await saveProfile({ classRoutine: null });
+  }
+
   async function ensureTodayPlan() {
     const date = state.today;
     if (!state.profile || !state.profile.onboardingDone) return { built: false, reason: 'no-onboarding' };
     const day = state.days[date];
     if (day && Array.isArray(day.blocks) && day.blocks.some((b) => b.kind !== 'break')) return { built: false, reason: 'already' };
-    return { built: false, reason: 'needs-answers' };
+    // A routine is an answer, not a guess: when the person has told the app how
+    // their classes run, the day is built from it and nobody is asked again.
+    const routine = routineForDate(date);
+    if (!routine) return { built: false, reason: 'needs-answers' };
+    const mode = activeMode();
+    // An off day has no classes and no plan to make from a timetable.
+    if (mode === 'off' || mode === 'recovery' || mode === 'illness') return { built: false, reason: 'off-day' };
+    const wake = state.profile.wake || '07:00';
+    const bed = state.profile.bed || '22:00';
+    const now = minutesOfDay(clock());
+    const from = Math.max(parseClock(wake), Math.min(now, Math.max(parseClock(wake), parseClock(bed) - 30)));
+    try {
+      await runCheckin({
+        date,
+        wake,
+        bed,
+        from: formatClock(from),
+        until: bed,
+        classes: routine.count,
+        classStart: routine.count ? routine.start : undefined,
+        classMinutes: routine.count ? routine.minutes : undefined,
+        mode,
+        effort: state.profile.effort,
+      // Silent: the screen already shows the plan, so no toast lands on it.
+      }, { now, silent: true });
+    } catch (error) {
+      return { built: false, reason: 'build-failed' };
+    }
+    return { built: true, reason: 'routine' };
   }
 
   async function addBlock(label, minutes, date = state.selectedDate, type = null) {
@@ -1869,6 +1938,10 @@ export function createApp(env) {
     clearDraft,
     setBlockTiming,
     ensureTodayPlan,
+    classRoutine,
+    routineForDate,
+    saveClassRoutine,
+    clearClassRoutine,
     iconState,
     setIcon,
     setMode: (type, until) => {

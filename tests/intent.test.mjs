@@ -142,10 +142,14 @@ test('a late start re-anchors the day instead of keeping the morning', async () 
   assert.ok(!three.placed.some((b) => b.label === 'Lunch'), 'no lunch at 4pm');
   assert.ok(three.placed.some((b) => b.label === 'Dinner'), 'dinner is still ahead');
 
-  // 21:00: the evening is nearly gone, so almost nothing is promised.
+  // 21:00: the evening is nearly gone, so almost nothing is promised. Dinner is
+  // the exception the person asked for: a meal is never dropped, it is placed
+  // late and says so on its own row.
   const nine = run(21 * 60);
   assert.ok(nine.placed.every((b) => b.start >= 21 * 60));
-  assert.ok(nine.placed.every((b) => b.end <= 22 * 60));
-  assert.ok(!nine.placed.some((b) => b.label === 'Lunch' || b.label === 'Dinner'), 'no meals at night');
-  assert.ok(nine.placed.length <= 3, 'a late night does not invent a full day');
+  // Nothing that needs thinking starts in the last hour before bed: at 21:00
+  // only the meal is left, and it says it is late.
+  assert.deepEqual(nine.placed.map((b) => b.label), ['Dinner'], 'a late night holds the meal and nothing else');
+  assert.equal(nine.placed[0].late, true);
+  assert.ok(!nine.placed.some((b) => b.label === 'Lunch'), 'no lunch at night');
 });
