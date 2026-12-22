@@ -1,4 +1,4 @@
-"""Generate DAYFLOW PWA icons (standard + maskable) with PIL. Deterministic."""
+"""Generate Planora PWA icons (standard + maskable) with PIL. Deterministic."""
 from PIL import Image, ImageDraw
 import math, pathlib
 

@@ -2,12 +2,12 @@
  * Alerts bridge. Native keeps the alarms; the page owns the words and timing.
  * Contract: docs/ALERTS-BRIDGE.md (branch feature/notifications, f4e6cbc).
  *
- *   window.DayflowAlerts = {
+ *   window.PlanoraAlerts = {
  *     setPlan(json), setSettings(json), getSettings(), pendingActions(),
  *     clearActions(), firedToday(), permissionState(), requestPermission(),
  *     exactAlarmSettings(), testNotification(type)
  *   }
- *   window.__dayflowAlerts(method, payload)  - plan | settings | permission | action | test
+ *   window.__planoraAlerts(method, payload)  - plan | settings | permission | action | test
  *
  * Without the bridge every call is a no-op and the app keeps its in-app
  * reminders. Nothing here throws.
@@ -44,7 +44,7 @@ export function capOf(value) {
 }
 
 export function alertBridge() {
-  const bridge = typeof window !== 'undefined' ? window.DayflowAlerts : null;
+  const bridge = typeof window !== 'undefined' ? window.PlanoraAlerts : null;
   return bridge && typeof bridge.setSettings === 'function' ? bridge : null;
 }
 
@@ -290,20 +290,20 @@ export function alertHealth() {
  * phone's own words, so the card can name it instead of saying "check battery".
  */
 const BATTERY_SAVER = Object.freeze({
-  xiaomi: { name: 'Xiaomi', key: 'miui', path: 'Battery saver > App battery saver > DAYFLOW > No restrictions, plus Autostart on' },
-  redmi: { name: 'Redmi', key: 'miui', path: 'Battery saver > App battery saver > DAYFLOW > No restrictions, plus Autostart on' },
-  poco: { name: 'POCO', key: 'miui', path: 'Battery saver > App battery saver > DAYFLOW > No restrictions, plus Autostart on' },
-  samsung: { name: 'Samsung', key: 'oneui', path: 'Battery > Background usage limits > Never sleeping apps > add DAYFLOW' },
-  oppo: { name: 'Oppo', key: 'coloros', path: 'Battery > App battery management > DAYFLOW > Allow background activity' },
-  realme: { name: 'Realme', key: 'coloros', path: 'Battery > App battery management > DAYFLOW > Allow background activity' },
-  oneplus: { name: 'OnePlus', key: 'coloros', path: 'Battery > App battery management > DAYFLOW > Allow background activity' },
-  vivo: { name: 'Vivo', key: 'funtouch', path: 'Battery > Background power consumption management > DAYFLOW > Allow' },
-  iqoo: { name: 'iQOO', key: 'funtouch', path: 'Battery > Background power consumption management > DAYFLOW > Allow' },
-  infinix: { name: 'Infinix', key: 'funtouch', path: 'Battery > Background power consumption management > DAYFLOW > Allow' },
-  tecno: { name: 'Tecno', key: 'funtouch', path: 'Battery > Background power consumption management > DAYFLOW > Allow' },
-  nothing: { name: 'Nothing', key: 'stock', path: 'Apps > DAYFLOW > Battery > Unrestricted' },
-  motorola: { name: 'Motorola', key: 'stock', path: 'Apps > DAYFLOW > Battery > Unrestricted' },
-  google: { name: 'Google', key: 'stock', path: 'Apps > DAYFLOW > Battery > Unrestricted' },
+  xiaomi: { name: 'Xiaomi', key: 'miui', path: 'Battery saver > App battery saver > Planora > No restrictions, plus Autostart on' },
+  redmi: { name: 'Redmi', key: 'miui', path: 'Battery saver > App battery saver > Planora > No restrictions, plus Autostart on' },
+  poco: { name: 'POCO', key: 'miui', path: 'Battery saver > App battery saver > Planora > No restrictions, plus Autostart on' },
+  samsung: { name: 'Samsung', key: 'oneui', path: 'Battery > Background usage limits > Never sleeping apps > add Planora' },
+  oppo: { name: 'Oppo', key: 'coloros', path: 'Battery > App battery management > Planora > Allow background activity' },
+  realme: { name: 'Realme', key: 'coloros', path: 'Battery > App battery management > Planora > Allow background activity' },
+  oneplus: { name: 'OnePlus', key: 'coloros', path: 'Battery > App battery management > Planora > Allow background activity' },
+  vivo: { name: 'Vivo', key: 'funtouch', path: 'Battery > Background power consumption management > Planora > Allow' },
+  iqoo: { name: 'iQOO', key: 'funtouch', path: 'Battery > Background power consumption management > Planora > Allow' },
+  infinix: { name: 'Infinix', key: 'funtouch', path: 'Battery > Background power consumption management > Planora > Allow' },
+  tecno: { name: 'Tecno', key: 'funtouch', path: 'Battery > Background power consumption management > Planora > Allow' },
+  nothing: { name: 'Nothing', key: 'stock', path: 'Apps > Planora > Battery > Unrestricted' },
+  motorola: { name: 'Motorola', key: 'stock', path: 'Apps > Planora > Battery > Unrestricted' },
+  google: { name: 'Google', key: 'stock', path: 'Apps > Planora > Battery > Unrestricted' },
 });
 
 /** The battery-saver advice for this phone, or null when the phone keeps alarms. */

@@ -1086,7 +1086,7 @@ export function createApp(env) {
     // A running block is shown in the notification shade, and a foreground
     // service is what keeps the phone from clearing the app mid-block.
     const block = currentDay(date).blocks.find((b) => b.id === blockId);
-    const bridge = typeof window !== 'undefined' ? window.DayflowSteps : null;
+    const bridge = typeof window !== 'undefined' ? window.PlanoraSteps : null;
     if (block && bridge && typeof bridge.startBlock === 'function') {
       try {
         const endsAt = Number.isInteger(block.end) ? new Date(date + 'T00:00:00').getTime() + block.end * 60000 : 0;
@@ -1100,7 +1100,7 @@ export function createApp(env) {
     const day = currentDay(date);
     const block = day.blocks.find((b) => b.id === blockId);
     if (!block || !block.timer) return null;
-    const bridge = typeof window !== 'undefined' ? window.DayflowSteps : null;
+    const bridge = typeof window !== 'undefined' ? window.PlanoraSteps : null;
     if (bridge && typeof bridge.stopBlock === 'function') {
       try { bridge.stopBlock(); } catch (error) { /* nothing to clear */ }
     }

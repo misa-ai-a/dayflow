@@ -73,6 +73,20 @@ function planMissing(state) {
   return blocks.length === 0;
 }
 
+/**
+ * One line per tab: the glyph this build draws it with. Glyphs only - a tile
+ * behind a 24px icon turns to mush on a small screen. A missing file falls back
+ * to the drawn set, so the bar is never blank.
+ */
+const TAB_GLYPH = {
+  home: 'nav-home-glyph',
+  plan: 'smart-plan-glyph',
+  journal: 'journal-glyph',
+  habits: 'habits-glyph',
+  progress: 'nav-stats-glyph',
+  settings: 'settings-glyph',
+};
+
 function renderTabs(state) {
   const host = document.getElementById('tabbar');
   clear(host);
@@ -86,7 +100,22 @@ function renderTabs(state) {
       // reader even when the word is not drawn.
       'aria-label': app.T(VIEWS[view].key),
     });
-    button.innerHTML = ICONS[view];
+    // The reference art for the tab, when this build ships it; the drawn set
+    // stays as the fallback so a missing file never leaves a blank tab.
+    const glyph = TAB_GLYPH[view];
+    if (glyph) {
+      const img = h('img', { class: 'tab-art', src: 'icons/' + glyph + '.png', alt: '', width: 26, height: 26, loading: 'eager' });
+      // No glyph in this build yet: draw the tab instead of showing a hole.
+      img.addEventListener('error', () => {
+        if (!img.parentNode) return;
+        const holder = document.createElement('span');
+        holder.innerHTML = ICONS[view];
+        img.replaceWith(holder.firstElementChild);
+      });
+      button.append(img);
+    } else {
+      button.innerHTML = ICONS[view];
+    }
     button.append(h('span', { text: app.T(VIEWS[view].key) }));
     button.addEventListener('click', () => app.setView(view));
     button.addEventListener('keydown', (event) => {
@@ -242,6 +271,7 @@ async function boot() {
   });
   try { await app.ensureHabits(); } catch (error) { /* library loads on the Habits tab */ }
 
+  // Preview / QA hooks: only active when explicitly asked for in the URL.
   const params = new URLSearchParams(location.search);
   if (params.get('theme')) await app.setTheme(params.get('theme'));
   if (params.get('surface')) await app.setSurface(params.get('surface'));
@@ -257,7 +287,7 @@ async function boot() {
     const guess = suggestedView({ state: app.state, lastView: seen.view, lastSeenAt: seen.at });
     if (guess && VIEWS[guess]) app.state.view = guess;
   }
-  window.dayflow = app;
+  window.planora = app;
   app.subscribe(() => {
     render();
     if (app.state.toast) {

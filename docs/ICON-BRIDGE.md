@@ -1,46 +1,11 @@
 # Icon bridge
 
-The launcher icon belongs to the phone, so the page can only ask for a
-different one. No bridge (a browser) means no App icon section at all.
+The launcher icon belongs to Android, so the page can only request a variant. A browser build has no icon bridge and does not show the app-icon setting.
 
-## The page sees
+## Launcher artwork
 
-```
-window.DayflowIcon = {
-  variants() -> '["default","dawn","night"]',   // JSON string, ship order
-  current()  -> 'dawn',                          // the design really in force
-  set('night') -> '{"ok":true,"current":"night"}'
-                | '{"ok":false,"error":"unknown-variant"}'
-}
-```
+The three launcher aliases in `AndroidManifest.xml` use `@mipmap/ic_launcher` and `@mipmap/ic_launcher_round`. They currently share the same Planora art. Android 26+ resolves the adaptive icon definitions in `res/mipmap-anydpi-v26/`, which use background, foreground and monochrome layers in `res/drawable-nodpi/`. Older Android versions use the raster mipmap ladder.
 
-`web/js/core/icon.js` wraps this and is the only caller.
+The monochrome resource is a white leaf alpha mask. Notification status icons use the separate 24dp density-aware `ic_stat_planora` alpha mask, never the colored launcher image. Notifications use the launcher artwork as their large icon.
 
-## How a variant is wired
-
-Three pieces per design, nothing else:
-
-1. `res/drawable/dayflow_<key>.xml` (or any drawable/mipmap) with the artwork.
-2. One `<activity-alias>` in `AndroidManifest.xml`:
-   `android:name=".Icon<Name>"`, `android:targetActivity=".MainActivity"`,
-   `android:icon` / `android:roundIcon` pointing at the artwork, and the
-   `MAIN` / `LAUNCHER` intent-filter. Exactly one alias ships `enabled="true"`.
-3. One line in `IconBridge.VARIANTS` (`"key" to ".Icon<Name>"`).
-
-`MainActivity` itself carries no LAUNCHER filter: the aliases are the launcher
-entries.
-
-## Switching
-
-`setComponentEnabledSetting` on the aliases, new one enabled before the old one
-is disabled, both with `DONT_KILL_APP`. That keeps exactly one entry alive at
-every moment, keeps the process (and the page) running, and leaves no dead
-shortcut. The choice is also written to `dayflow_icon` preferences, and
-`current()` reads the component state first, so a restart, a reboot or a
-reinstall keeps the last choice.
-
-## Placeholder artwork
-
-`dayflow.xml`, `dayflow_dawn.xml` and `dayflow_night.xml` are the same vector
-with three palettes. Dropping in the final art is a file swap: no code, no
-manifest edit, as long as the keys stay.
+`IconBridge.VARIANTS` still maps default, dawn and night settings to separate aliases. Since this build uses the same art for all three aliases, switching variants does not change the visible icon yet.

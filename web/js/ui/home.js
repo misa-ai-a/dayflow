@@ -129,7 +129,7 @@ export function renderHome(ctx) {
 
   const draft = app.loadDraft(date);
   if (draft && !day.input) {
-    const restore = Alert('info', 'A check-in draft was saved on this device. Restore it?');
+    const restore = Alert('info', T('ui.draftFound'));
     const row = h('div', { class: 'row-flex' });
     row.append(Button(T('ui.restoreDraft'), async () => {
       await app.runCheckin({ date, ...draft }, { now: minutesOfDay(new Date()) });

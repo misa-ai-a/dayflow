@@ -1,5 +1,5 @@
 /**
- * DAYFLOW scheduling engine - pure, deterministic, clock-injected.
+ * Planora scheduling engine - pure, deterministic, clock-injected.
  *
  * Contract (docs/RULES.md):
  *   input  -> now, zone, date, profile version, mode + expiry, confirmed sleep,

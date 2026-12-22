@@ -7,7 +7,7 @@ import { ladder, levelOf, BAND_ENTRY, undoableChange, currentTarget, isBinary, s
 import { icon } from './icons.js';
 import { habitName } from '../core/i18n.js';
 import { trackerOn } from '../core/trackers.js';
-import { stepsState, todaySteps, setWatching, requestStepsPermission, setManualSteps, openAppSettings, stepsDebug } from '../core/steps.js';
+import { stepsState, todaySteps, setWatching, requestStepsPermission, setManualSteps, openAppSettings, stepsDebug, sensorCheck } from '../core/steps.js';
 import { movementFor, linkedMovementHabit } from '../core/metrics.js';
 
 export function renderHabits(ctx) {
@@ -76,6 +76,9 @@ export function renderHabits(ctx) {
       card.append(switchRow);
       if (!reading.watching) card.append(h('p', { class: 'small dim', text: T('habits.countHint') }));
     }
+    // The person can check the phone's own sensor instead of trusting a card.
+    card.append(Button(T('steps.checkOpen'), () => openSensorCheck(ctx), { small: true, kind: 'ghost' }));
+
     // Plain facts under the card while the phone will not count: no warning
     // styling, no guess, exactly what the native side reports.
     const dbg = typeof stepsDebug === 'function' ? stepsDebug() : null;
@@ -137,7 +140,11 @@ export function renderHabits(ctx) {
   }
 
   if (!habits.length) {
-    yours.append(EmptyState(T('habits.library'), Button(T('ui.loadLibrary'), async () => { await app.ensureHabits(); app.emit(); }, { small: true, kind: 'primary' })));
+    yours.append(EmptyState(h('div', {},
+      h('img', { class: 'empty-art', src: 'icons/planora-logo.png', alt: '', width: 56, height: 56 }),
+      h('p', { text: T('habits.emptyTitle') })), h('div', { class: 'stack' },
+      h('p', { class: 'small dim', text: T('habits.emptyNote') }),
+      Button(T('ui.loadLibrary'), async () => { await app.ensureHabits(); app.emit(); }, { small: true, kind: 'primary' }))));
   }
   const walkHabit = linkedMovementHabit(state);
   for (const habit of habits) {
@@ -395,6 +402,50 @@ export function openHabitDetail(ctx, habit) {
 
   sheet = Sheet(habitName(habit, state.locale), body);
   return sheet;
+}
+
+/**
+ * Sensor check: what this phone actually reports, in its own words. A missing
+ * sensor is said plainly, because "no sensor" is a fact about the phone, not a
+ * failure of the app.
+ */
+export function openSensorCheck(ctx) {
+  const { app, T } = ctx;
+  const info = sensorCheck();
+  const body = h('div', { class: 'stack' });
+  if (!info) {
+    body.append(h('p', { class: 'small dim', text: T('steps.checkNoBridge') }));
+    return Sheet(T('steps.checkTitle'), body);
+  }
+  const row = (label, value) => {
+    const line = h('div', { class: 'spread' });
+    line.append(h('span', { class: 'small dim', text: label }), h('span', { class: 'small', text: value }));
+    return line;
+  };
+  const yes = T('steps.checkYes');
+  const no = T('steps.checkNo');
+  body.append(row(T('steps.checkPresent'), info.present ? yes : no));
+  if (info.present) {
+    body.append(row(T('steps.checkName'), String(info.name || '—')));
+    body.append(row(T('steps.checkVendor'), String(info.vendor || '—')));
+    // Whole digits, never an exponent: a counter is a count.
+    body.append(row(T('steps.checkRaw'), info.raw >= 0 ? Math.trunc(info.raw).toLocaleString('en-IN') : '—'));
+    body.append(row(T('steps.checkBaseline'), info.baseline >= 0 ? Math.trunc(info.baseline).toLocaleString('en-IN') : '—'));
+  } else {
+    body.append(h('p', { class: 'small', text: T('steps.checkNone') }));
+    body.append(h('p', { class: 'small dim', text: T('steps.checkNoneNote') }));
+  }
+  // No sensor means nothing to permit: the permission row would be noise.
+  if (info.present) {
+    body.append(row(T('steps.checkPermission'), info.permission === 'granted' ? T('steps.checkGranted') : T('steps.checkMissing')));
+  }
+  if (info.present) body.append(row(T('steps.checkToday'), Math.trunc(Number(info.today) || 0).toLocaleString('en-IN')));
+  if (info.present && info.permission !== 'granted') {
+    body.append(Button(T('steps.checkAsk'), () => {
+      if (!requestStepsPermission()) app.toast(T('habits.stepsFailed'), { kind: 'error' });
+    }, { kind: 'primary', small: true }));
+  }
+  return Sheet(T('steps.checkTitle'), body);
 }
 
 function openHabitEditor(ctx) {

@@ -2,7 +2,7 @@
  * Launcher icon. The phone owns the icon; the page only asks for a different
  * one. Contract: docs/ICON-BRIDGE.md.
  *
- *   window.DayflowIcon = {
+ *   window.PlanoraIcon = {
  *     variants() -> JSON string [{ key }],
  *     current() -> 'default',
  *     set(key) -> { ok: true, current: 'dawn' } | { ok: false, error: '...' }
@@ -16,7 +16,7 @@
 export const ICON_VARIANTS = Object.freeze(['default', 'dawn', 'night']);
 
 export function iconBridge() {
-  const bridge = typeof window !== 'undefined' ? window.DayflowIcon : null;
+  const bridge = typeof window !== 'undefined' ? window.PlanoraIcon : null;
   return bridge && typeof bridge.set === 'function' ? bridge : null;
 }
 

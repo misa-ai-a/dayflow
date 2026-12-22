@@ -438,7 +438,7 @@
       "requirement": "Android wrapper packages the same web build with no remote loads",
       "source": "prompt 22, docs/ANDROID.md",
       "code": [
-        "android/app/src/main/java/example/dayflow/MainActivity.kt"
+        "android/app/src/main/java/example/planora/MainActivity.kt"
       ],
       "tests": [],
       "status": "unverified",
@@ -583,7 +583,7 @@
       "requirement": "Android project compiles with JDK 17, compileSdk 35, minSdk 21",
       "source": "prompt 22",
       "code": [
-        "android/app/src/main/java/example/dayflow/MainActivity.kt",
+        "android/app/src/main/java/example/planora/MainActivity.kt",
         "android/app/build.gradle.kts"
       ],
       "tests": [],

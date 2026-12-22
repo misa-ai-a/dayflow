@@ -223,15 +223,15 @@ export function renderSettings(ctx) {
 
   const AUTOSTART_PATH = {
     vivo: 'Settings > More settings > Applications > Autostart (iManager > App Manager > Autostart is a second list)',
-    oppo: 'Settings > Battery > App battery management > DAYFLOW',
-    xiaomi: 'Settings > Apps > Manage apps > DAYFLOW > Autostart',
+    oppo: 'Settings > Battery > App battery management > Planora',
+    xiaomi: 'Settings > Apps > Manage apps > Planora > Autostart',
     transsion: 'Phone Master > App freeze / Autostart',
-    other: 'Settings > Apps > DAYFLOW > Battery > Unrestricted',
+    other: 'Settings > Apps > Planora > Battery > Unrestricted',
   };
   // Setup check: the three things a phone can silently block. Autostart has no
   // API, so it is stated as "check it yourself" instead of guessed; battery and
   // notifications are real queries.
-  const deviceBridge = typeof window !== 'undefined' ? window.DayflowSteps : null;
+  const deviceBridge = typeof window !== 'undefined' ? window.PlanoraSteps : null;
   if (deviceBridge && typeof deviceBridge.deviceInfo === 'function') {
     const check = Surface(T('setup.title'), { subtitle: T('setup.subtitle') });
     let info = null;
@@ -649,7 +649,7 @@ export function downloadJson(doc) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'dayflow-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+  a.download = 'planora-backup-' + new Date().toISOString().slice(0, 10) + '.json';
   document.body.append(a);
   a.click();
   setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 2000);

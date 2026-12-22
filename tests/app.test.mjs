@@ -141,7 +141,7 @@ test('app: an invalid import changes nothing', async () => {
   const app = await makeApp();
   await app.runCheckin({ date: '2026-12-21', classes: 1, wake: '07:00', bed: '22:00' }, { now: 420 });
   const before = JSON.stringify((await app.exportBackup()).collections);
-  await assert.rejects(() => app.importBackup('{"format":"dayflow-backup","version":1,"collections":{"days":[{"date":"bad"}]}}', 'replace'), /day entry|valid/i);
+  await assert.rejects(() => app.importBackup('{"format":"planora-backup","version":1,"collections":{"days":[{"date":"bad"}]}}', 'replace'), /day entry|valid/i);
   assert.equal(JSON.stringify((await app.exportBackup()).collections), before);
 });
 

@@ -8,7 +8,7 @@ Record the date, browser version and result for each line. Anything not run stay
 
 1. Serve the app: `python3 -m http.server 8080 --directory web`.
 2. Open `http://localhost:8080` twice (the second load is what installs the cache).
-3. DevTools -> Application -> Service Workers: confirm `dayflow-v1-...` is activated.
+3. DevTools -> Application -> Service Workers: confirm `planora-v1-...` is activated.
 4. Complete one check-in so there is data.
 5. DevTools -> Network -> Offline. Reload.
 6. Expect: the app loads, the plan is still there, the header shows `Offline`.

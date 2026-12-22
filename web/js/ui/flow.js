@@ -7,6 +7,7 @@
  */
 import { h } from './dom.js';
 import { Chip } from './components.js';
+import { T } from '../core/i18n.js';
 
 /** The three containers every step paints into. */
 export function flowFrame(options = {}) {
@@ -26,7 +27,7 @@ export function flowHead(head, options = {}) {
   // A sheet that already names the flow keeps its own title, and the head only
   // carries the count.
   const kicker = h('div', { class: 'ob-kicker' },
-    options.hideLabel ? null : h('span', { text: options.only ? 'Your setup' : (options.label || 'Setup') }),
+    options.hideLabel ? null : h('span', { text: options.only ? T('ui.setupKicker') : (options.label || T('ui.setupKickerPlain')) }),
     h('span', { class: 'ob-kicker-step', text: total ? (step + 1) + ' of ' + total : '' }));
   const rule = h('div', { class: 'flow-bar' });
   const fill = h('div', { class: 'flow-bar-fill' });

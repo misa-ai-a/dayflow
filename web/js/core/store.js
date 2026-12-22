@@ -56,7 +56,7 @@ export function createMemoryBackend() {
 }
 
 /** localStorage backend: one JSON document, still atomic at the call boundary. */
-export function createLocalStorageBackend(storage, key = 'dayflow.store.v1') {
+export function createLocalStorageBackend(storage, key = 'planora.store.v1') {
   if (!storage) throw new Error('createLocalStorageBackend needs a Storage-like object');
   const read = () => {
     const raw = storage.getItem(key);
@@ -105,7 +105,7 @@ export function createLocalStorageBackend(storage, key = 'dayflow.store.v1') {
 }
 
 /** IndexedDB backend. Fails closed with a clear code when the browser blocks it. */
-export function createIndexedDbBackend(factory, name = 'dayflow') {
+export function createIndexedDbBackend(factory, name = 'planora') {
   if (!factory) throw new Error('createIndexedDbBackend needs indexedDB');
   let dbPromise = null;
   const open = () => {
@@ -130,7 +130,7 @@ export function createIndexedDbBackend(factory, name = 'dayflow') {
           meta.put({ key: 'migration', from: event.oldVersion, to: SCHEMA_VERSION }, 'migration-log');
         }
       };
-      request.onblocked = () => reject(new StoreError('BLOCKED_UPGRADE', 'Another tab has an older version of DAYFLOW open. Close it and reload.'));
+      request.onblocked = () => reject(new StoreError('BLOCKED_UPGRADE', 'Another tab has an older version of Planora open. Close it and reload.'));
       request.onerror = () => reject(new StoreError('OPEN_FAILED', 'Local database could not be opened.', request.error && request.error.message));
       request.onsuccess = () => {
         const db = request.result;
@@ -295,7 +295,7 @@ export function createStore(backend, options = {}) {
     },
     async getChanges() { return backend.all('changes'); },
     async exportAll() {
-      const doc = { format: 'dayflow-backup', version: DOC_VERSION, exportedAt: new Date().toISOString(), zone: options.zone || 'UTC', collections: {} };
+      const doc = { format: 'planora-backup', version: DOC_VERSION, exportedAt: new Date().toISOString(), zone: options.zone || 'UTC', collections: {} };
       for (const store of STORES) {
         if (store === 'meta') continue;
         doc.collections[store] = await backend.all(store);

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { iconState, setIcon, iconBridge, ICON_VARIANTS } from '../web/js/core/icon.js';
 
-const withBridge = (impl) => { globalThis.window = { DayflowIcon: impl }; };
+const withBridge = (impl) => { globalThis.window = { PlanoraIcon: impl }; };
 
 test('icon: no bridge on the web, so nothing to offer', () => {
   globalThis.window = {};

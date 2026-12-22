@@ -3,7 +3,7 @@
  * never cached (they live in IndexedDB, not in the HTTP cache).
  * Updates are staged: a new worker waits until the page asks for it.
  */
-const VERSION = 'dayflow-v49-2026-12-22';
+const VERSION = 'planora-v51-2026-12-22';
 const PRECACHE = [
   './', './index.html', './css/tokens.css', './css/app.css', './css/skins.css',
   './js/app.js', './js/state.js', './js/boot-guard.js',
@@ -19,7 +19,11 @@ const PRECACHE = [
   './js/ui/components.js', './js/ui/flow.js', './js/ui/home.js', './js/ui/plan.js',
   './js/ui/habits.js', './js/ui/progress.js', './js/ui/settings.js', './js/ui/onboarding.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png',
-  './icon.svg', './manifest.webmanifest', './fonts/InterVariable.woff2',
+  './icons/planora-logo-glyph.png', './icons/favicon-32.png', './icons/apple-touch-icon.png',
+  // the tab bar draws these six on every screen, so they ship in the shell
+  './icons/nav-home-glyph.png', './icons/smart-plan-glyph.png', './icons/journal-glyph.png',
+  './icons/habits-glyph.png', './icons/nav-stats-glyph.png', './icons/settings-glyph.png',
+  './manifest.webmanifest', './fonts/InterVariable.woff2',
 ];
 
 self.addEventListener('install', (event) => {
@@ -29,7 +33,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((key) => key.startsWith('dayflow-') && key !== VERSION).map((key) => caches.delete(key)));
+    await Promise.all(keys.filter((key) => key.startsWith('planora-') && key !== VERSION).map((key) => caches.delete(key)));
     await self.clients.claim();
   })());
 });

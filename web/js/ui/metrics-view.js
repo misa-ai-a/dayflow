@@ -99,7 +99,7 @@ function detailSheet(ctx, def, today) {
     const line = h('div', { class: 'metric-list-row' });
     line.append(
       h('span', { class: 'metric-list-date', text: weekday(row.date) + ' ' + row.date.slice(8) }),
-      h('span', { class: 'metric-list-value', text: row.value == null ? 'not logged' : def.format(row.value, row.date) }),
+      h('span', { class: 'metric-list-value', text: row.value == null ? T('ui.notLoggedShort') : def.format(row.value, row.date) }),
     );
     list.append(line);
   }

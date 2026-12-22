@@ -78,13 +78,13 @@ export function suggestedView({ state, now = new Date(), lastView = null, lastSe
 /** Remember where the person was, so the next open can honour it. */
 export function rememberView(view) {
   try {
-    localStorage.setItem('dayflow.lastView', JSON.stringify({ view, at: new Date().toISOString() }));
+    localStorage.setItem('planora.lastView', JSON.stringify({ view, at: new Date().toISOString() }));
   } catch (error) { /* private mode: nothing to remember */ }
 }
 
 export function lastSeen() {
   try {
-    const raw = localStorage.getItem('dayflow.lastView');
+    const raw = localStorage.getItem('planora.lastView');
     if (!raw) return { view: null, at: null };
     const parsed = JSON.parse(raw);
     return { view: parsed && parsed.view ? parsed.view : null, at: parsed && parsed.at ? parsed.at : null };

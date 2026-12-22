@@ -144,3 +144,61 @@ test('kotlin: every native method the web calls exists on a bridge', () => {
   }
   assert.deepEqual(missing, [], 'the web calls native methods that no bridge exposes:\n' + missing.join('\n'));
 });
+
+
+test('kotlin: all notification surfaces use Planora icons and titles', () => {
+  for (const file of ['AlertNotifier.kt', 'ReminderReceiver.kt', 'StepsService.kt']) {
+    const src = readFileSync(join(android, 'com', 'planora', 'app', file), 'utf8');
+    assert.match(src, /setSmallIcon\(R\.drawable\.ic_stat_planora\)/, file + ' small icon');
+    assert.match(src, /setLargeIcon\(NotificationIcons\.launcherLargeIcon\(/, file + ' launcher large icon');
+    assert.match(src, /setContentTitle\("Planora"\)/, file + ' Planora title');
+  }
+});
+
+test('kotlin: visible notification channel names are Planora and IDs stay stable', () => {
+  const reminders = readFileSync(join(android, 'com', 'planora', 'app', 'NotificationsBridge.kt'), 'utf8');
+  const alerts = readFileSync(join(android, 'com', 'planora', 'app', 'AlertNotifier.kt'), 'utf8');
+  const steps = readFileSync(join(android, 'com', 'planora', 'app', 'StepsService.kt'), 'utf8');
+  assert.match(reminders, /"reminders_v1" to "Planora reminders"/);
+  assert.match(alerts, /CHANNEL_PREFIX = "dayflow-alert-"/);
+  assert.match(steps, /CHANNEL_ID = "dayflow-steps"/);
+  assert.match(steps, /NotificationChannel\(CHANNEL_ID, "Planora steps"/);
+});
+
+test('kotlin: 24dp notification status glyph exists at Android density sizes', () => {
+  const res = join(root, 'android', 'app', 'src', 'main', 'res');
+  const expected = { mdpi: 24, hdpi: 36, xhdpi: 48, xxhdpi: 72, xxxhdpi: 96 };
+  for (const [density, size] of Object.entries(expected)) {
+    const png = readFileSync(join(res, 'drawable-' + density, 'ic_stat_planora.png'));
+    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', density + ' PNG signature');
+    assert.equal(png.readUInt32BE(16), size, density + ' width');
+    assert.equal(png.readUInt32BE(20), size, density + ' height');
+  }
+});
+
+test('kotlin: adaptive launcher icon layers and three aliases resolve', () => {
+  const res = join(root, 'android', 'app', 'src', 'main', 'res');
+  const manifest = readFileSync(join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
+  const aliases = [...manifest.matchAll(/<activity-alias\b[\s\S]*?<\/activity-alias>/g)].map((m) => m[0]);
+  assert.equal(aliases.length, 3, 'three launcher aliases');
+  for (const alias of aliases) {
+    assert.match(alias, /android:icon="@mipmap\/ic_launcher"/);
+    assert.match(alias, /android:roundIcon="@mipmap\/ic_launcher_round"/);
+    assert.match(alias, /android:label="Planora"/);
+  }
+  for (const name of ['ic_launcher.xml', 'ic_launcher_round.xml']) {
+    const xml = readFileSync(join(res, 'mipmap-anydpi-v26', name), 'utf8');
+    for (const layer of ['ic_launcher_background', 'ic_launcher_foreground', 'ic_launcher_monochrome']) {
+      assert.match(xml, new RegExp('@drawable/' + layer));
+      assert.ok(existsSync(join(res, 'drawable-nodpi', layer + '.png')), layer + ' layer exists');
+    }
+  }
+  const ladder = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
+  for (const [density, size] of Object.entries(ladder)) {
+    for (const name of ['ic_launcher.png', 'ic_launcher_round.png']) {
+      const png = readFileSync(join(res, 'mipmap-' + density, name));
+      assert.equal(png.readUInt32BE(16), size, density + '/' + name + ' width');
+      assert.equal(png.readUInt32BE(20), size, density + '/' + name + ' height');
+    }
+  }
+});

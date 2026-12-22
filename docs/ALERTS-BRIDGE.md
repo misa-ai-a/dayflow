@@ -5,7 +5,7 @@ what makes notifications follow the app's selected language: native stores a
 plan the page sends, and every sentence in it comes from the page's i18n.
 
 ```js
-const alerts = window.DayflowAlerts || null;   // null in a browser
+const alerts = window.PlanoraAlerts || null;   // null in a browser
 ```
 
 ## Methods
@@ -26,7 +26,7 @@ const alerts = window.DayflowAlerts || null;   // null in a browser
 ## Events
 
 ```js
-window.__dayflowAlerts = (method, payload) => { /* ... */ };
+window.__planoraAlerts = (method, payload) => { /* ... */ };
 ```
 
 | method | payload |
@@ -110,7 +110,7 @@ never armed, so nothing missed is queued up and fired late.
 
   | # | Type |
   | --- | --- |
-  | 1 | (retired: streak risk was removed in 1.5.18) |
+  | 1 | streak risk (night) |
   | 2 | night check-in |
   | 3 | missed block |
   | 4 | block starts in 5 min |
@@ -122,7 +122,7 @@ never armed, so nothing missed is queued up and fired late.
 
   Items may carry their own `priority`; the table is the fallback by `type`.
 - **Per-type limits**: block-soon at most 6 a day, one reminder per habit group,
-  one steps milestone, one weekly summary, one each of morning/evening/night.
+  one steps milestone, one weekly summary, one each of morning/evening/night/streak.
 - **Re-planning**: the selection is re-run after every fire, so the budget shrinks
   through the day and a low-priority item armed in the morning gives up its slot
   to a streak warning at night.

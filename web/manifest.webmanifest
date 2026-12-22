@@ -1,6 +1,6 @@
 {
-  "name": "DAYFLOW",
-  "short_name": "Dayflow",
+  "name": "Planora",
+  "short_name": "Planora",
   "description": "A local-first adaptive daily routine. No account, no sync.",
   "id": "/",
   "start_url": "./",

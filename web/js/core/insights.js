@@ -98,6 +98,8 @@ export function repeatedSkips(events, options = {}) {
       windowDays,
       options: ['move', 'shrink', 'pause', 'remove'],
       text: 'Skipped ' + row.skipped + ' times in the last ' + windowDays + ' days. Move it, make it smaller, pause it, or remove it?',
+      textKey: 'insights.skippedTimes',
+      textVars: { n: row.skipped, days: windowDays },
       ruleVersion: '1.0.0',
     });
   }

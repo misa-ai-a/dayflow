@@ -818,11 +818,11 @@ export function renderOnboarding(ctx, onDone, options = {}) {
       row.append(h('span', { class: 'preview-lock', text: T('ui.locked') }));
       return row;
     }
-    const up = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': 'Move ' + block.label + ' up', text: '\u2191' });
-    const down = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': 'Move ' + block.label + ' down', text: '\u2193' });
-    const time = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': 'Change start time of ' + block.label, text: T('ui.timeButton') });
-    const length = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': 'Change length of ' + block.label, text: (block.end - block.start) + 'm' });
-    const remove = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': 'Remove ' + block.label, text: '\u2715' });
+    const up = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': T('ui.moveUp', { label: block.label }), text: '\u2191' });
+    const down = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': T('ui.moveDown', { label: block.label }), text: '\u2193' });
+    const time = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': T('ui.changeStart', { label: block.label }), text: T('ui.timeButton') });
+    const length = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': T('ui.changeLength', { label: block.label }), text: (block.end - block.start) + 'm' });
+    const remove = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': T('ui.removeBlock', { label: block.label }), text: '\u2715' });
     up.addEventListener('click', () => reorder(index, -1));
     down.addEventListener('click', () => reorder(index, 1));
     time.addEventListener('click', () => timeSheet(index));

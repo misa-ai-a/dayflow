@@ -1,4 +1,4 @@
-# DAYFLOW design system
+# Planora design system
 
 Version 1.5.0 replaces the interface that shipped in 1.0.0 - 1.2.0 and the two
 preview directions that followed it. This document records the one direction

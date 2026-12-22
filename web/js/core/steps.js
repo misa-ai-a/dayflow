@@ -2,13 +2,13 @@
  * Steps bridge. The phone counts; the page reads and shows. Contract:
  * docs/STEPS-BRIDGE.md.
  *
- *   window.DayflowSteps = {
+ *   window.PlanoraSteps = {
  *     permissionState() -> { permission: granted|prompt|unavailable, hasSensor, source, platform, watching },
  *     requestPermission(), todaySteps() -> { date, steps, source, watching },
  *     stepsFor('YYYY-MM-DD') -> number, startWatching(), stopWatching(),
  *     setManualSteps(n)
  *   }
- *   window.__dayflowSteps(method, payload)  - permission | steps | watching | error
+ *   window.__planoraSteps(method, payload)  - permission | steps | watching | error
  *
  * No bridge (browser) means no step data at all. Nothing is faked.
  */
@@ -26,7 +26,7 @@ function readJson(value) {
 }
 
 export function stepsBridge() {
-  const bridge = typeof window !== 'undefined' ? window.DayflowSteps : null;
+  const bridge = typeof window !== 'undefined' ? window.PlanoraSteps : null;
   return bridge && typeof bridge.todaySteps === 'function' ? bridge : null;
 }
 
@@ -105,6 +105,21 @@ export function stepsDebug() {
   }
 }
 
+/**
+ * What the phone's own sensor reports, for the sensor-check sheet: the sensor by
+ * name and vendor, the raw counter, the baseline, the permission and the steps
+ * derived from them. Null when the build has no bridge.
+ */
+export function sensorCheck() {
+  const bridge = stepsBridge();
+  if (!bridge || typeof bridge.sensorCheck !== 'function') return null;
+  try {
+    return readJson(bridge.sensorCheck());
+  } catch (error) {
+    return null;
+  }
+}
+
 /** The phone's own app settings page, for a permission that cannot be asked again. */
 export function openAppSettings() {
   const bridge = stepsBridge();
@@ -147,10 +162,10 @@ export function pushStepNotificationText(locale = 'en') {
 /** Wire the native event channel once; returns an unsubscribe function. */
 export function onStepsEvent(handler) {
   if (typeof window === 'undefined') return () => {};
-  const previous = window.__dayflowSteps;
-  window.__dayflowSteps = (method, payload) => {
+  const previous = window.__planoraSteps;
+  window.__planoraSteps = (method, payload) => {
     if (typeof previous === 'function') { try { previous(method, payload); } catch (error) { /* keep ours alive */ } }
     try { handler(method, payload); } catch (error) { /* a bad listener must not break the bridge */ }
   };
-  return () => { window.__dayflowSteps = previous; };
+  return () => { window.__planoraSteps = previous; };
 }

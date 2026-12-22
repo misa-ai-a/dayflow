@@ -1,13 +1,13 @@
 # Steps bridge: the interface the web side can rely on
 
-The Android shell exposes one object, `window.DayflowSteps`, plus one event
-channel, `window.__dayflowSteps(method, payload)`. Everything else about steps
+The Android shell exposes one object, `window.PlanoraSteps`, plus one event
+channel, `window.__planoraSteps(method, payload)`. Everything else about steps
 stays on the phone.
 
 ## Presence check
 
 ```js
-const stepsBridge = window.DayflowSteps || null;   // null in a browser
+const stepsBridge = window.PlanoraSteps || null;   // null in a browser
 ```
 
 If it is null, the browser build has no step data. Do not fake a number.
@@ -16,13 +16,13 @@ If it is null, the browser build has no step data. Do not fake a number.
 
 | Call | Returns |
 | --- | --- |
-| `DayflowSteps.permissionState()` | JSON: `{ permission, hasSensor, source, platform, watching }` |
-| `DayflowSteps.requestPermission()` | nothing; the answer arrives as a `permission` event |
-| `DayflowSteps.todaySteps()` | JSON: `{ date, steps, source, watching }` |
-| `DayflowSteps.stepsFor("YYYY-MM-DD")` | a number |
-| `DayflowSteps.startWatching()` | nothing; turns all-day counting on |
-| `DayflowSteps.stopWatching()` | nothing; turns it off |
-| `DayflowSteps.setManualSteps(3240)` | nothing; phones with no counter only |
+| `PlanoraSteps.permissionState()` | JSON: `{ permission, hasSensor, source, platform, watching }` |
+| `PlanoraSteps.requestPermission()` | nothing; the answer arrives as a `permission` event |
+| `PlanoraSteps.todaySteps()` | JSON: `{ date, steps, source, watching }` |
+| `PlanoraSteps.stepsFor("YYYY-MM-DD")` | a number |
+| `PlanoraSteps.startWatching()` | nothing; turns all-day counting on |
+| `PlanoraSteps.stopWatching()` | nothing; turns it off |
+| `PlanoraSteps.setManualSteps(3240)` | nothing; phones with no counter only |
 
 `permission` is one of:
 
@@ -38,7 +38,7 @@ If it is null, the browser build has no step data. Do not fake a number.
 
 `startWatching()` is the Settings switch turning on. It starts a foreground
 service that keeps reading the hardware counter with the app closed, shows a
-quiet "DAYFLOW / Aaj 3,240 steps" notification, and is put back after a reboot
+quiet "Planora / Aaj 3,240 steps" notification, and is put back after a reboot
 or after the system kills it. `stopWatching()` turns the switch off: the service
 stops and steps are only read while the app is open.
 
@@ -53,7 +53,7 @@ was off.
 ## Events
 
 ```js
-window.__dayflowSteps = (method, payload) => { /* ... */ };
+window.__planoraSteps = (method, payload) => { /* ... */ };
 ```
 
 | method | payload |

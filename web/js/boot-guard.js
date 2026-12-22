@@ -9,7 +9,7 @@
     box.setAttribute('role', 'alert');
     var title = document.createElement('p');
     title.className = 'alert-text';
-    title.textContent = 'DAYFLOW could not start (' + kind + '). Your saved data is untouched.';
+    title.textContent = 'Planora could not start (' + kind + '). Your saved data is untouched.';
     var pre = document.createElement('pre');
     pre.className = 'mono';
     pre.textContent = String(detail && (detail.stack || detail.message) || detail || '');

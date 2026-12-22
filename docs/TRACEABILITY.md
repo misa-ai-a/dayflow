@@ -1,4 +1,4 @@
-# DAYFLOW traceability matrix
+# Planora traceability matrix
 
 Requirement -> code -> acceptance test -> verified state. Generated from `docs/traceability.json` by `node tools/build-matrix.mjs`; edit the JSON, not this file.
 
@@ -40,7 +40,7 @@ Rule version: `1.0.0`. Rows: 59 - verified 54, partial 3, unverified 1, blocked 
 | R32 | English and Hinglish with locale fallback and no concatenated sentences | `web/js/core/i18n.js` | `tests/static-check.mjs` | verified |
 | R33 | Glass, flat and soft surfaces; light, dark and system themes; opaque fallback<br><em>Contrast and 200% zoom need a visual pass: docs/QA.md</em> | `web/css/tokens.css`<br>`web/css/app.css` | `tests/static-check.mjs` | verified |
 | R34 | 320px layout, 48px targets, focus-visible, reduced motion, forced colours | `web/css/app.css` | `tests/static-check.mjs` | verified |
-| R35 | Android wrapper packages the same web build with no remote loads<br><em>No Android SDK or Gradle in this environment: the project is written but has never been compiled. See docs/ANDROID.md</em> | `android/app/src/main/java/example/dayflow/MainActivity.kt` | - | unverified |
+| R35 | Android wrapper packages the same web build with no remote loads<br><em>No Android SDK or Gradle in this environment: the project is written but has never been compiled. See docs/ANDROID.md</em> | `android/app/src/main/java/example/planora/MainActivity.kt` | - | unverified |
 | R36 | Insight provider boundary stays local; no key in web or APK | `contracts/insights.ts`<br>`web/js/core/insights.js` | `tests/static-check.mjs`<br>`tests/acceptance.test.mjs` | verified |
 | R37 | No fabricated test passes, screenshots or performance claims<br><em>Report lists the exact commands run and separates automated, manual and unverified</em> | `docs/TEST-REPORT.md`<br>`docs/ADR.md` | - | verified |
 | R38 | Release gate: signed artifacts and store readiness<br><em>NO-GO: no signing environment, no device testing, no store account. Documented, not claimed</em> | `docs/RELEASE.md` | - | blocked |
@@ -51,7 +51,7 @@ Rule version: `1.0.0`. Rows: 59 - verified 54, partial 3, unverified 1, blocked 
 | R43 | Wake time compared with the stored target, with a tolerance | `web/js/core/days.js`<br>`web/js/ui/home.js` | `tests/days.test.mjs`<br>`tests/app.test.mjs` | verified |
 | R44 | Focus minutes, movement minutes, meal days, mood and energy from confirmed logs only | `web/js/core/progress.js`<br>`web/js/state.js` | `tests/app.test.mjs` | verified |
 | R45 | Goal review offered after fourteen days | `web/js/core/days.js`<br>`web/js/state.js` | `tests/days.test.mjs` | verified |
-| R46 | Android project compiles with JDK 17, compileSdk 35, minSdk 21<br><em>An external build of v1.0.0 produced a debug APK (926,271 bytes) on JDK 17 + SDK 35 + Gradle 8.9. Device testing still missing</em> | `android/app/src/main/java/example/dayflow/MainActivity.kt`<br>`android/app/build.gradle.kts` | - | partial |
+| R46 | Android project compiles with JDK 17, compileSdk 35, minSdk 21<br><em>An external build of v1.0.0 produced a debug APK (926,271 bytes) on JDK 17 + SDK 35 + Gradle 8.9. Device testing still missing</em> | `android/app/src/main/java/example/planora/MainActivity.kt`<br>`android/app/build.gradle.kts` | - | partial |
 | R47 | Architecture decision record for the deviations<br><em>Five ADRs: no build step, day document, two-phase placement, preview data, skipped-not-faked</em> | `docs/ADR.md` | - | verified |
 | R48 | Clean CI running type-free checks, tests and matrix drift<br><em>Workflow written; no CI service has run it in this environment</em> | `.github/workflows/ci.yml` | - | partial |
 | R49 | Glassmorphic design system: mesh background, translucent layered surfaces, inner light border, multi-layer shadows<br><em>Glass, flat and soft are visibly different; flat is fully opaque</em> | `web/css/tokens.css`<br>`web/css/app.css` | `tests/contrast.test.mjs`<br>`tests/static-check.mjs` | verified |
