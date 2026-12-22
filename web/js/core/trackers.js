@@ -7,11 +7,11 @@
 // follow the language the app is in, and the key never changes.
 export const TRACKERS = Object.freeze([
   { key: 'steps', label: 'Steps', hiLabel: 'Steps', mode: 'auto', note: 'Phone counter', hiNote: 'Phone ka counter' },
-  { key: 'movement', label: 'Movement', hiLabel: 'Movement', mode: 'auto', note: 'Walk block, otherwise the walking habit', hiNote: 'Walk block, warna walking habit' },
-  { key: 'study', label: 'Study', hiLabel: 'Study', mode: 'auto', note: 'Timer and class blocks', hiNote: 'Timer aur class blocks' },
+  { key: 'movement', label: 'Movement', hiLabel: 'Chalna', mode: 'auto', note: 'Walk block, otherwise the walking habit', hiNote: 'Walk block, warna walking habit' },
+  { key: 'study', label: 'Study', hiLabel: 'Padhai', mode: 'auto', note: 'Timer and class blocks', hiNote: 'Timer aur class blocks' },
   { key: 'screen', label: 'Screen time', hiLabel: 'Screen time', mode: 'auto', note: 'Usage access', hiNote: 'Usage access', offNote: 'Needs a permission, so it is off by default', hiOffNote: 'Permission chahiye, isliye default off' },
-  { key: 'sleep', label: 'Sleep', hiLabel: 'Sleep', mode: 'manual', note: 'Night check-in', hiNote: 'Raat ka check-in' },
-  { key: 'habits', label: 'Habits', hiLabel: 'Habits', mode: 'manual', note: 'Habits tab', hiNote: 'Aadat tab' },
+  { key: 'sleep', label: 'Sleep', hiLabel: 'Neend', mode: 'manual', note: 'Night check-in', hiNote: 'Raat ka check-in' },
+  { key: 'habits', label: 'Habits', hiLabel: 'Aadat', mode: 'manual', note: 'Habits tab', hiNote: 'Aadat tab' },
   { key: 'journal', label: 'Journal', hiLabel: 'Journal', mode: 'manual', note: 'Two lines, at night', hiNote: 'Do line, raat ko' },
   { key: 'mood', label: 'Mood', hiLabel: 'Mood', mode: 'manual', note: 'Check-in', hiNote: 'Check-in' },
   { key: 'energy', label: 'Energy', hiLabel: 'Energy', mode: 'manual', note: 'Check-in', hiNote: 'Check-in' },

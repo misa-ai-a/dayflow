@@ -38,6 +38,7 @@ class StepsBridge(
 
     companion object {
         const val PERMISSION_REQUEST = 4713
+        private const val TAG = "StepsBridge"
     }
 
     private val sensors get() = activity.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
@@ -61,6 +62,10 @@ class StepsBridge(
             .put("source", if (sensor) "sensor" else "none")
             .put("platform", Build.VERSION.SDK_INT)
             .put("watching", StepsStore.isEnabled(activity))
+            // A refusal can be asked about again, or it can be final. The page
+            // has to say which one it is instead of showing a button that can
+            // never work.
+            .put("canAsk", canAsk())
             .toString()
     }
 
@@ -80,19 +85,56 @@ class StepsBridge(
             wanted.add(Manifest.permission.POST_NOTIFICATIONS)
         }
         if (wanted.isEmpty()) {
+            startCounting()
             emit("permission", JSONObject(permissionState()))
-            if (StepsStore.isEnabled(activity)) StepsService.start(activity)
             return
         }
-        activity.requestPermissions(wanted.toTypedArray(), PERMISSION_REQUEST)
+        // requestPermissions must run on the main thread: this method is called
+        // from the WebView's bridge thread, where the call is dropped and no
+        // dialog ever appears - the button then looks dead.
+        activity.runOnUiThread {
+            try {
+                activity.requestPermissions(wanted.toTypedArray(), PERMISSION_REQUEST)
+            } catch (error: Exception) {
+                Log.w(TAG, "permission request failed: " + error.message)
+                emit("error", JSONObject().put("reason", error.message ?: "request-failed"))
+            }
+        }
+    }
+
+    /** Counting is what the button promises, so a grant turns it on. */
+    private fun startCounting() {
+        if (!StepsStore.hasPermission(activity)) return
+        StepsStore.setEnabled(activity, true)
+        StepsService.start(activity)
+    }
+
+    /** True while Android would still show the permission dialog. */
+    private fun canAsk(): Boolean {
+        if (StepsStore.hasPermission(activity)) return true
+        return try {
+            activity.shouldShowRequestPermissionRationale(Manifest.permission.ACTIVITY_RECOGNITION)
+        } catch (error: Exception) {
+            false
+        }
+    }
+
+    /** The phone's own settings page, for a permission that can no longer be asked. */
+    @JavascriptInterface
+    fun openAppSettings(): Boolean = try {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+        intent.data = Uri.parse("package:" + activity.packageName)
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        activity.startActivity(intent)
+        true
+    } catch (error: Exception) {
+        false
     }
 
     /** Called from MainActivity.onRequestPermissionsResult. */
     fun onPermissionResult() {
+        startCounting()
         emit("permission", JSONObject(permissionState()))
-        if (StepsStore.isEnabled(activity) && StepsStore.hasPermission(activity)) {
-            StepsService.start(activity)
-        }
     }
 
     /** { date, steps, source, watching } */

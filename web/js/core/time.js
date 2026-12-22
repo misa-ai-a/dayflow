@@ -133,10 +133,11 @@ export function splitAtMidnight(start, end) {
 
 /** "7h 30m" style label; never used for parsing. */
 /** Hours for anything a person sets as a daily amount: "9 hrs", "1.5 hrs". */
-export function hoursText(minutes) {
+export function hoursText(minutes, locale) {
   const hours = Math.max(0, Number(minutes) || 0) / 60;
   const rounded = Math.round(hours * 2) / 2;
-  return (Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)) + ' hrs';
+  const value = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  return value + (locale === 'hi-Latn' ? ' ghante' : ' hrs');
 }
 
 export function humanDuration(minutes) {
@@ -175,4 +176,28 @@ export function mergeIntervals(list) {
     else out.push({ start: item.start, end: item.end });
   }
   return out;
+}
+
+/**
+ * Dates read dd/mm/yyyy in both languages, with the weekday said in the
+ * reader's own words. A month name in English is not a proper noun.
+ */
+export function dateLong(key, T) {
+  const d = new Date(key + 'T12:00:00');
+  if (Number.isNaN(d.getTime())) return key;
+  const dowKey = 'dow.' + (d.getDay() === 0 ? 7 : d.getDay());
+  const name = T ? T(dowKey) : '';
+  const day = String(d.getDate()).padStart(2, '0');
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  return (name && name !== dowKey ? name + ', ' : '') + day + '/' + month + '/' + d.getFullYear();
+}
+
+export function dateShort(key) {
+  const d = new Date(key + 'T12:00:00');
+  if (Number.isNaN(d.getTime())) return key;
+  return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0');
+}
+
+export function dateRange(fromKey, toKey) {
+  return dateShort(fromKey) + ' – ' + dateShort(toKey);
 }

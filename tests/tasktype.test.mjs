@@ -33,6 +33,6 @@ test('type: lengths follow the type, practice long and revision short', () => {
 
 test('type: the label follows the app language', () => {
   assert.equal(typeLabel('study', 'en'), 'Study');
-  assert.equal(typeLabel('study', 'hi'), 'Padhna');
-  assert.equal(typeLabel('chore', 'hi'), 'Ghar ka kaam');
+  assert.equal(typeLabel('study', 'hi-Latn'), 'Padhna');
+  assert.equal(typeLabel('chore', 'hi-Latn'), 'Ghar ka kaam');
 });

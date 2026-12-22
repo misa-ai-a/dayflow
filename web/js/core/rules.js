@@ -160,6 +160,9 @@ function splitFit(free, task, earliest, deadline) {
     if (remaining - take > 0 && remaining - take < task.minChunk) {
       // avoid leaving an unusable tail: take enough to finish or skip this gap
       if (room >= remaining) { chunks.push({ start, end: start + remaining }); remaining = 0; break; }
+      // A meal is the exception: a 20-minute gap is a breakfast, not a tail to
+      // throw away. It takes what the gap has and is done.
+      if (task.kind === 'meal') { chunks.push({ start, end: start + take }); remaining = 0; break; }
       continue;
     }
     chunks.push({ start, end: start + take });
@@ -229,7 +232,24 @@ export function planDay(input) {
     // 14:00, so if the day leaves no room in that window it is dropped, never
     // pushed to four in the afternoon.
     if (task.kind === 'meal' && task.notBefore != null && task.deadline == null) {
-      return { ...task, deadline: task.notBefore + 90 };
+      // Breakfast is the first thing after waking, not a fixed 07:30 window: a
+      // person who wakes at 08:40 still eats. Every other meal keeps its hour.
+      const anchor = task.id === 'breakfast' ? Math.max(task.notBefore, wake) : task.notBefore;
+      // A meal keeps its window, but it may be eaten in less time: a 20-minute
+      // gap between waking and leaving is a real breakfast, and a meal is never
+      // dropped for want of five minutes.
+      // A meal keeps its window, but it may be eaten in less time: a 20-minute
+      // gap between waking and leaving is a real breakfast, and a meal is never
+      // dropped for want of five minutes.
+      return {
+        ...task,
+        notBefore: anchor,
+        deadline: anchor + 90,
+        minChunk: Math.min(15, task.minutes),
+        // Only the first meal of the day gets a short version: a rushed
+        // breakfast is real, a 15-minute dinner squeezed in at nine is not.
+        microMinutes: task.id === 'breakfast' ? Math.min(15, task.minutes) : task.microMinutes,
+      };
     }
     // Closing the day belongs at the end of it, not at the first free minute.
     if (task.kind === 'wind-down' && task.notBefore == null) {
@@ -242,6 +262,9 @@ export function planDay(input) {
     for (const dep of t.deps) if (!byId.has(dep)) throw new Error('Task ' + t.id + ' depends on unknown task ' + dep);
   }
 
+  // TEMPORARY TRACE (input.trace): names exactly where a meal is lost.
+  const trace = typeof input.trace === 'function' ? input.trace : null;
+  const tlog = (msg) => { if (trace) trace(msg); };
   const changes = [];
   const placed = [];
   const unplaced = [];
@@ -322,16 +345,20 @@ export function planDay(input) {
       || task.kind === 'habit' || task.kind === 'wind-down' || task.kind === 'break'
       || (reasonOverride === REASON.MICRO_FIT && task.kind === 'optional');
     if (minutes < MIN_BLOCK && !meansIt) {
+      if (task.kind === 'meal') tlog('MEAL ' + task.id + ' DROPPED below-minimum-block (' + minutes + ' < ' + MIN_BLOCK + ')');
       unplaced.push({ id: task.id, label: task.label, reason: REASON.MICRO_FIT, detail: 'below-minimum-block' });
       changes.push({ id: task.id, type: 'dropped', reason: 'MIN_BLOCK', before: minutes, after: 0 });
       return null;
     }
     const sameKindEnd = lastEndByKind.get(task.kind);
     const afterSameKind = sameKindEnd == null ? 0 : sameKindEnd + 10;
-    const earliest = Math.max(now, task.notBefore == null ? 0 : task.notBefore, afterSameKind);
+    const mealOpen = task.kind === 'meal' && task.deadline != null && task.deadline > now
+      && task.notBefore != null && now - task.notBefore <= 60;
+    const earliest = Math.max(mealOpen ? 0 : now, task.notBefore == null ? 0 : task.notBefore, afterSameKind);
     let deadline = task.deadline;
     if (deadline != null && deadline <= earliest && deadline < MINUTES_PER_DAY) deadline = null;
     const fit = earliestFit(free, minutes, earliest, deadline);
+    if (task.kind === 'meal') tlog('MEAL ' + task.id + ' placeOne(' + minutes + ') earliest=' + earliest + ' deadline=' + deadline + ' -> ' + (fit ? fit.start + '-' + fit.end : 'NO FIT'));
     if (fit) {
       const block = {
         id: task.id,
@@ -404,8 +431,24 @@ export function planDay(input) {
       unplaced.push({ id: task.id, label: task.label, reason: REASON.NO_WINDOW, detail: 'dependency-unplaced:' + missingDep });
       continue;
     }
-    const earliest = Math.max(now, task.notBefore == null ? 0 : task.notBefore);
+    // A meal whose window is still open belongs to the slot it was given, even
+    // if the app was opened a little later: at 09:11 the 08:40 breakfast is a
+    // fact about the morning, not something the clock deletes. Once the window
+    // has passed, the meal is gone and the day re-anchors as usual.
+    // "Open" means the slot is close enough to now to be true: a breakfast
+    // half an hour ago is the morning, a dinner three hours ago is not today's
+    // plan and the day re-anchors instead.
+    const mealWindowOpen = task.kind === 'meal' && task.deadline != null && task.deadline > now
+      && task.notBefore != null && now - task.notBefore <= 60;
+    const floor = mealWindowOpen ? 0 : now;
+    const earliest = Math.max(floor, task.notBefore == null ? 0 : task.notBefore);
+    if (task.kind === 'meal') {
+      tlog('MEAL ' + task.id + ' now=' + now + ' notBefore=' + task.notBefore + ' deadline=' + task.deadline
+        + ' minutes=' + task.minutes + ' earliest=' + earliest
+        + ' free=' + JSON.stringify(free.map((g) => [g.start, g.end])));
+    }
     if (task.deadline != null && task.deadline <= earliest) {
+      if (task.kind === 'meal') tlog('MEAL ' + task.id + ' DROPPED at deadline-passed (deadline ' + task.deadline + ' <= earliest ' + earliest + ')');
       unplaced.push({ id: task.id, label: task.label, reason: REASON.LATE_START, detail: 'deadline-passed' });
       continue;
     }
@@ -416,7 +459,11 @@ export function planDay(input) {
     }, 0);
     const effective = { ...task, notBefore: Math.max(earliest, depEnd) };
 
-    if (placeOne(effective, task.minutes, null)) continue;
+    if (placeOne(effective, task.minutes, null)) {
+      if (task.kind === 'meal') tlog('MEAL ' + task.id + ' placed whole');
+      continue;
+    }
+    if (task.kind === 'meal') tlog('MEAL ' + task.id + ' no whole fit (earliest ' + effective.notBefore + ', deadline ' + task.deadline + ', free ' + JSON.stringify(free.map((g) => [g.start, g.end])) + ')');
 
     // Micro variant before giving up (approved smaller step).
     if (task.microMinutes && task.microMinutes < task.minutes) {
@@ -457,6 +504,7 @@ export function planDay(input) {
       }
     }
     // No space: explain why.
+    if (task.kind === 'meal') tlog('MEAL ' + task.id + ' DROPPED after all fallbacks');
     const totalFree = free.reduce((sum, g) => sum + Math.max(0, g.end - Math.max(g.start, earliest)), 0);
     const blockedByLock = locks.some((l) => l.end > earliest && l.start < (task.deadline == null ? bed : task.deadline));
     const reason = totalFree < task.minutes && blockedByLock ? REASON.LOCK_CONFLICT : REASON.NO_WINDOW;

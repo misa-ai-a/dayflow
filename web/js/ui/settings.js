@@ -17,6 +17,14 @@ const THEMES = [
   { id: 'monolith', name: 'Monolith', note: 'Black, white, ember' },
 ];
 
+// The launcher icon drawn at preview size. Same paths as the Android
+// drawables, so what the list shows is what the home screen gets.
+const ICON_ART = {
+  default: '<svg viewBox="0 0 100 100" width="44" height="44" aria-hidden="true"><rect width="100" height="100" rx="22" fill="#10243a"/><path d="M22,52 A28,28 0 0 1,78 52" stroke="#9af1d5" stroke-width="9" fill="none" stroke-linecap="round"/><path d="M17,65 Q33,52 50,65 T83,65" stroke="#a4bcff" stroke-width="6" fill="none" stroke-linecap="round"/></svg>',
+  dawn: '<svg viewBox="0 0 100 100" width="44" height="44" aria-hidden="true"><rect width="100" height="100" rx="22" fill="#2a1a10"/><path d="M22,52 A28,28 0 0 1,78 52" stroke="#ffd9a0" stroke-width="9" fill="none" stroke-linecap="round"/><path d="M17,65 Q33,52 50,65 T83,65" stroke="#ffb27a" stroke-width="6" fill="none" stroke-linecap="round"/></svg>',
+  night: '<svg viewBox="0 0 100 100" width="44" height="44" aria-hidden="true"><rect width="100" height="100" rx="22" fill="#0b1020"/><path d="M22,52 A28,28 0 0 1,78 52" stroke="#c9b8ff" stroke-width="9" fill="none" stroke-linecap="round"/><path d="M17,65 Q33,52 50,65 T83,65" stroke="#8aa2ff" stroke-width="6" fill="none" stroke-linecap="round"/></svg>',
+};
+
 export function renderSettings(ctx) {
   const { app, state, T } = ctx;
   const wrap = h('div', { class: 'stack' });
@@ -83,7 +91,7 @@ export function renderSettings(ctx) {
   setup.append(editRow(T('ui.dayShape'), state.profile.roles && state.profile.roles[0] ? roleLabel(state.profile.roles[0], state.locale) : T('ui.notSet'), 'shape', T('onboarding.title.shape')));
   const sleepRow = h('div', { class: 'field has-action' });
   sleepRow.append(h('span', { class: 'field-label', text: T('ui.sleepNeeded') }));
-  sleepRow.append(h('span', { class: 'field-value', text: hoursText(state.profile.sleepNeed) }));
+  sleepRow.append(h('span', { class: 'field-value', text: hoursText(state.profile.sleepNeed, state.locale) }));
   sleepRow.append(Button(T('ui.change'), () => {
     const body = h('div', { class: 'stack' });
     let hours = Math.round((Number(state.profile.sleepNeed || 540) / 60) * 2) / 2;
@@ -376,8 +384,41 @@ export function renderSettings(ctx) {
   appearance.append(h('p', { class: 'field-label', text: T('settings.language') }), langRow);
   wide.append(appearance);
 
+  // app icon: the phone owns it, so the section only exists where it can act
+  const iconState = app.iconState ? app.iconState() : { available: false, variants: [] };
+  if (iconState.available && iconState.variants.length) {
+    const icons = Surface(T('settings.icon'), { subtitle: T('settings.iconHint') });
+    const grid = h('div', { class: 'icon-grid' });
+    for (const key of iconState.variants) {
+      const isOn = iconState.current === key;
+      const card = h('button', {
+        class: 'icon-card' + (isOn ? ' is-active' : ''),
+        type: 'button',
+        'aria-pressed': isOn ? 'true' : 'false',
+        'aria-label': T('icon.' + key),
+      });
+      const art = h('span', { class: 'icon-art icon-' + key, 'aria-hidden': 'true' });
+      art.innerHTML = ICON_ART[key] || ICON_ART.default;
+      card.append(art, h('span', { class: 'icon-name', text: T('icon.' + key) }));
+      if (isOn) card.append(h('span', { class: 'icon-now', text: T('settings.iconCurrent') }));
+      card.addEventListener('click', async () => {
+        if (isOn) return;
+        const result = app.setIcon ? app.setIcon(key) : { ok: false };
+        if (result.ok) {
+          app.toast(T('settings.iconChanged'));
+          app.emit();
+        } else {
+          app.toast(T('settings.iconFailed'), { kind: 'error' });
+        }
+      });
+      grid.append(card);
+    }
+    icons.append(grid);
+    wide.append(icons);
+  }
+
   // reminders
-  const reminders = Surface('Notifications', { subtitle: T('settings.notificationsHint') });
+  const reminders = Surface(T('settings.notifications'), { subtitle: T('settings.notificationsHint') });
   const due = app.currentDay().blocks.filter((b) => b.status === 'skipped' || (!b.status || b.status === 'unknown'));
   reminders.append(h('p', { class: 'small muted', text: T('ui.dueList', { list: due.length ? due.slice(0, 3).map((b) => formatClock(b.start) + ' ' + b.label).join(', ') : T('ui.nothingWaiting') }) }));
   // The device permission is the only thing the user has to grant. Once it is
@@ -449,7 +490,7 @@ export function renderSettings(ctx) {
   const quiet = h('div', { class: 'form-grid' });
   quiet.append(TimeField(T('ui.quietFrom'), state.prefs.reminders.quietFrom || '22:00', (v) => app.setQuietHours(v, state.prefs.reminders.quietTo || '07:00')));
   quiet.append(TimeField(T('ui.quietTo'), state.prefs.reminders.quietTo || '07:00', (v) => app.setQuietHours(state.prefs.reminders.quietFrom || '22:00', v)));
-  reminders.append(h('p', { class: 'field-label', text: 'Quiet hours' }), quiet);
+  reminders.append(h('p', { class: 'field-label', text: T('settings.quietHours') }), quiet);
 
   // The times are the person's, not the app's: the evening check and the weekly
   // summary are set here, the morning follows their wake time, and the night and

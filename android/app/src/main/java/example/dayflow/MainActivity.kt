@@ -66,6 +66,8 @@ class MainActivity : Activity() {
             // No INTERNET permission is declared, so the app cannot reach the
             // network; the asset loader is the only content source.
         }
+        // Launcher icon: one activity-alias per design, one enabled at a time.
+        page.addJavascriptInterface(IconBridge(this), "DayflowIcon")
         // Screen time: four read-only usage methods, gated on the usage-access app-op.
         page.addJavascriptInterface(UsageBridge(this), "DayflowNative")
         // Updates: check, download, install. Results arrive as window.__dayflowUpdate().

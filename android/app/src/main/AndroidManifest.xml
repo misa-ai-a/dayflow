@@ -78,14 +78,58 @@
         android:label="DAYFLOW"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="false">
+        <!--
+          The launcher entry is an activity-alias, not the activity itself: one
+          alias per icon design, and exactly one of them enabled at a time.
+          IconBridge flips them with setComponentEnabledSetting. The artwork is
+          the only thing that changes between them; the target activity never
+          does, so the app keeps running while the icon swaps.
+        -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true" />
+
+        <activity-alias
+            android:name=".IconDefault"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:enabled="true"
+            android:icon="@drawable/dayflow"
+            android:roundIcon="@drawable/dayflow"
+            android:label="DAYFLOW">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconDawn"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/dayflow_dawn"
+            android:roundIcon="@drawable/dayflow_dawn"
+            android:label="DAYFLOW">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconNight"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/dayflow_night"
+            android:roundIcon="@drawable/dayflow_night"
+            android:label="DAYFLOW">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <receiver
             android:name=".ReminderReceiver"

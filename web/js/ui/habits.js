@@ -6,7 +6,7 @@ import { createLibraryHabits, validateHabitDraft } from '../core/habits.js';
 import { icon } from './icons.js';
 import { habitName } from '../core/i18n.js';
 import { trackerOn } from '../core/trackers.js';
-import { stepsState, todaySteps, setWatching, requestStepsPermission, setManualSteps } from '../core/steps.js';
+import { stepsState, todaySteps, setWatching, requestStepsPermission, setManualSteps, openAppSettings } from '../core/steps.js';
 import { movementFor, linkedMovementHabit } from '../core/metrics.js';
 
 export function renderHabits(ctx) {
@@ -39,8 +39,27 @@ export function renderHabits(ctx) {
     if (!reading.available) {
       card.append(h('p', { class: 'small dim', text: T('habits.stepsNoCounter') }));
     } else if (reading.permission === 'prompt') {
-      card.append(h('p', { class: 'small dim', text: T('habits.stepsPermission') }));
-      card.append(Button(T('habits.stepsOn'), () => { requestStepsPermission(); app.emit(); }, { kind: 'primary', small: true }));
+      // A tap always answers something. Either the phone's dialog appears, or
+      // the line says why it cannot, with the one button that can fix it.
+      const note = h('p', { class: 'small dim' });
+      if (reading.canAsk === false) {
+        note.textContent = T('habits.stepsDenied');
+        card.append(note);
+        card.append(Button(T('habits.stepsOpenSettings'), () => {
+          if (!openAppSettings()) app.toast(T('habits.stepsFailed'), { kind: 'error' });
+        }, { kind: 'primary', small: true }));
+      } else {
+        note.textContent = T('habits.stepsPermission');
+        card.append(note);
+        card.append(Button(T('habits.stepsOn'), () => {
+          const asked = requestStepsPermission();
+          if (!asked) {
+            app.toast(T('habits.stepsFailed'), { kind: 'error' });
+            return;
+          }
+          note.textContent = T('habits.stepsAsking');
+        }, { kind: 'primary', small: true }));
+      }
     } else if (reading.permission === 'unavailable') {
       card.append(h('p', { class: 'small dim', text: T('habits.stepsManual') }));
       const manual = h('div', { class: 'habit-amount' });
@@ -239,7 +258,7 @@ function openHabitEditor(ctx) {
   body.append(TextField(T('habits.custom'), '', (v) => { draft.label = v; }));
   body.append(TextField(T('habits.unit'), 'min', (v) => { draft.unit = v; }));
   body.append(SelectField(T('habits.direction'), 'increase', [
-    { value: 'increase', label: 'Increase' }, { value: 'decrease', label: 'Decrease' }, { value: 'maintain', label: 'Maintain' },
+    { value: 'increase', label: T('habits.increase') }, { value: 'decrease', label: T('habits.decrease') }, { value: 'maintain', label: T('habits.maintain') },
   ], (v) => { draft.direction = v; }));
   body.append(NumberField(T('habits.baseline'), 5, (v) => { draft.start = v; }, { min: 0, max: 1000 }));
   body.append(NumberField(T('habits.targetField'), 20, (v) => { draft.target = v; }, { min: 0, max: 1000 }));

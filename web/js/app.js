@@ -8,6 +8,8 @@ import { h, clear } from './ui/dom.js';
 import { ToastHost } from './ui/components.js';
 import { ICONS } from './ui/icons.js';
 import { renderHome, openCheckinSheet } from './ui/home.js';
+import { onStepsEvent } from './core/steps.js';
+import { T } from './core/i18n.js';
 import { renderPlan } from './ui/plan.js';
 import { renderHabits } from './ui/habits.js';
 import { renderProgress } from './ui/progress.js';
@@ -80,6 +82,9 @@ function renderTabs(state) {
       class: 'tab', type: 'button', role: 'tab', id: 'tab-' + view,
       'aria-selected': state.view === view ? 'true' : 'false',
       'aria-controls': 'view', tabindex: state.view === view ? '0' : '-1',
+      // A narrow phone hides the inactive labels; the name stays for a screen
+      // reader even when the word is not drawn.
+      'aria-label': app.T(VIEWS[view].key),
     });
     button.innerHTML = ICONS[view];
     button.append(h('span', { text: app.T(VIEWS[view].key) }));
@@ -108,8 +113,8 @@ function render() {
   const bar = document.getElementById('statusbar');
   clear(bar);
   const mode = state.mode.type && state.mode.type !== 'normal' ? state.mode.type : null;
-  if (mode) bar.append(h('span', { class: 'chip chip-warn', text: 'Mode: ' + mode }));
-  if (!navigator.onLine) bar.append(h('span', { class: 'chip chip-warn', text: 'Offline' }));
+  if (mode) bar.append(h('span', { class: 'chip chip-warn', text: app.T('ui.modePrefix') + ' ' + app.T('mode.' + mode) }));
+  if (!navigator.onLine) bar.append(h('span', { class: 'chip chip-warn', text: app.T('ui.offline') }));
   bar.append(h('span', { class: 'spacer' }));
 
   // First open: one flow, always from the welcome screen. It is skipped once a
@@ -177,6 +182,13 @@ function render() {
       openCheckinSheet({ app, state, T: app.T }, target.late ? { date: target.date } : {});
     });
   }
+  // The toast sits above the bar, not on it: the bar's real height is measured
+  // rather than guessed, because it changes with the phone and the safe area.
+  const barEl = document.getElementById('tabbar');
+  if (barEl && !barEl.hidden) {
+    const barHeight = Math.round(barEl.getBoundingClientRect().height);
+    if (barHeight) document.documentElement.style.setProperty('--tabbar-h', barHeight + 'px');
+  }
   const toastHost = document.getElementById('toast-host');
   clear(toastHost);
   toastHost.append(ToastHost(state.toast, () => { app.state.toast = null; app.emit(); }));
@@ -199,7 +211,8 @@ function showStarting() {
   const view = document.getElementById('view');
   if (!view) return;
   clear(view);
-  view.append(h('div', { class: 'surface' }, h('p', { class: 'muted', text: 'Starting DAYFLOW…' })));
+  // Before the app exists there is no locale to read: use the table directly.
+  view.append(h('div', { class: 'surface' }, h('p', { class: 'muted', text: T('ui.starting') })));
 }
 
 async function boot() {
@@ -214,6 +227,16 @@ async function boot() {
   });
   app = createApp({ store: opened.store, clock: () => new Date(), storageWarning: opened.warning });
   await app.init();
+  // The phone answers asynchronously: a permission result, a fresh step count,
+  // or a refusal. Without this listener the page never learns that a tap did
+  // anything, which reads as a dead button.
+  onStepsEvent((method, payload) => {
+    if (method === 'error') {
+      app.toast(app.T('habits.stepsFailed'), { kind: 'error' });
+      return;
+    }
+    if (method === 'permission' || method === 'steps' || method === 'watching') app.emit();
+  });
   try { await app.ensureHabits(); } catch (error) { /* library loads on the Habits tab */ }
 
   // Preview / QA hooks: only active when explicitly asked for in the URL.

@@ -111,7 +111,7 @@ export function MetricsSection(ctx) {
   const { app, state, T } = ctx;
   const today = app.todayKey ? app.todayKey() : new Date().toISOString().slice(0, 10);
   const defs = metricDefs(state);
-  const section = Surface('Each thing', { subtitle: defs.length ? 'Today against your target, and how the last week went.' : null });
+  const section = Surface(T('progress.eachThing'), { subtitle: defs.length ? T('progress.eachThingLead') : null });
   if (!defs.length) {
     section.append(h('p', { class: 'small dim', text: T('ui.noMetrics') }));
     return section;

@@ -2,7 +2,7 @@
 import { h } from './dom.js';
 import { icon } from './icons.js';
 import { ripple, attachSheetDrag, attachRowSwipe } from './motion.js';
-import { T } from '../core/i18n.js';
+import { T, labelFor, currentLocale } from '../core/i18n.js';
 
 export function Surface(title, options = {}) {
   const section = h('section', { class: 'surface' + (options.className ? ' ' + options.className : ''), 'aria-label': title || undefined });
@@ -166,7 +166,7 @@ export function confirmSheet(title, body, confirmLabel, onConfirm, options = {})
 export function Sheet(title, body, options = {}) {
   const dialog = h('dialog', { class: 'sheet', 'aria-label': title, tabindex: '-1' });
   const head = h('div', { class: 'sheet-head' }, h('h2', { class: 'sheet-title', text: title }));
-  const close = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': options.closeLabel || 'Close' }, '✕');
+  const close = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': options.closeLabel || T('common.close') }, '✕');
   head.append(close);
   const content = h('div', { class: 'sheet-body' });
   content.append(body);
@@ -220,17 +220,20 @@ export function Alert(kind, message, action) {
 }
 
 export function TimelineRow(block, handlers, labels) {
+  // Block names are data the engine matches on; they are translated only for
+  // drawing, so the plan keeps its identity in either language.
+  const name = labelFor(block.label, currentLocale());
   const time = block.startLabel || '';
   const end = block.endLabel || '';
   const status = block.status || 'unknown';
   const running = Boolean(block.timer && block.timer.startedAt);
   const row = h('article', {
     class: 'row row-' + status + (block.locked ? ' row-lock' : '') + (running ? ' row-running' : ''),
-    'aria-label': (time ? time + ' ' : '') + block.label,
+    'aria-label': (time ? time + ' ' : '') + name,
   });
   const timeEl = h('div', { class: 'row-time' }, h('strong', { text: time || '--:--' }), h('span', { class: 'muted', text: end || '' }));
   const main = h('div', { class: 'row-main' });
-  const title = h('div', { class: 'row-title' }, h('span', { text: block.label }));
+  const title = h('div', { class: 'row-title' }, h('span', { text: name }));
   if (block.locked) title.append(h('span', { class: 'tag', text: labels.locked }));
   main.append(title);
   const meta = [];
@@ -249,7 +252,7 @@ export function TimelineRow(block, handlers, labels) {
       class: 'row-check',
       type: 'button',
       'aria-pressed': status === 'done' ? 'true' : 'false',
-      'aria-label': (running ? (labels.stop || 'Stop') : labels.done) + ': ' + block.label,
+      'aria-label': (running ? (labels.stop || 'Stop') : labels.done) + ': ' + name,
     });
     check.innerHTML = icon(running ? 'stop' : 'check');
     check.addEventListener('click', () => {

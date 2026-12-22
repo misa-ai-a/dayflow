@@ -3,20 +3,32 @@ import { h } from './dom.js';
 import { TASK_TYPES, DEFAULT_TYPE, inferType, kindForType, typeLabel } from '../core/tasktype.js';
 import { Surface, PageHeader, Button, Chip, Alert, EmptyState, TimelineRow, TextField, NumberField, TimeField, Sheet, SelectField } from './components.js';
 import { openChecklistSheet } from './home.js';
-import { formatClock, addDays, dayKey, weekdayOf, humanDuration, fromDayKey, parseClock } from '../core/time.js';
+import { formatClock, addDays, dayKey, weekdayOf, humanDuration, fromDayKey, parseClock, dateLong, dateRange } from '../core/time.js';
 import { REASON_TEXT } from '../core/rules.js';
+import { openDoneFlow } from './doneflow.js';
+import { labelFor, currentLocale } from '../core/i18n.js';
 import { icon } from './icons.js';
 import { changeWords } from '../core/changes.js';
 
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+/** Weekday names follow the language; Sunday is 7 in the dow.* keys. */
+function dowName(T, day) {
+  const key = 'dow.' + (day === 0 ? 7 : day);
+  const text = T(key);
+  return text === key ? DOW[day] : text;
+}
+
+/** A reason code in the reader's language, with the English table as the floor. */
+function reasonText(T, code) {
+  if (!code) return '';
+  const key = 'reason.' + code;
+  const text = T(key);
+  return text === key ? (REASON_TEXT[code] || code) : text;
+}
+
 function shortRange(start, end) {
-  try {
-    const fmt = (key) => new Date(key + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-    return fmt(start) + ' – ' + fmt(end);
-  } catch (error) {
-    return start + ' – ' + end;
-  }
+  return dateRange(start, end);
 }
 
 function labels(T) {
@@ -39,10 +51,7 @@ export function renderPlan(ctx) {
   wrap.append(wide, side);
 
   // date navigation
-  let longDate = date;
-  try {
-    longDate = new Date(date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-  } catch (error) { /* keep the ISO date */ }
+  const longDate = dateLong(date, T);
   wide.append(PageHeader(T('plan.title'), { kicker: longDate }));
   // The week is the picker: seven days, each one a column of its own blocks,
   // so the shape of the week is readable before a single day is opened.
@@ -51,18 +60,20 @@ export function renderPlan(ctx) {
   const weekCount = Array.from({ length: 7 }, (_, i) => (state.days[addDays(weekStart, i)] || {}).blocks || []);
   // Breaks are markers, not blocks: the week count has to match the count the
   // timeline and Home show, so they are counted the same way everywhere.
+  // One definition everywhere: every block the day holds, locked ones included,
+  // break markers excluded.
   const realBlocks = (list) => list.filter((b) => b.kind !== 'break').length;
   const weekBlocks = weekCount.reduce((sum, list) => sum + realBlocks(list), 0);
-  const week = Surface('This week', { aside: shortRange(weekStart, weekEnd) });
+  const week = Surface(T('ui.thisWeek'), { aside: shortRange(weekStart, weekEnd) });
   const grid = h('div', { class: 'week-grid' });
   for (let i = 0; i < 7; i += 1) {
     const key = addDays(weekStart, i);
     const blocks = weekCount[i];
     const col = h('button', {
       class: 'week-day', type: 'button', 'aria-current': key === date ? 'date' : undefined,
-      'aria-label': DOW[weekdayOf(key)] + ' ' + key + (blocks.length ? ', ' + blocks.length + ' blocks' : ', khaali'),
+      'aria-label': dowName(T, weekdayOf(key)) + ' ' + key + (blocks.length ? ', ' + T('plan.blocksCount', { n: blocks.length }) : ', ' + T('plan.freeDay')),
     });
-    col.append(h('span', { class: 'week-day-dow', text: DOW[weekdayOf(key)] }));
+    col.append(h('span', { class: 'week-day-dow', text: dowName(T, weekdayOf(key)) }));
     col.append(h('span', { class: 'week-day-num', text: key.slice(8) }));
     const bars = h('div', { class: 'week-day-bars' });
     if (!blocks.length) bars.append(h('span', { class: 'week-day-rest' }));
@@ -100,8 +111,10 @@ export function renderPlan(ctx) {
   }
 
   // No engine jargon on the screen: the user sees how many blocks there are.
-  const placed = (day.blocks || []).filter((b) => !b.locked && b.source !== 'lock' && b.kind !== 'break').length;
-  const timeline = Surface(T('plan.timeline'), { aside: placed ? placed + ' blocks' : '' });
+  // The header counts the rows the list actually draws: locked blocks are rows
+  // too, and a number that disagrees with the list reads as a bug.
+  const placed = (day.blocks || []).filter((b) => b.kind !== 'break').length;
+  const timeline = Surface(T('plan.timeline'), { aside: placed ? T('plan.blocksCount', { n: placed }) : '' });
   if (!day.blocks.length) {
     timeline.append(EmptyState(T('plan.empty'), Button(T('checkin.build'), () => app.setView('home'), { small: true, kind: 'primary' })));
   } else {
@@ -122,7 +135,11 @@ export function renderPlan(ctx) {
       list.append(TimelineRow(
         { ...block, startLabel: formatClock(block.start), endLabel: formatClock(block.end) },
         {
-          onMark: block.locked || block.kind === 'break' ? null : (status) => app.markBlock(block.id, status, date),
+          onMark: block.locked || block.kind === 'break' ? null : (status) => {
+            if (status !== 'done') { app.markBlock(block.id, status, date); return; }
+            app.markBlock(block.id, 'done', date, { silent: true })
+              .then(() => openDoneFlow(ctx, block, { date }));
+          },
           onStart: block.locked ? null : (b) => app.startTimer(b.id, date),
           onStop: block.locked ? null : (b) => app.stopTimer(b.id, date),
           onAddRep: block.locked ? null : (b) => app.addRep(b.id, date),
@@ -144,8 +161,8 @@ export function renderPlan(ctx) {
     const un = Surface(T('plan.unscheduled'), { aside: String(day.unplaced.length) });
     for (const item of day.unplaced) {
       const line = h('div', { class: 'stack' });
-      line.append(h('p', { text: item.label }));
-      line.append(h('p', { class: 'small muted', text: (REASON_TEXT[item.reason] || item.reason) + (item.detail ? ' (' + item.detail + ')' : '') }));
+      line.append(h('p', { text: labelFor(item.label, currentLocale()) }));
+      line.append(h('p', { class: 'small muted', text: reasonText(T, item.reason) }));
       un.append(line);
     }
     un.append(h('p', { class: 'small dim', text: T('ui.nothingCompressed') }));
@@ -217,7 +234,7 @@ export function renderPlan(ctx) {
   if (day.changes && day.changes.length) {
     const changes = Surface(T('progress.changes'));
     for (const change of day.changes) {
-      changes.append(h('p', { class: 'small muted', text: changeWords(change) }));
+      changes.append(h('p', { class: 'small muted', text: changeWords(change, state.locale) }));
     }
     side.append(changes);
   }

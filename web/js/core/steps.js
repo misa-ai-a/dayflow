@@ -30,6 +30,9 @@ export function stepsState() {
       hasSensor: state.hasSensor !== false,
       source: state.source || 'sensor',
       watching: state.watching === true,
+      // False once Android will no longer show the dialog: the page then has to
+      // send the person to the phone's settings instead of a dead button.
+      canAsk: state.canAsk !== false,
       platform: state.platform || 'android',
     };
   } catch (error) {
@@ -72,6 +75,13 @@ export function setWatching(on) {
   } catch (error) {
     return false;
   }
+}
+
+/** The phone's own app settings page, for a permission that cannot be asked again. */
+export function openAppSettings() {
+  const bridge = stepsBridge();
+  if (!bridge || typeof bridge.openAppSettings !== 'function') return false;
+  try { return bridge.openAppSettings() === true; } catch (error) { return false; }
 }
 
 export function requestStepsPermission() {

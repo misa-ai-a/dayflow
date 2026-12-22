@@ -181,7 +181,7 @@ function detailSheet(ctx, defs, index, options = {}) {
         h('span', { class: 'metric-list-date', text: labelFor(row.date) + ' ' + row.date.slice(8) }),
         h('span', { class: 'metric-list-value num', text: row.value == null ? 'koi entry nahi' : fmt(row.value, def.unit) })));
     }
-    body.append(h('p', { class: 'section-label', text: 'This week' }), list);
+    body.append(h('p', { class: 'section-label', text: T('ui.thisWeek') }), list);
   };
   paint();
   return sheet;
@@ -220,6 +220,13 @@ function goalDetail(ctx, goal) {
   paint();
 }
 
+/** A metric's name in the reader's language, with the engine's label as floor. */
+function metricName(T, def) {
+  const key = 'metric.' + def.key;
+  const text = T(key);
+  return text === key ? def.label : text;
+}
+
 export function renderProgress(ctx) {
   const { state, T } = ctx;
   const today = todayKey(ctx);
@@ -229,7 +236,7 @@ export function renderProgress(ctx) {
 
   // 1. The week at a glance. The ring and the numbers are cheap and land in the
   //    first frame; the curve follows on the next one.
-  const hero = Surface('This week', { className: 'progress-hero' });
+  const hero = Surface(T('ui.thisWeek'), { className: 'progress-hero' });
   const heroTop = h('div', { class: 'hero-row' });
   const ringHost = h('div', { class: 'hero-ring' });
   const facts = h('div', { class: 'hero-facts' });
@@ -261,7 +268,7 @@ export function renderProgress(ctx) {
       width: widthOf(chartHost),
       height: widthOf(chartHost) < 330 ? 92 : 136,
       unit: 'pct',
-      label: 'Daily completion, last 14 days',
+      label: T('progress.daily14'),
       onScrub: (row) => { heroReadout.textContent = row ? readout(overall, 100, 'pct', row) : defaultText; },
     }));
   });
@@ -287,7 +294,7 @@ export function renderProgress(ctx) {
       }
       return;
     }
-    const card = Surface('Goals');
+    const card = Surface(T('progress.goals'));
     const grid = h('div', { class: 'goal-grid' });
     for (const row of cards) {
       const button = h('button', { class: 'goal-tile', type: 'button' });
@@ -302,7 +309,7 @@ export function renderProgress(ctx) {
   }));
 
   // 3. One row per thing, tap for the range detail.
-  const each = Surface('Each thing', { subtitle: T('progress.weekShape') });
+  const each = Surface(T('progress.eachThing'), { subtitle: T('progress.weekShape') });
   const eachBody = h('div', { class: 'metric-list-body' });
   each.append(eachBody);
   eachBody.append(skeleton(3));
@@ -323,7 +330,7 @@ export function renderProgress(ctx) {
       const row = h('button', { class: 'metric-row', type: 'button' });
       row.append(
         h('div', { class: 'metric-row-main' },
-          h('strong', { class: 'metric-row-name', text: def.label }),
+          h('strong', { class: 'metric-row-name', text: metricName(T, def) }),
           h('span', { class: 'metric-row-value num', text: summary.today == null ? T('ui.notLogged') : fmt(summary.today, def.unit) + (summary.target ? ' / ' + fmt(summary.target, def.unit) : '') }),
           h('span', { class: 'metric-row-streak', text: summary.target == null && !summary.today
             ? T('progress.noPlanToday')
@@ -335,7 +342,7 @@ export function renderProgress(ctx) {
   }));
 
   // 4. Study time by subject, stacked per day.
-  const study = Surface('Study by subject');
+  const study = Surface(T('progress.bySubject'));
   const studyBody = h('div', { class: 'chart-host' });
   study.append(studyBody);
   studyBody.append(skeleton(2));
@@ -348,7 +355,7 @@ export function renderProgress(ctx) {
     }
     const chartHost = h('div', { class: 'chart-host' });
     studyBody.replaceChildren(chartHost);
-    chartHost.append(StackedBars({ dates: subjects.dates, stacks: subjects.stacks, width: widthOf(chartHost), height: 118, label: 'Study minutes by subject' }));
+    chartHost.append(StackedBars({ dates: subjects.dates, stacks: subjects.stacks, width: widthOf(chartHost), height: 118, label: T('progress.studyMinutes') }));
     const legend = h('div', { class: 'legend' });
     for (const stack of subjects.stacks) {
       legend.append(h('span', { class: 'legend-item' },
@@ -386,7 +393,7 @@ export function renderProgress(ctx) {
 
   // 6. Screen time: only when the device actually reports it.
   const screenTracked = state.prefs && state.prefs.tracking && state.prefs.tracking.screen;
-  const screen = Surface('Screen time');
+  const screen = Surface(T('progress.screenTime'));
   screen.append(h('p', { class: 'small dim', text: screenTracked ? T('progress.screenNoApp') : T('progress.screenOff') }));
   page.append(screen);
 

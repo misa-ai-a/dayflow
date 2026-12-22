@@ -9,6 +9,9 @@ import { planDay, RULE_VERSION, REASON_TEXT } from './core/rules.js';
 import { buildStudentDay, revisionsDueOn, capacityReport } from './core/student.js';
 import { examsFromProfile } from './core/examplan.js';
 import { rampState, studyPlanFor } from './core/ramp.js';
+import { durationFor } from './core/timing.js';
+import { labelFor } from './core/i18n.js';
+import { iconState, setIcon } from './core/icon.js';
 import { inferType, kindForType } from './core/tasktype.js';
 import { learnProposals, proposalQuestion, changedThisWeek, weekKey, alreadyAnswered } from './core/learn.js';
 import { nextAsk, askBudget, recordAnswer, askQuestion } from './core/asks.js';
@@ -189,9 +192,11 @@ export function createApp(env) {
    * had anything in it, so a gap is noticed without being turned into a lecture.
    */
   function daysAway(today = state.today) {
+    // A gap is measured from the last day that had a plan, not from the last
+    // tick: someone who planned every day and ticked nothing was not away.
     const dates = Object.keys(state.days || {}).filter((d) => {
       const day = state.days[d];
-      return day && Array.isArray(day.blocks) && day.blocks.some((b) => b.status === 'done');
+      return d < today && day && Array.isArray(day.blocks) && day.blocks.some((b) => b.kind !== 'break');
     }).sort();
     const last = dates[dates.length - 1];
     if (!last) return 0;
@@ -561,6 +566,11 @@ export function createApp(env) {
       { label: 'Reading', kind: 'optional' },
       { label: 'Walk or stretch', kind: 'movement' },
     ];
+    if (list.includes('fitness') && !list.includes('student')) return [
+      { label: 'Walk', kind: 'movement' },
+      { label: 'Stretch', kind: 'movement' },
+      { label: 'Mobility', kind: 'movement' },
+    ];
     return [
       { label: 'Practice', kind: 'practice' },
       { label: 'Reading', kind: 'optional' },
@@ -792,9 +802,9 @@ export function createApp(env) {
     // result, so no toast lands on top of it.
     if (!options.silent) {
       if (built.overflow) {
-        toast(capacityReport(Number(input.classes), (parseClock(input.until || state.profile.bed) - parseClock(input.from || state.profile.wake) + 1440) % 1440).message || T('plan.unscheduled'), { kind: 'warn' });
+        toast(capacityReport(Number(input.classes), (parseClock(input.until || state.profile.bed) - parseClock(input.from || state.profile.wake) + 1440) % 1440).message || T('toast.notFit', { n: result.unplaced.length }), { kind: 'warn' });
       } else if (result.unplaced.length) {
-        toast(T('plan.unscheduled') + ': ' + result.unplaced.length, { kind: 'warn' });
+        toast(result.unplaced.length === 1 ? T('toast.notFitOne') : T('toast.notFit', { n: result.unplaced.length }), { kind: 'warn' });
       } else {
         toast(T('checkin.saved'));
       }
@@ -845,6 +855,9 @@ export function createApp(env) {
       block.status = status;
       block.completedAt = status === 'unknown' ? null : now.toISOString();
       block.occurredAt = Number.isInteger(block.start) ? isoAt(date, block.start) : null;
+      // The tick itself is evidence: when it landed. A duration is only claimed
+      // once the person says when it really started and ended.
+      if (status === 'done') block.tickedAt = now.toISOString();
     }, { undoLabel: status });
     const day = currentDay(date);
     const block = day.blocks.find((b) => b.id === blockId);
@@ -867,7 +880,7 @@ export function createApp(env) {
     // A tick is one tap away from being wrong. The undo stays on screen for a
     // few seconds, and it takes back the mark, not the block.
     if (options.silent !== true) {
-      const label = event.label || '';
+      const label = labelFor(event.label || '', state.locale);
       const line = status === 'done'
         ? T('plan.markedDone', { label })
         : status === 'skipped' ? T('plan.markedSkipped', { label }) : T('plan.markedPartial', { label });
@@ -876,10 +889,33 @@ export function createApp(env) {
     return event;
   }
 
+  /**
+   * The real window a block happened in. This is the only writer of
+   * actualMinutes, so a duration is either given by the person or absent.
+   */
+  async function setBlockTiming(blockId, window = {}, date = state.selectedDate) {
+    const day = state.days[date];
+    const block = day && day.blocks.find((b) => b.id === blockId);
+    if (!block) return null;
+    const start = Number.isInteger(window.start) ? window.start : null;
+    const end = Number.isInteger(window.end) ? window.end : null;
+    const minutes = start != null && end != null ? durationFor(start, end) : null;
+    await updateDay(date, (draft) => {
+      const target = draft.blocks.find((b) => b.id === blockId);
+      if (!target) return;
+      if (start != null) target.actualStart = start;
+      if (end != null) target.actualEnd = end;
+      target.actualMinutes = minutes;
+      target.actualSource = window.source || 'asked';
+    }, { undo: false });
+    emit();
+    return minutes;
+  }
+
   async function addBlock(label, minutes, date = state.selectedDate, type = null) {
-    if (!label || !label.trim()) throw new Error('Give the task a name');
+    if (!label || !label.trim()) throw new Error(T('plan.needName'));
     const value = Number(minutes);
-    if (!Number.isFinite(value) || value < 5 || value > 480) throw new Error('Minutes must be between 5 and 480');
+    if (!Number.isFinite(value) || value < 5 || value > 480) throw new Error(T('plan.needMinutes'));
     const day = currentDay(date);
     const lastEnd = day.blocks.reduce((max, b) => (Number.isInteger(b.end) ? Math.max(max, b.end) : max), parseClock(state.profile.wake));
     const start = Math.min(1440 - value, Math.max(parseClock(state.profile.wake), lastEnd));
@@ -1592,6 +1628,9 @@ export function createApp(env) {
     saveDraft,
     loadDraft,
     clearDraft,
+    setBlockTiming,
+    iconState,
+    setIcon,
     setMode: (type, until) => {
       state.mode = { type, until: until || null, setAt: clock().toISOString() };
       if (type !== 'normal') toast(T('home.modeLabel') + ': ' + type + (until ? ' (' + until + ')' : ''));

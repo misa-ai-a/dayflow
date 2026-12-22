@@ -2,12 +2,14 @@
 import { h } from './dom.js';
 import { examCountdowns, examsFromProfile } from '../core/examplan.js';
 import { Surface, PageHeader, Button, Chip, Meter, Alert, ProgressRing, TimeField, NumberField, SelectField, TextField, EmptyState, TimelineRow, Sheet, RowMenu } from './components.js';
-import { formatClock, minutesOfDay, humanDuration, addDays, parseClock, planTarget } from '../core/time.js';
+import { formatClock, minutesOfDay, humanDuration, addDays, parseClock, planTarget, dateLong } from '../core/time.js';
 import { flowFrame, flowHead, flowQuestion, flowStep, flowChips } from './flow.js';
 import { REASON_TEXT } from '../core/rules.js';
 import { icon } from './icons.js';
 import { homeOrder, primaryGoal } from '../core/intent.js';
 import { movementFor } from '../core/metrics.js';
+import { openDoneFlow } from './doneflow.js';
+import { labelFor } from '../core/i18n.js';
 
 const drafts = new Map();
 
@@ -68,10 +70,7 @@ export function renderHome(ctx) {
   const next = app.nextAction(date);
 
   // Screen header: date on top, the word for the day as the title.
-  let longDate = date;
-  try {
-    longDate = new Date(date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-  } catch (error) { /* keep the ISO date */ }
+  const longDate = dateLong(date, T);
   colWide.append(PageHeader(T('common.today'), {
     kicker: longDate,
     aside: state.mode.type && state.mode.type !== 'normal' ? state.mode.type : '',
@@ -141,7 +140,7 @@ export function renderHome(ctx) {
   const hero = Surface('', { className: 'hero' });
   hero.append(h('p', { class: 'eyebrow', text: T('home.next') }));
   if (next) {
-    hero.append(h('h1', { class: 'hero-title', text: next.label }));
+    hero.append(h('h1', { class: 'hero-title', text: labelFor(next.label, state.locale) }));
     const when = Number.isInteger(next.start) ? formatClock(next.start) + ' – ' + formatClock(next.end) : T('common.unknown');
     hero.append(h('p', { class: 'hero-time', text: when + ' · ' + humanDuration(next.end - next.start) }));
     if (next.timer && next.timer.startedAt) {
@@ -209,8 +208,9 @@ export function renderHome(ctx) {
     checkin.append(h('p', { class: 'muted', text: line }));
     if (day.input.punctuality) {
       const status = day.input.punctuality.status;
-      const label = status === 'early' ? 'Early' : status === 'late' ? 'Late' : 'On time';
-      checkin.append(h('p', { class: 'small dim', text: label + ' vs your ' + state.profile.wake + ' target (' + day.input.punctuality.deltaMinutes + ' min)' }));
+      const vars = { time: state.profile.wake, min: Math.abs(day.input.punctuality.deltaMinutes) };
+      const key = status === 'early' ? 'home.early' : status === 'late' ? 'home.late' : 'home.onTime';
+      checkin.append(h('p', { class: 'small dim', text: T(key, vars) }));
     }
     // The plan moved because the day did: say so once, plainly.
     const note = day.reanchor || state.reanchorNote;
@@ -222,19 +222,26 @@ export function renderHome(ctx) {
     checkin.append(h('p', { class: 'muted', text: T('home.startHere') }));
     checkin.append(Button(T('checkin.build'), () => openCheckinSheet(ctx), { small: true, kind: 'primary' }));
   }
-  // ---- priorities -------------------------------------------------------
-  const priorities = Surface(T('home.priorities'), { aside: String(day.blocks.length) });
-  const pending = day.blocks.filter((b) => b.status !== 'done' && b.status !== 'skipped' && (!next || b.id !== next.id)).slice(0, 3);
+  // ---- the day's plan ---------------------------------------------------
+  // The card shows the day's own blocks, so the heading, the number and the
+  // rows all say the same thing. Priorities are picked in the check-in; this
+  // is the plan that came out of it.
+  const stillOpen = day.blocks.filter((b) => b.status !== 'done' && b.status !== 'skipped' && (!next || b.id !== next.id));
+  const pending = stillOpen.slice(0, 4);
+  const priorities = Surface(T('home.planTitle'), { aside: pending.length ? String(pending.length) : '' });
   if (!pending.length && askPlan) {
-    priorities.append(h('p', { class: 'muted', text: T('home.prioritiesEmpty') }));
+    priorities.append(h('p', { class: 'muted', text: T('home.planEmpty') }));
   } else if (!pending.length) {
-    priorities.append(EmptyState(T('home.prioritiesEmpty'), dayIsOver(state)
+    priorities.append(EmptyState(T('home.planEmpty'), dayIsOver(state)
       ? Button(T('checkin.buildTomorrow'), () => openCheckinSheet(ctx, { date: addDays(state.today, 1) }), { small: true, kind: 'ghost' })
       : Button(T('checkin.build'), () => openCheckinSheet(ctx), { small: true, kind: 'ghost' })));
   } else {
     const list = h('div', { class: 'timeline' });
     for (const block of pending) list.append(blockRow(ctx, block));
     priorities.append(list);
+    if (stillOpen.length > pending.length) {
+      priorities.append(h('p', { class: 'small dim', text: T('home.planMore', { n: stillOpen.length - pending.length }) }));
+    }
   }
 
   // Order under the hero comes from the first question's answers.
@@ -275,16 +282,16 @@ export function renderHome(ctx) {
       card.append(Button(T('habits.accept'), () => app.acceptWakeStep(), { small: true, kind: 'primary' }));
     } else {
       const map = {
-        'sleep-unknown': 'Held: sleep for the last three nights is unknown.',
-        'sleep-debt': 'Held: the last three nights were not adequate.',
-        'bedtime-infeasible': wake.detail || 'Held: bedtime does not leave enough sleep.',
-        'needs-consent': 'Held until you agree to try an earlier wake.',
-        'previous-step-not-held': 'Held: the previous step did not hold.',
-        'at-goal': 'At your target wake time.',
-        illness: 'Held while you are unwell.',
-        fatigue: 'Held while you are tired.',
+        'sleep-unknown': 'home.wake.sleepUnknown',
+        'sleep-debt': 'home.wake.sleepDebt',
+        'bedtime-infeasible': 'home.wake.bedtime',
+        'needs-consent': 'home.wake.needsConsent',
+        'previous-step-not-held': 'home.wake.prevNotHeld',
+        'at-goal': 'home.wake.atGoal',
+        illness: 'home.wake.illness',
+        fatigue: 'home.wake.fatigue',
       };
-      card.append(h('p', { class: 'small muted', text: map[wake.held] || ('Held: ' + wake.held) }));
+      card.append(h('p', { class: 'small muted', text: map[wake.held] ? T(map[wake.held]) : T('home.wake.prevNotHeld') }));
     }
     colSide.append(card);
   }
@@ -307,11 +314,17 @@ export function renderHome(ctx) {
 }
 
 function blockRow(ctx, block) {
-  const { app, T } = ctx;
-  return TimelineRow(
+  const { app, state, T } = ctx;
+  const row = TimelineRow(
     { ...block, startLabel: formatClock(block.start), endLabel: formatClock(block.end) },
     {
-      onMark: (status) => app.markBlock(block.id, status),
+      onMark: (status) => {
+        if (status !== 'done') { app.markBlock(block.id, status); return; }
+        // The tick lands silently; the flow asks the one thing a tick cannot
+        // say. "Abhi" is the whole thing in one tap.
+        app.markBlock(block.id, 'done', state.selectedDate, { silent: true })
+          .then(() => openDoneFlow(ctx, block, { date: state.selectedDate }));
+      },
       onStart: (b) => app.startTimer(b.id),
       onStop: (b) => app.stopTimer(b.id),
       onAddRep: (b) => app.addRep(b.id),
@@ -320,10 +333,19 @@ function blockRow(ctx, block) {
     },
     {
       done: T('home.markDone'), partial: T('home.markPartial'), skip: T('home.markSkipped'),
-      locked: T('plan.locked'), minutes: (m) => humanDuration(m), reason: (code) => REASON_TEXT[code] || code,
+      locked: T('plan.locked'), minutes: (m) => humanDuration(m), reason: (code) => reasonText(T, code),
       start: 'Start', stop: 'Stop', more: T('common.more'),
     },
   );
+  return row;
+}
+
+/** A reason code in the reader's language, with the English table as the floor. */
+function reasonText(T, code) {
+  if (!code) return '';
+  const key = 'reason.' + code;
+  const text = T(key);
+  return text === key ? (REASON_TEXT[code] || code) : text;
 }
 
 
@@ -708,9 +730,9 @@ function openWhySheet(ctx, block) {
   const { app, T } = ctx;
   const day = app.currentDay();
   const body = h('div', { class: 'stack' });
-  body.append(h('p', { text: block.label + ' · ' + formatClock(block.start) + ' – ' + formatClock(block.end) }));
+  body.append(h('p', { text: labelFor(block.label, state.locale) + ' · ' + formatClock(block.start) + ' – ' + formatClock(block.end) }));
   body.append(h('p', { class: 'muted', text: T('ui.placedBy', { v: day.ruleVersion }) + ' ' + (block.reason ? (REASON_TEXT[block.reason] || block.reason) : T('ui.reasonNext')) }));
-  if (day.unplaced.length) body.append(h('p', { class: 'small muted', text: T('ui.notScheduled', { list: day.unplaced.map((u) => u.label + ' (' + (REASON_TEXT[u.reason] || u.reason) + ')').join(', ') }) }));
+  if (day.unplaced.length) body.append(h('p', { class: 'small muted', text: T('ui.notScheduled', { list: day.unplaced.map((u) => labelFor(u.label, state.locale) + ' (' + reasonText(T, u.reason) + ')').join(', ') }) }));
   body.append(h('p', { class: 'small dim', text: T('ui.precedence') }));
   Sheet(T('home.why'), body);
 }
@@ -733,7 +755,7 @@ function openGapSheet(ctx, gaps) {
       document.querySelector('dialog.sheet')?.close();
     }, { small: true, kind: status === 'done' ? 'primary' : 'ghost' }));
   }
-  body.append(h('p', { class: 'small dim', text: 'A day-level answer never claims that every task happened. Individual rows stay as they were.' }));
+  body.append(h('p', { class: 'small dim', text: T('home.dayAnswerNote') }));
   body.append(row);
   Sheet(T('return.welcome'), body);
 }

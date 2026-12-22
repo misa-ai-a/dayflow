@@ -5,14 +5,15 @@
  */
 import { h } from './dom.js';
 import { PageHeader, Button, Meter, EmptyState, Sheet, Surface } from './components.js';
-import { t } from '../core/i18n.js';
+import { t, T } from '../core/i18n.js';
+import { dateLong, dateShort } from '../core/time.js';
 
 // The prompt is a key, never a finished sentence: the words come from the
 // string table in whatever language the app is in.
 export const JOURNAL_PROMPTS = [
-  { key: 'best', label: 'Best moment' },
-  { key: 'improve', label: 'One improvement' },
-  { key: 'tomorrow', label: 'Tomorrow' },
+  { key: 'best', label: 'best' },
+  { key: 'improve', label: 'improve' },
+  { key: 'tomorrow', label: 'tomorrow' },
 ];
 
 export function promptText(key, field, T) {
@@ -40,7 +41,7 @@ const STEPS = JOURNAL_PROMPTS.length + 1; // mood, then the three prompts
 
 function longDate(date) {
   try {
-    return new Date(date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+    return dateLong(date, T);
   } catch (error) {
     return date;
   }
@@ -48,7 +49,7 @@ function longDate(date) {
 
 function shortDate(date) {
   try {
-    return new Date(date + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    return dateShort(date);
   } catch (error) {
     return date;
   }
@@ -56,7 +57,7 @@ function shortDate(date) {
 
 function weekdayOf(date) {
   try {
-    return new Date(date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' });
+    return dateLong(date, T).split(',')[0];
   } catch (error) {
     return '';
   }
@@ -139,7 +140,7 @@ function renderWrite(ctx, view, repaint, onExit, onSaved) {
   };
 
   if (view.step === 0) {
-    body.append(h('p', { class: 'journal-eyebrow', text: 'How it felt' }));
+    body.append(h('p', { class: 'journal-eyebrow', text: T('journal.howItFelt') }));
     body.append(h('h1', { class: 'journal-q', text: T('ui.firstMood') }));
     const moods = h('div', { class: 'journal-moods' });
     for (const symbol of JOURNAL_MOODS) {
@@ -238,7 +239,7 @@ function renderRead(ctx, options) {
   }
   surface.append(todayBlock);
 
-  surface.append(h('div', { class: 'surface-head journal-history-head' }, h('h2', { class: 'surface-title', text: 'Earlier entries' }), h('span', { class: 'surface-aside', text: history.length ? String(history.length) : '' })));
+  surface.append(h('div', { class: 'surface-head journal-history-head' }, h('h2', { class: 'surface-title', text: T('journal.earlier') }), h('span', { class: 'surface-aside', text: history.length ? String(history.length) : '' })));
   if (!history.length) {
     surface.append(EmptyState(T('journal.empty')));
   } else {

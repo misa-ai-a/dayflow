@@ -8,14 +8,14 @@
  */
 
 export const TASK_TYPES = Object.freeze([
-  { key: 'practice', label: 'Practice', enLabel: 'Practice', kind: 'practice', study: true },
-  { key: 'revision', label: 'Revision', enLabel: 'Revision', kind: 'revision', study: true },
+  { key: 'practice', label: 'Abhyas', enLabel: 'Practice', kind: 'practice', study: true },
+  { key: 'revision', label: 'Dohrana', enLabel: 'Revision', kind: 'revision', study: true },
   { key: 'study', label: 'Padhna', enLabel: 'Study', kind: 'study', study: true },
   { key: 'exercise', label: 'Exercise', enLabel: 'Exercise', kind: 'movement', study: false },
   { key: 'work', label: 'Kaam', enLabel: 'Work', kind: 'focus', study: false },
   { key: 'chore', label: 'Ghar ka kaam', enLabel: 'Chores', kind: 'essential', study: false },
   { key: 'creative', label: 'Creative', enLabel: 'Creative', kind: 'focus', study: false },
-  { key: 'rest', label: 'Rest', enLabel: 'Rest', kind: 'rest', study: false },
+  { key: 'rest', label: 'Aaram', enLabel: 'Rest', kind: 'rest', study: false },
 ]);
 
 export const DEFAULT_TYPE = 'work';
@@ -53,7 +53,7 @@ export function isStudyType(key) {
 
 export function typeLabel(key, locale) {
   const meta = typeMeta(key);
-  return locale === 'hi' ? meta.label : meta.enLabel;
+  return (locale === 'hi-Latn' || locale === 'hi') ? meta.label : meta.enLabel;
 }
 
 /**

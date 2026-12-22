@@ -580,7 +580,7 @@ dialog.sheet::backdrop { background: rgba(4, 6, 9, 0.55); backdrop-filter: blur(
 .toast {
   /* Under the status bar, never over a row: the view makes room for it while
      it is open (body.has-toast), so no line of content is ever hidden. */
-  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 76px); top: auto; z-index: 50;
+  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + var(--tabbar-h, 76px) + 18px); top: auto; z-index: 50;
   display: flex; align-items: center; gap: var(--space-2);
   max-width: min(380px, calc(100vw - 48px));
   padding: 6px 6px 6px var(--space-4);
@@ -1977,3 +1977,17 @@ dialog.sheet.flow-screen .ob-actions .btn-primary { flex: 0 1 auto; min-width: 5
 
 /* a long answer wraps inside its row instead of being cut */
 .field-value-wrap { white-space: normal; text-align: right; line-height: 1.35; max-width: 62%; }
+
+/* App icon picker: the artwork itself is the control, nothing to read. */
+.icon-grid { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.icon-card {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: var(--space-3) var(--space-4); min-width: 84px;
+  border: 1px solid var(--line); border-radius: var(--radius-2);
+  background: var(--surface); color: var(--text); font: inherit; cursor: pointer;
+}
+.icon-card.is-active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.icon-art { display: block; width: 44px; height: 44px; border-radius: 12px; overflow: hidden; }
+.icon-art svg { display: block; }
+.icon-name { font-size: var(--fs-1); }
+.icon-now { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); }
