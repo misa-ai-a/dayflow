@@ -1,5 +1,5 @@
 /**
- * DAYFLOW scheduling engine - pure, deterministic, clock-injected.
+ * Planora scheduling engine - pure, deterministic, clock-injected.
  *
  * Contract (docs/RULES.md):
  *   input  -> now, zone, date, profile version, mode + expiry, confirmed sleep,
@@ -32,6 +32,7 @@ export const REASON = Object.freeze({
   MICRO_FIT: 'MICRO_FIT',
   LOW_ENERGY: 'LOW_ENERGY',
   GAP_FILL: 'GAP_FILL',
+  GAP_FILL_TRAVEL: 'GAP_FILL_TRAVEL',
   NO_WINDOW: 'NO_WINDOW',
   USER_EDIT: 'USER_EDIT',
 });
@@ -427,15 +428,18 @@ export function planDay(input) {
 
   for (const task of active) {
     if (recoveryMode && !ESSENTIAL_ON_RECOVERY.has(task.kind)) {
-      unplaced.push({ id: task.id, label: task.label, reason: REASON.RECOVERY, detail: 'mode:' + mode });
+      // The minutes travel with the pause: "3 things paused" without a size
+      // reads like nothing was lost, and the day's total has to say what it
+      // would have held.
+      unplaced.push({ id: task.id, label: task.label, reason: REASON.RECOVERY, detail: 'mode:' + mode, needsMinutes: task.minutes });
       continue;
     }
-    if (offMode && !ESSENTIAL_ON_OFF.has(task.kind) && task.kind !== 'optional') {
-      unplaced.push({ id: task.id, label: task.label, reason: REASON.RECOVERY, detail: 'mode:off' });
+    if (offMode && !ESSENTIAL_ON_OFF.has(task.kind)) {
+      unplaced.push({ id: task.id, label: task.label, reason: REASON.RECOVERY, detail: 'mode:off', needsMinutes: task.minutes });
       continue;
     }
     if (mode === 'travel' && !task.portable && task.kind !== 'meal' && task.kind !== 'wind-down') {
-      unplaced.push({ id: task.id, label: task.label, reason: REASON.PORTABLE_ONLY, detail: 'mode:travel' });
+      unplaced.push({ id: task.id, label: task.label, reason: REASON.PORTABLE_ONLY, detail: 'mode:travel', needsMinutes: task.minutes });
       continue;
     }
     const missingDep = task.deps.find((dep) => !placedIds.has(dep));
@@ -538,7 +542,10 @@ export function planDay(input) {
   // Whatever the role calls useful - a practice set, reading, a walk, the work
   // itself - goes into a hole this size, until no hole is longer than two hours.
   const fillers = Array.isArray(input.fillers) ? input.fillers.filter((f) => f && f.label) : [];
-  if (fillers.length) {
+  // A day off is a day off: filling it with practice and revision is the same
+  // as not having the mode at all. The gaps stay, and the plan says they are
+  // the person's own time.
+  if (fillers.length && !offMode && !recoveryMode) {
     let fillerIndex = 0;
     let guard = 0;
     while (guard < 24) {
@@ -581,7 +588,7 @@ export function planDay(input) {
         endLabel: formatClock(start + Math.min(length, available)),
         tier: TIER.OPTIONAL,
         locked: false,
-        reason: REASON.GAP_FILL,
+        reason: mode === 'travel' ? REASON.GAP_FILL_TRAVEL : REASON.GAP_FILL,
         date: dateKey,
         filled: true,
       };
@@ -611,6 +618,50 @@ export function planDay(input) {
   };
 }
 
+/**
+ * Where a task the person typed themselves can actually go.
+ *
+ * The day decides the length, not the number typed into the box: a free window
+ * shorter than asked means the task runs for the window (never under a quarter
+ * hour), and a window that would leave a sliver behind means the task takes the
+ * whole window instead. Nothing is ever placed past bedtime or over another
+ * block, which is what a raw "start at the end of the day" rule used to do.
+ *
+ * @param {{busy:Array<{start:number,end:number}>, minutes:number, from?:number, until?:number}} input
+ * @returns {{start:number,end:number,minutes:number,asked:number,changed:null|'shrunk'|'grown'}|null}
+ */
+export function fitManual(input) {
+  const minutes = clampInt(input.minutes, 1, 24 * 60, 'fitManual minutes');
+  const from = input.from == null ? 0 : clampInt(input.from, 0, MINUTES_PER_DAY, 'fitManual from');
+  let until = input.until == null ? MINUTES_PER_DAY : clampInt(input.until, 0, MINUTES_PER_DAY, 'fitManual until');
+  if (until <= from) until = MINUTES_PER_DAY;
+  const busy = (input.busy || [])
+    .filter((b) => b && Number.isFinite(b.start) && Number.isFinite(b.end) && b.end > b.start)
+    .map((b) => ({ start: Math.max(0, b.start), end: Math.min(until, b.end) }))
+    .filter((b) => b.end > b.start);
+  const windows = subtractIntervals([{ start: from, end: until }], busy);
+  const longest = windows.reduce((max, w) => Math.max(max, w.end - w.start), 0);
+  if (longest < Math.min(MIN_BLOCK, minutes)) return null;
+  // The first window that holds the whole task wins: an asked length is kept
+  // when the day can hold it.
+  for (const w of windows) {
+    if (w.end - w.start >= minutes) {
+      const sliver = (w.end - w.start) - minutes;
+      // A leftover smaller than a real block is dead time, so the task takes
+      // the window instead of leaving fifteen minutes nobody can use.
+      if (sliver > 0 && sliver < MIN_BLOCK && w.end - w.start <= MAX_BLOCK) {
+        return { start: w.start, end: w.end, minutes: w.end - w.start, asked: minutes, changed: 'grown' };
+      }
+      return { start: w.start, end: w.start + minutes, minutes, asked: minutes, changed: null };
+    }
+  }
+  // Nothing holds it whole: the longest window is the answer, shortened to fit.
+  const best = windows.slice().sort((a, b) => (b.end - b.start) - (a.end - a.start) || a.start - b.start)[0];
+  const given = Math.min(best.end - best.start, MAX_BLOCK);
+  if (given < MIN_BLOCK) return null;
+  return { start: best.start, end: best.start + given, minutes: given, asked: minutes, changed: 'shrunk' };
+}
+
 /** Human sentence for a reason code (English keys; the UI localises them). */
 export const REASON_TEXT = Object.freeze({
   SLEEP_HOLD: 'Held for sleep - the plan never borrows from rest.',
@@ -621,6 +672,7 @@ export const REASON_TEXT = Object.freeze({
   MICRO_FIT: 'Shortened to the smallest useful version.',
   LOW_ENERGY: 'Not today - low energy day.',
   GAP_FILL: 'Added to fill a long empty stretch.',
+  GAP_FILL_TRAVEL: 'Travel-sized block - it fits on a phone.',
   NO_WINDOW: 'No window is long enough today.',
   USER_EDIT: 'You changed this yourself.',
   SKIP_MOVED: 'You skipped it earlier, so it came back shorter.',

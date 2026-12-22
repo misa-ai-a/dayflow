@@ -5,7 +5,7 @@
 import {
   dayKey, minutesOfDay, parseClock, formatClock, addDays, daysBetween, isDayKey, fromDayKey, humanDuration,
 } from './core/time.js';
-import { planDay, RULE_VERSION, REASON_TEXT } from './core/rules.js';
+import { planDay, RULE_VERSION, REASON_TEXT, fitManual } from './core/rules.js';
 import { buildStudentDay, revisionsDueOn, capacityReport } from './core/student.js';
 import { examsFromProfile } from './core/examplan.js';
 import { rampState, studyPlanFor } from './core/ramp.js';
@@ -425,6 +425,9 @@ export function createApp(env) {
       profile: state.profile,
       prefs: state.prefs,
       mode,
+      // The stage reads the days that actually have a plan, so a return after a
+      // gap is detected from evidence, not from a counter.
+      days: state.days,
     });
     if (!ask) return null;
     return { ...ask, question: askQuestion(ask, state.locale) };
@@ -552,8 +555,15 @@ export function createApp(env) {
    * What fills a long empty stretch for this role. A student practices, a job
    * has work to do, a home has its own work, and anyone can read or walk.
    */
-  function fillersFor(roles) {
+  function fillersFor(roles, mode) {
     const list = Array.isArray(roles) ? roles : [];
+    // On a travel day the fill of a long stretch has to be something that works
+    // in a seat: reading, a recall pass, a walk at a stop.
+    if (mode === 'travel') return [
+      { label: 'Reading', kind: 'optional' },
+      { label: 'Recall', kind: 'recall' },
+      { label: 'Walk', kind: 'movement' },
+    ];
     if (list.includes('student')) return [
       { label: 'Practice', kind: 'practice' },
       { label: 'Reading', kind: 'optional' },
@@ -600,7 +610,7 @@ export function createApp(env) {
       exams: examsFromProfile(state.profile),
       coaching: (state.profile.goalDetail || {}).coaching || null,
       habits: habitBlocks(),
-      fillers: fillersFor(state.profile.roles || []),
+      fillers: fillersFor(state.profile.roles || [], state.mode.type),
     });
     const bed = input.bed || (state.profile.goalDetail && state.profile.goalDetail.sleepTarget) || state.profile.bed;
     return {
@@ -643,7 +653,7 @@ export function createApp(env) {
       locks,
       completed,
       // Long empty stretches get the role's own useful work, not a blank row.
-      fillers: fillersFor(state.profile.roles || []),
+      fillers: fillersFor(state.profile.roles || [], state.mode.type),
       // What is already done today is not planned again: a walk that happened
       // at seven does not reappear at noon.
       tasks: filterByEffort(built.tasks, effort)
@@ -1011,8 +1021,18 @@ export function createApp(env) {
     const value = Number(minutes);
     if (!Number.isFinite(value) || value < 5 || value > 480) throw new Error(T('plan.needMinutes'));
     const day = currentDay(date);
-    const lastEnd = day.blocks.reduce((max, b) => (Number.isInteger(b.end) ? Math.max(max, b.end) : max), parseClock(state.profile.wake));
-    const start = Math.min(1440 - value, Math.max(parseClock(state.profile.wake), lastEnd));
+    // The day decides where it goes and how long it runs: a task dropped at the
+    // end of the last block used to land past bedtime or on top of nothing in
+    // particular. It now takes the first window that fits, shrinks to a window
+    // that is too short, and grows into a window that would leave a sliver.
+    const wake = parseClock(state.profile.wake || '07:00');
+    const bed = parseClock(state.profile.bed || '22:00');
+    const nowMinutes = date === state.today ? Math.max(0, minutesOfDay(clock())) : wake;
+    const busy = day.blocks
+      .filter((b) => Number.isInteger(b.start) && Number.isInteger(b.end) && b.kind !== 'break')
+      .map((b) => ({ start: b.start, end: b.end }));
+    const fit = fitManual({ busy, minutes: value, from: Math.max(wake, nowMinutes), until: bed });
+    if (!fit) throw new Error(T('plan.noRoom', { minutes: value }));
     await updateDay(date, (draft) => {
       const taskType = type || inferType(label);
       draft.blocks.push({
@@ -1020,16 +1040,19 @@ export function createApp(env) {
         label: label.trim(),
         type: taskType,
         kind: kindForType(taskType),
-        start,
-        end: start + value,
-        minutes: value,
+        start: fit.start,
+        end: fit.end,
+        minutes: fit.minutes,
         status: 'unknown',
         source: 'manual',
         locked: false,
+        autoFit: fit.changed ? { asked: fit.asked, changed: fit.changed } : null,
       });
       draft.blocks.sort((a, b) => a.start - b.start);
     }, { undoLabel: 'add' });
-    toast(T('common.saved'));
+    if (fit.changed === 'shrunk') toast(T('plan.fitShrunk', { asked: value, given: fit.minutes, time: formatClock(fit.start) }));
+    else if (fit.changed === 'grown') toast(T('plan.fitGrown', { asked: value, given: fit.minutes, time: formatClock(fit.start) }));
+    else toast(T('plan.fitKept', { minutes: fit.minutes, time: formatClock(fit.start) }));
   }
 
   async function moveBlock(blockId, newStart, date = state.selectedDate) {
@@ -1086,7 +1109,7 @@ export function createApp(env) {
     // A running block is shown in the notification shade, and a foreground
     // service is what keeps the phone from clearing the app mid-block.
     const block = currentDay(date).blocks.find((b) => b.id === blockId);
-    const bridge = typeof window !== 'undefined' ? window.DayflowSteps : null;
+    const bridge = typeof window !== 'undefined' ? window.PlanoraSteps : null;
     if (block && bridge && typeof bridge.startBlock === 'function') {
       try {
         const endsAt = Number.isInteger(block.end) ? new Date(date + 'T00:00:00').getTime() + block.end * 60000 : 0;
@@ -1100,7 +1123,7 @@ export function createApp(env) {
     const day = currentDay(date);
     const block = day.blocks.find((b) => b.id === blockId);
     if (!block || !block.timer) return null;
-    const bridge = typeof window !== 'undefined' ? window.DayflowSteps : null;
+    const bridge = typeof window !== 'undefined' ? window.PlanoraSteps : null;
     if (bridge && typeof bridge.stopBlock === 'function') {
       try { bridge.stopBlock(); } catch (error) { /* nothing to clear */ }
     }
@@ -1407,6 +1430,58 @@ export function createApp(env) {
 
   async function pauseHabit(habitId, paused) {
     state.habits = state.habits.map((h) => (h.id === habitId ? { ...h, pausedAt: paused ? new Date().toISOString() : null } : h));
+    await store.putHabits(state.habits);
+    emit();
+  }
+
+  /**
+   * Change a habit that already exists. The name, the unit, the target and the
+   * minimum are the person's own words about their own act, so they stay
+   * editable; the step ladder and its history are left alone.
+   */
+  async function updateHabit(habitId, patch = {}) {
+    const habit = state.habits.find((h) => h.id === habitId);
+    if (!habit) return null;
+    const next = { ...habit };
+    if (patch.label != null) {
+      const label = String(patch.label).trim();
+      if (!label) throw new Error(T('habits.needName'));
+      next.label = label;
+      next.name = label;
+    }
+    if (patch.unit != null) next.unit = String(patch.unit).trim();
+    if (patch.target != null) {
+      const target = Number(patch.target);
+      if (!Number.isFinite(target) || target <= 0) throw new Error(T('habits.needTarget'));
+      next.target = target;
+      next.baseTarget = target;
+    }
+    if (patch.minViable != null) {
+      const min = Number(patch.minViable);
+      next.minViable = Number.isFinite(min) && min > 0 ? min : null;
+    }
+    state.habits = state.habits.map((h) => (h.id === habitId ? next : h));
+    await store.putHabits(state.habits);
+    emit();
+    return next;
+  }
+
+  /** Take a habit off the list for good, with everything logged against it. */
+  async function deleteHabit(habitId) {
+    const habit = state.habits.find((h) => h.id === habitId);
+    if (!habit) return null;
+    state.habits = state.habits.filter((h) => h.id !== habitId);
+    state.events = state.events.filter((event) => event.habitId !== habitId);
+    await store.putHabits(state.habits);
+    await store.putEvents(state.events);
+    toast(T('habits.deleted'));
+    emit();
+    return habit;
+  }
+
+  /** Bring an archived habit back onto the list. */
+  async function restoreHabit(habitId) {
+    state.habits = state.habits.map((h) => (h.id === habitId ? { ...h, archivedAt: null, pausedAt: null } : h));
     await store.putHabits(state.habits);
     emit();
   }
@@ -1777,6 +1852,9 @@ export function createApp(env) {
     acceptHabitDecision,
     addHabit,
     pauseHabit,
+    updateHabit,
+    deleteHabit,
+    restoreHabit,
     archiveHabit,
     addGoal,
     setGoalWeight,
@@ -1808,7 +1886,6 @@ export function createApp(env) {
     setIcon,
     setMode: (type, until) => {
       state.mode = { type, until: until || null, setAt: clock().toISOString() };
-      if (type !== 'normal') toast(T('home.modeLabel') + ': ' + type + (until ? ' (' + until + ')' : ''));
       emit();
     },
     setPeriod: (key) => { state.progressPeriod = key; emit(); },

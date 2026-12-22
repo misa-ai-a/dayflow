@@ -9,5 +9,5 @@ local.properties
 *.apk
 **/build/
 .env*
-dayflow.json
+planora.json
 backups/

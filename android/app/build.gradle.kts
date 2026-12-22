@@ -14,15 +14,15 @@ val releaseKeyPassword: String? = System.getenv("DAYFLOW_KEY_PASSWORD")
 val canSignRelease: Boolean = releaseStorePath != null && File(releaseStorePath).exists()
 
 android {
-    namespace = "example.dayflow"
+    namespace = "com.planora.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "example.dayflow" // change before any distribution
+        applicationId = "com.planora.app" // change before any distribution
         minSdk = 21
         targetSdk = 35
-        versionCode = 48
-        versionName = "1.5.43"
+        versionCode = 52
+        versionName = "1.5.47"
     }
 
     signingConfigs {

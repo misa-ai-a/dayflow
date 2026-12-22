@@ -4,7 +4,7 @@
  * and unknown fields. Import is replace-or-merge, always with a rollback
  * snapshot taken first.
  */
-export const BACKUP_FORMAT = 'dayflow-backup';
+export const BACKUP_FORMAT = 'planora-backup';
 export const BACKUP_VERSION = 1;
 export const STARTER_VERSION = 'starter-v1';
 export const MAX_BYTES = 5 * 1024 * 1024;
@@ -19,7 +19,7 @@ function isPlainObject(value) {
 /** Detect the old starter export (v:1, theme, days) so it can be migrated, not rejected. */
 export function detectFormat(raw) {
   if (!isPlainObject(raw)) return 'unknown';
-  if (raw.format === BACKUP_FORMAT) return 'dayflow';
+  if (raw.format === BACKUP_FORMAT) return 'planora';
   if (raw.v === 1 && isPlainObject(raw.days)) return 'starter';
   return 'unknown';
 }
@@ -32,7 +32,7 @@ export function validateBackup(raw, options = {}) {
   const warnings = [];
   const format = detectFormat(raw);
   if (format === 'unknown') {
-    return { ok: false, format, errors: ['This file is not a DAYFLOW backup (unknown format).'], warnings, counts: {}, data: null };
+    return { ok: false, format, errors: ['This file is not a Planora backup (unknown format).'], warnings, counts: {}, data: null };
   }
   if (format === 'starter') {
     const migrated = migrateStarter(raw, warnings);
@@ -110,7 +110,7 @@ export function validateBackup(raw, options = {}) {
       if (j.fields != null && !isPlainObject(j.fields)) errors.push('Journal ' + j.date + ' fields must be an object.');
     }
   }
-  return { ok: errors.length === 0, format: 'dayflow', errors, warnings, counts, data: errors.length ? null : raw };
+  return { ok: errors.length === 0, format: 'planora', errors, warnings, counts, data: errors.length ? null : raw };
 }
 
 /**

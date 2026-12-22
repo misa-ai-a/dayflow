@@ -65,7 +65,7 @@ test('without the native bridge the app still gets settings and does not throw',
 test('with the native bridge, settings and plan are handed over', () => {
   let settings = null;
   let plan = null;
-  globalThis.window = { DayflowAlerts: {
+  globalThis.window = { PlanoraAlerts: {
     setSettings: (value) => { settings = JSON.parse(value); },
     setPlan: (value) => { plan = JSON.parse(value); },
   } };
@@ -120,7 +120,7 @@ test('plan items carry the native fields', () => {
 test('a queued button press is applied and the outbox cleared', async () => {
   const applied = [];
   let cleared = 0;
-  globalThis.window = { DayflowAlerts: {
+  globalThis.window = { PlanoraAlerts: {
     setSettings: () => {},
     pendingActions: () => JSON.stringify([
       { id: 'soon-2026-12-22-block-1', action: 'done' },
@@ -146,7 +146,7 @@ test('a queued button press is applied and the outbox cleared', async () => {
 
 test('a stale action does not stop the rest', async () => {
   let cleared = 0;
-  globalThis.window = { DayflowAlerts: {
+  globalThis.window = { PlanoraAlerts: {
     setSettings: () => {},
     pendingActions: () => JSON.stringify([
       { id: 'habit-gone', action: 'done' },

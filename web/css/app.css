@@ -1,4 +1,4 @@
-/* DAYFLOW interface.
+/* Planora interface.
    Mobile first, 4px rhythm, one accent per screen.
    Layer rule: the sky is decoration, cards are the reading layer (calm, near
    opaque), and only navigation and controls are real glass. Nothing that holds
@@ -57,6 +57,12 @@ p:last-child { margin-bottom: 0; }
 .muted { color: var(--text-muted); }
 .dim { color: var(--text-dim); }
 .small { font-size: var(--fs-2); line-height: var(--leading-snug); }
+/* A mode line under the date: one sentence, never a card. */
+.mode-line { color: var(--text-2); margin: calc(-1 * var(--space-2)) 0 var(--space-2); max-width: 46ch; }
+/* Free-time line: the duration and the times wrap onto their own lines rather
+   than being cut at 320px. */
+.gap-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+.gap-line p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .mono { font-family: var(--font-mono); font-size: var(--fs-1); }
 .stack > * + * { margin-top: var(--space-3); }
 .row-flex { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
@@ -101,7 +107,7 @@ html { scroll-padding-top: calc(64px + env(safe-area-inset-top, 0px)); }
 .brand {
   display: flex; align-items: center; gap: 8px;
   font: inherit; font-size: 12px; font-weight: var(--fw-semibold);
-  letter-spacing: var(--tracking-caps); text-transform: uppercase;
+  letter-spacing: 0.02em; text-transform: none;
   color: var(--text); background: none; border: 0; padding: 0;
   min-height: 40px; cursor: pointer;
 }
@@ -307,6 +313,11 @@ main#view {
   border-top: 1px solid var(--line);
 }
 .form-grid > .field:first-child { border-top: 0; padding-top: 0; }
+/* A sheet whose body is one stack of fields starts at the header's own line:
+   a second rule right under it reads as an empty row. */
+.sheet-body > .stack > .field:first-child,
+.sheet-body > .form-grid > .field:first-child { border-top: 0; padding-top: 0; }
+.sheet-body > .stack:first-child { gap: var(--space-2); }
 .field-label {
   font-size: var(--fs-3); color: var(--text); font-weight: var(--fw-regular);
   letter-spacing: 0; text-transform: none; line-height: 1.3;
@@ -597,7 +608,9 @@ dialog.sheet::backdrop { background: rgba(4, 6, 9, 0.55); backdrop-filter: blur(
 }
 .toast.is-open { transform: translateX(-50%) translateY(0); opacity: 1; pointer-events: auto; }
 /* the toast sits above the tab bar, so no content needs to make room for it */
-body.has-toast #view { padding-bottom: 0; }
+/* While a toast is open the view keeps a strip clear for it, so a message can
+   never sit on top of a row or a button. */
+body.has-toast #view { padding-bottom: calc(var(--tabbar-h, 76px) + 96px); }
 .toast-text { font-size: var(--fs-2); }
 
 .alert {
@@ -850,7 +863,8 @@ body.ob-focus .scroll-edge { display: none !important; }
 .btn:active, .chip:active, .seg:active, .day-pill:active, .theme-card:active { transform: scale(0.97); filter: brightness(0.93); }
 .tab svg { transition: transform 240ms var(--ease-spring); }
 .tab:active svg { transform: scale(0.88); }
-.tab[aria-selected="true"] svg { transform: translateY(-1px) scale(1.06); }
+.tab[aria-selected="true"] svg,
+.tab[aria-selected="true"] img { transform: none; }
 
 /* a waiting action reads as waiting, never as a dark blob */
 .btn:disabled { opacity: 1; cursor: default; }
@@ -1962,13 +1976,13 @@ dialog.sheet.flow-screen .ob-actions .btn-primary { flex: 0 1 auto; min-width: 5
   .record-row .row-flex .btn { flex: 0 0 auto; }
 }
 
-/* Five tabs on a 320px screen: the labels of the tabs you are not on step
-   aside, so nothing is clipped and the icon still says where you are going. */
+/* Six tabs on a 320px screen: every label stays readable. The labels shrink
+   and the selected tab takes the leftover width, so nothing clips and no tab
+   is left as a bare icon. */
 @media (max-width: 344px) {
-  .tabbar { gap: 0; padding: 4px; }
-  .tab { padding-inline: 2px; min-width: 0; }
-  .tab span { font-size: 9.5px; letter-spacing: 0; }
-  .tab[aria-selected="false"] span { display: none; }
+  .tabbar { gap: 0; padding: 3px; }
+  .tab { padding-inline: 1px; min-width: 0; gap: 3px; }
+  .tab span { font-size: 9px; letter-spacing: 0; white-space: nowrap; }
   .tab[aria-selected="true"] { flex: 1 1 auto; }
 }
 
@@ -2001,3 +2015,105 @@ dialog.sheet.flow-screen .ob-actions .btn-primary { flex: 0 1 auto; min-width: 5
 
 /* The facts behind a dead button, small and plain: not a warning, just truth. */
 .steps-debug { margin-top: var(--space-2); font-size: 11px; line-height: 1.45; color: var(--text-dim); }
+
+/* ======================================================================
+   REFERENCE VISUAL LANGUAGE - navy-purple depth, rim light, glass tiles
+   Approved 22 Dec 2026 from the icon-sheet reference: dark navy-purple
+   gradient field, translucent tiles with a lit top edge and a soft inner
+   glow, glossy highlight on controls, squircle corners, light purple and
+   cyan accents, soft drop shadows.
+
+   The layer rule still holds: a tile is glassy, but body copy always sits
+   on the near-opaque reading layer. Only chrome (bars, sheets, selected
+   controls, empty tiles) is truly translucent. Nothing here changes
+   layout, spacing, font sizes or behaviour - it is paint only.
+   ====================================================================== */
+
+:root {
+  --tile-gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0) 42%);
+  --tile-rim: 0 1px 0 rgba(255, 255, 255, 0.16) inset;
+  --tile-glow: 0 0 0 1px rgba(255, 255, 255, 0.04) inset, 0 18px 40px -26px rgba(0, 0, 0, 0.9);
+}
+
+/* ---- the field: navy-purple depth under everything ---- */
+:root[data-theme="dark"] body::before,
+:root[data-theme="system"] body::before {
+  background:
+    radial-gradient(38rem 32rem at 2% -12%, rgba(94, 214, 255, 0.22), transparent 64%),
+    radial-gradient(34rem 30rem at 108% 0%, rgba(150, 118, 255, 0.34), transparent 62%),
+    radial-gradient(40rem 34rem at 52% 110%, rgba(96, 74, 226, 0.34), transparent 68%);
+}
+
+/* ---- cards: a lit top edge, a whisper of inner glow, a soft drop ---- */
+:root[data-theme="dark"] .surface,
+:root[data-theme="system"] .surface {
+  background-image:
+    linear-gradient(180deg, rgba(164, 139, 255, 0.06), rgba(255, 255, 255, 0) 26%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 55%);
+  box-shadow: var(--tile-rim), var(--tile-glow);
+}
+/* the hero and the progress ring card carry the accent glow, nothing else does */
+:root[data-theme="dark"] .surface.hero,
+:root[data-theme="dark"] .progress-hero {
+  box-shadow: var(--tile-rim), 0 0 0 1px rgba(164, 139, 255, 0.10) inset, 0 22px 44px -30px rgba(124, 92, 255, 0.55);
+}
+
+/* ---- controls: glossy primary, rim-lit secondary, lit chips ---- */
+.btn-primary {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 52%);
+  background-color: var(--accent);
+  box-shadow: var(--tile-rim), var(--shadow-accent);
+}
+.btn:not(.btn-primary):not(.btn-ghost) {
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.10) inset;
+}
+.chip {
+  background-image: var(--tile-gloss);
+}
+.chip.is-selected {
+  box-shadow: var(--tile-rim), 0 8px 18px -12px rgba(124, 92, 255, 0.7);
+}
+
+/* ---- empty tiles: the first screen a new person sees, so it gets the glow ---- */
+.empty {
+  border-radius: var(--radius-4);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 60%);
+  box-shadow: var(--tile-rim), 0 20px 44px -30px rgba(124, 92, 255, 0.5);
+}
+
+/* ---- chrome: one more stop of rim light on the bar and the sheets ---- */
+.tabbar,
+.sheet {
+  box-shadow: var(--shadow-chrome), 0 1px 0 rgba(255, 255, 255, 0.10) inset;
+}
+
+/* ---- reference art in the tab bar and the first-run tiles ---- */
+.tab-art {
+  /* Glyph only: a 24px box, the subject centred, nothing clipped. The bar
+     carries no tile behind it, so a small screen stays clean. */
+  /* 26px box, art trimmed to its own edges, so the glyph fills the box and
+     reads at the size the label does. Same box and scale when selected. */
+  width: 26px; height: 26px; display: block; object-fit: contain; flex: none;
+  transform: none;
+  /* On a light bar the art washes out: darken it toward the label colour so
+     the glyph reads as text does, not as a pale chip. */
+  filter: brightness(0.66) saturate(1.22) contrast(1.06) drop-shadow(0 1px 1px rgba(12, 8, 32, 0.22));
+}
+:root[data-theme="dark"] .tab-art,
+:root[data-theme="system"] .tab-art { filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55)); }
+.tab[aria-selected="false"] .tab-art { opacity: 0.9; }
+/* The selected tab is the full-colour glyph; the rest are dimmed. That is the
+   whole state change: same size, same box, no chip. */
+.tab[aria-selected="true"] .tab-art {
+  opacity: 1;
+  filter: brightness(0.5) saturate(1.55) contrast(1.1) drop-shadow(0 0 6px rgba(124, 92, 255, 0.45));
+}
+:root[data-theme="dark"] .tab[aria-selected="true"] .tab-art,
+:root[data-theme="system"] .tab[aria-selected="true"] .tab-art {
+  filter: drop-shadow(0 0 6px rgba(124, 92, 255, 0.6));
+}
+/* the header leaf follows the same rule */
+.brand img { filter: brightness(0.8) saturate(1.25); }
+:root[data-theme="dark"] .brand img,
+:root[data-theme="system"] .brand img { filter: none; }
+.empty-art { width: 56px; height: 56px; display: block; border-radius: 16px; margin: 0 auto var(--space-2); filter: drop-shadow(0 10px 20px rgba(124, 92, 255, 0.35)); }

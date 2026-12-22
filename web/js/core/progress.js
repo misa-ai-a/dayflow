@@ -43,7 +43,9 @@ export function daySummary(day) {
   const all = (day && day.blocks) || [];
   // A locked block (a class, a shift) cannot be checked off, so it never sits in
   // the denominator: a day with two classes could otherwise never reach 100%.
-  const blocks = all.filter((b) => !b.locked && b.source !== 'lock');
+  // Free time is the person's own, not an outcome to answer for: it never
+  // enters a denominator, so an hour of it cannot make a day look unfinished.
+  const blocks = all.filter((b) => !b.locked && b.source !== 'lock' && b.kind !== 'free');
   const known = blocks.filter((b) => b.status === 'done' || b.status === 'partial' || b.status === 'skipped');
   const done = blocks.filter((b) => b.status === 'done').length;
   const partial = blocks.filter((b) => b.status === 'partial').length;

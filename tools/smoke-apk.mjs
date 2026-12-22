@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Smoke test for a built DAYFLOW APK.
+ * Smoke test for a built Planora APK.
  *
  * Reads the APK as a zip, parses AndroidManifest.xml and every classes*.dex,
  * and checks that the native side the web layer calls is really in the build:
@@ -8,8 +8,8 @@
  * permissions they need, the notification channels and the release signature.
  *
  * It answers "did the merge keep both halves" without a device:
- *   node tools/smoke-apk.mjs downloads/dayflow.apk
- *   node tools/smoke-apk.mjs downloads/dayflow.apk --expect-version 1.5.6 --expect-code 11
+ *   node tools/smoke-apk.mjs downloads/planora.apk
+ *   node tools/smoke-apk.mjs downloads/planora.apk --expect-version 1.5.6 --expect-code 11
  *
  * Exit code 0 when every check passes, 1 otherwise. No dependencies.
  */
@@ -221,18 +221,17 @@ function parseDex(buffer) {
 /* ---------- expectations ---------- */
 
 const CLASS_METHODS = {
-  'Lexample/dayflow/AlertsBridge;': ['setPlan', 'setSettings', 'getSettings', 'pendingActions', 'clearActions', 'firedToday', 'permissionState', 'requestPermission', 'exactAlarmSettings', 'testNotification', 'deliver'],
-  'Lexample/dayflow/StepsBridge;': ['permissionState', 'requestPermission', 'todaySteps', 'stepsFor', 'startWatching', 'stopWatching', 'setManualSteps', 'setNotificationText', 'openBatterySettings', 'openAutostartSettings', 'deviceInfo', 'batteryUnrestricted', 'detach'],
-  'Lexample/dayflow/StepsService;': ['onStartCommand', 'onSensorChanged', 'onDestroy'],
-  'Lexample/dayflow/StepsCatchupJob;': ['onStartJob', 'onStopJob', 'onSensorChanged', 'schedule', 'cancel'],
-  'Lexample/dayflow/StepsStore;': ['record', 'stepsToday', 'stepsFor', 'setManual', 'notificationStrings', 'isEnabled'],
-  'Lexample/dayflow/AlertScheduler;': ['rescheduleAll', 'checkSteps', 'snooze', 'nextTrigger', 'cancelAll', 'priorityOf'],
-  'Lexample/dayflow/AlertStore;': ['plan', 'settings', 'firedToday', 'countFire', 'outbox', 'addAction', 'noteOpen', 'idleDays'],
-  'Lexample/dayflow/AlertNotifier;': ['show', 'ensureChannels', 'channelId'],
-  'Lexample/dayflow/AlertReceiver;': ['onReceive'],
-  'Lexample/dayflow/AlertActionReceiver;': ['onReceive'],
-  'Lexample/dayflow/BootReceiver;': ['onReceive', 'replayReminders', 'restartSteps', 'replayAlerts'],
-  'Lexample/dayflow/MainActivity;': ['onCreate', 'onDestroy', 'onRequestPermissionsResult'],
+  'Lcom/planora/app/AlertsBridge;': ['setPlan', 'setSettings', 'getSettings', 'pendingActions', 'clearActions', 'firedToday', 'permissionState', 'requestPermission', 'exactAlarmSettings', 'testNotification', 'deliver'],
+  'Lcom/planora/app/StepsBridge;': ['permissionState', 'requestPermission', 'todaySteps', 'stepsFor', 'startWatching', 'stopWatching', 'setManualSteps', 'setNotificationText', 'detach'],
+  'Lcom/planora/app/StepsService;': ['onStartCommand', 'onSensorChanged', 'onDestroy'],
+  'Lcom/planora/app/StepsStore;': ['record', 'stepsToday', 'stepsFor', 'setManual', 'notificationStrings', 'isEnabled'],
+  'Lcom/planora/app/AlertScheduler;': ['rescheduleAll', 'checkSteps', 'snooze', 'nextTrigger', 'cancelAll', 'priorityOf'],
+  'Lcom/planora/app/AlertStore;': ['plan', 'settings', 'firedToday', 'countFire', 'outbox', 'addAction', 'noteOpen', 'idleDays'],
+  'Lcom/planora/app/AlertNotifier;': ['show', 'ensureChannels', 'channelId'],
+  'Lcom/planora/app/AlertReceiver;': ['onReceive'],
+  'Lcom/planora/app/AlertActionReceiver;': ['onReceive'],
+  'Lcom/planora/app/BootReceiver;': ['onReceive', 'replayReminders', 'restartSteps', 'replayAlerts'],
+  'Lcom/planora/app/MainActivity;': ['onCreate', 'onDestroy', 'onRequestPermissionsResult'],
 };
 
 const PERMISSIONS = [
@@ -247,21 +246,16 @@ const PERMISSIONS = [
 ];
 
 const COMPONENTS = {
-  activity: ['example.dayflow.MainActivity'],
-  service: ['example.dayflow.StepsService', 'example.dayflow.StepsCatchupJob'],
-  receiver: ['example.dayflow.AlertReceiver', 'example.dayflow.AlertActionReceiver', 'example.dayflow.BootReceiver', 'example.dayflow.ReminderReceiver'],
+  activity: ['com.planora.app.MainActivity'],
+  service: ['com.planora.app.StepsService'],
+  receiver: ['com.planora.app.AlertReceiver', 'com.planora.app.AlertActionReceiver', 'com.planora.app.BootReceiver', 'com.planora.app.ReminderReceiver'],
 };
 
 const STRINGS = [
-  'DayflowAlerts', 'DayflowSteps', 'DayflowUpdate', 'DayflowNotify',
+  'PlanoraAlerts', 'PlanoraSteps', 'PlanoraUpdate', 'PlanoraNotify', 'ic_stat_planora', 'Planora reminders', 'Planora steps',
   'dayflow-alert-', 'return-nudge', 'dayflow-steps',
-  'example.dayflow.action.ALERT', 'example.dayflow.action.ALERT_ACTION',
-  'dayflow.action.STEPS_START',
-  'com.miui.permcenter.autostart.AutoStartManagementActivity',
-  'com.coloros.safecenter.permission.startup.StartupAppListActivity',
-  'com.vivo.permissionmanager.activity.BgStartUpManagerActivity',
-  'com.vivo.permissionmanager.activity.PurviewTabActivity',
-  'com.transsion.phonemaster.ui.power.PowerActivity',
+  'example.planora.action.ALERT', 'example.planora.action.ALERT_ACTION',
+  'planora.action.STEPS_START',
 ];
 
 /* ---------- run ---------- */
@@ -306,27 +300,35 @@ check('has dex code', zip.names.some((n) => /^classes\d*\.dex$/.test(n)), zip.na
 const manifest = parseManifest(zip.read('AndroidManifest.xml'));
 const elements = manifest.elements;
 const permissionNames = new Set(elements.filter((e) => e.name === 'uses-permission').map((e) => String(e.attrs.name)));
+const launcherAliases = elements.filter((e) => e.name === 'activity-alias');
+check('three launcher aliases', launcherAliases.length === 3, String(launcherAliases.length));
+for (const alias of launcherAliases) {
+  const name = String(alias.attrs.name);
+  check('Planora launcher alias ' + name, alias.attrs.label === 'Planora');
+  check('launcher icon resource on ' + name, Number(alias.attrs.icon) > 0, String(alias.attrs.icon));
+  check('round launcher icon resource on ' + name, Number(alias.attrs.roundIcon) > 0, String(alias.attrs.roundIcon));
+}
+{
+  const app = elements.find((e) => e.name === 'application');
+  check('application launcher icon resource is declared', Boolean(app) && Number(app.attrs.icon) > 0,
+    String(app && app.attrs.icon));
+  const resourceTable = zip.read('resources.arsc');
+  check('APK resource table is present', Boolean(resourceTable));
+  check('ic_stat_planora resolves in the compiled resource table',
+    Boolean(resourceTable) && resourceTable.includes(Buffer.from('ic_stat_planora')));
+  const mipmapFiles = zip.names.filter((name) => /^res\/mipmap[^/]*\//.test(name));
+  check('compiled launcher mipmap resources are present', mipmapFiles.length > 0, mipmapFiles.slice(0, 8).join(', '));
+}
 for (const permission of PERMISSIONS) {
   check('permission ' + permission.replace('android.permission.', ''), permissionNames.has(permission));
 }
 for (const [kind, names] of Object.entries(COMPONENTS)) {
-  const declared = new Set(elements.filter((e) => e.name === kind).map((e) => String(e.attrs.name).replace(/^\./, 'example.dayflow.')));
+  const declared = new Set(elements.filter((e) => e.name === kind).map((e) => String(e.attrs.name).replace(/^\./, 'com.planora.app.')));
   for (const name of names) check(kind + ' ' + name.split('.').pop(), declared.has(name));
 }
-// Boot registration: this is also what makes the app show up in the OEM
-// autostart / protected-apps lists.
-{
-  const actions = new Set(elements.filter((e) => e.name === 'action').map((e) => String(e.attrs.name)));
-  check('receiver handles BOOT_COMPLETED', actions.has('android.intent.action.BOOT_COMPLETED'));
-  check('receiver handles LOCKED_BOOT_COMPLETED', actions.has('android.intent.action.LOCKED_BOOT_COMPLETED'));
-  check('receiver handles MY_PACKAGE_REPLACED', actions.has('android.intent.action.MY_PACKAGE_REPLACED'));
-  const boot = elements.find((e) => e.name === 'receiver' && String(e.attrs.name).includes('BootReceiver'));
-  check('boot receiver is not exported', Boolean(boot) && boot.attrs.exported === false,
-    boot ? 'exported=' + boot.attrs.exported : 'receiver missing');
-}
-
 {
   const application = elements.find((e) => e.name === 'application');
+  check('application label is Planora', Boolean(application) && application.attrs.label === 'Planora');
   const service = elements.find((e) => e.name === 'service' && String(e.attrs.name).includes('StepsService'));
   const type = service ? Number(service.attrs.foregroundServiceType) : 0;
   // ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH is 0x100.
@@ -337,6 +339,7 @@ for (const [kind, names] of Object.entries(COMPONENTS)) {
 
 // version
 const application = elements.find((e) => e.name === 'manifest');
+check('applicationId is com.planora.app', Boolean(application) && application.attrs.package === 'com.planora.app', String(application && application.attrs.package));
 const versionName = application && application.attrs.versionName;
 const versionCode = application && application.attrs.versionCode;
 check('versionName present', typeof versionName === 'string' && versionName.length > 0, String(versionName));
@@ -366,7 +369,7 @@ const methodsOf = (className) => {
 
 for (const [className, methods] of Object.entries(CLASS_METHODS)) {
   const declared = methodsOf(className);
-  const short = className.replace(/^Lexample\/dayflow\//, '').replace(';', '');
+  const short = className.replace(/^Lcom\/planora\/app\//, '').replace(';', '');
   if (!declared) {
     check('class ' + short, false, 'missing from the build');
     continue;

@@ -254,12 +254,23 @@ export function renderProgress(ctx) {
     const completion = shown.length ? Math.round(shown.reduce((sum, r) => sum + r.value, 0) / shown.length) : null;
     const week = overall.slice(-7).filter((r) => r.value != null);
     const hitDays = week.filter((r) => r.value != null && r.value >= 100).length;
+    // A week with nothing in it gets one calm line, not a 0% ring, an empty
+    // chart and a gesture hint: there is nothing to read yet.
+    if (completion == null) {
+      ringHost.replaceChildren();
+      facts.replaceChildren(
+        h('strong', { class: 'hero-figure', text: T('progress.buildPlanFirst') }),
+        h('span', { class: 'hero-sub', text: T('progress.emptyNote') }));
+      chartHost.replaceChildren();
+      heroReadout.textContent = '';
+      return;
+    }
     ringHost.replaceChildren(
       Ring((completion || 0) / 100, T('progress.completion'), null),
       h('span', { class: 'ring-caption', text: T('progress.weekAverage') }));
     facts.replaceChildren(
-      h('strong', { class: 'hero-figure num', text: completion == null ? T('progress.buildPlanFirst') : T('progress.daysOnTarget', { hit: hitDays }) }),
-      h('span', { class: 'hero-sub', text: completion == null ? '' : T('progress.weekAverage') }));
+      h('strong', { class: 'hero-figure num', text: T('progress.daysOnTarget', { hit: hitDays }) }),
+      h('span', { class: 'hero-sub', text: T('progress.weekAverage') }));
     const defaultText = T('progress.chartHint');
     heroReadout.textContent = defaultText;
     chartHost.replaceChildren(AreaChart({

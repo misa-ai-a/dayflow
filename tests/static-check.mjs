@@ -43,7 +43,7 @@ const read = (path) => readFileSync(join(web, path), 'utf8');
   missing.length ? fail('service worker files exist', missing.join(', ')) : pass('service worker files exist');
   const required = webFiles.filter((f) => (f.endsWith('.js') || f.endsWith('.css')) && f !== 'sw.js' && !listed.includes(f));
   required.length ? fail('every script and stylesheet is precached', required.join(', ')) : pass('every script and stylesheet is precached');
-  /const VERSION = 'dayflow-v\d/.test(sw) ? pass('service worker is versioned') : fail('service worker is versioned', 'no VERSION constant');
+  /const VERSION = 'planora-v\d/.test(sw) ? pass('service worker is versioned') : fail('service worker is versioned', 'no VERSION constant');
 }
 
 // 3. manifest icons exist at the stated sizes

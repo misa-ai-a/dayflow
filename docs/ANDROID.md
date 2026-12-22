@@ -4,7 +4,7 @@
 
 ## What it does
 
-The Kotlin shell packages the same `web/` folder into assets and serves it from one https origin (`https://dayflow.local`) through a `WebViewClient` asset interceptor.
+The Kotlin shell packages the same `web/` folder into assets and serves it from one https origin (`https://planora.local`) through a `WebViewClient` asset interceptor.
 
 Why not `file://`:
 
@@ -41,7 +41,7 @@ Configure the SDK with `ANDROID_HOME` or `android/local.properties` (`sdk.dir=/p
 - Rotation, large text, screen reader, edge-to-edge insets on a real device.
 - Notification behaviour. There is none: reminders are in-app only, as in the web build.
 
-Change `applicationId` from `example.dayflow` before any distribution.
+Change `applicationId` from `example.planora` before any distribution.
 
 ## Known gaps to close before release
 

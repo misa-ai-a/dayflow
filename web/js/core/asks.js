@@ -42,7 +42,64 @@ export const ASK_KINDS = Object.freeze([
     priority: 40,
     needs: 'day-open',
   },
+  {
+    // An exam inside three weeks changes what a day is for, so the day asks
+    // about the paper instead of asking about energy.
+    key: 'exam',
+    window: ['15:00', '20:00'],
+    taps: 2,
+    priority: 25,
+    needs: 'exam-soon',
+  },
+  {
+    // Coming back after days away: the only useful question is whether to fill
+    // the days that went quiet, not how the energy is.
+    key: 'back',
+    window: ['08:00', '21:00'],
+    taps: 2,
+    priority: 5,
+    needs: 'returning',
+  },
 ]);
+
+/**
+ * Where this person is in their own arc. Six questions exist; the stage decides
+ * which three a day is allowed to spend, so a first day is never asked to close
+ * a day it has not lived, and a return is never greeted with an energy scale.
+ *
+ * @returns {'new'|'settling'|'steady'|'exam-near'|'returning'|'paused'}
+ */
+export function stageOf(input = {}) {
+  const { profile = {}, days = {}, today = null, mode = 'normal' } = input;
+  if (mode === 'off' || mode === 'recovery' || mode === 'illness') return 'paused';
+  const keys = Object.keys(days || {})
+    .filter((key) => (today == null || key <= today) && ((days[key] || {}).blocks || []).length)
+    .sort();
+  const planned = keys.length;
+  const last = keys.length ? keys[keys.length - 1] : null;
+  const gap = last && today ? Math.max(0, Math.round((Date.parse(today) - Date.parse(last)) / 86400000)) : 0;
+  if (planned && gap >= 2) return 'returning';
+  const examSoon = (Array.isArray(profile.exams) ? profile.exams : []).some((exam) => {
+    const date = exam && (exam.date || exam.on);
+    if (!date || !today) return false;
+    const left = Math.round((Date.parse(date) - Date.parse(today)) / 86400000);
+    return left >= 0 && left <= 21;
+  });
+  if (!planned) return 'new';
+  if (examSoon) return 'exam-near';
+  if (planned < 7) return 'settling';
+  return 'steady';
+}
+
+/** Which of the six a stage may ask. Everything else is retired for the day. */
+const STAGE_ASKS = Object.freeze({
+  new: ['plan', 'wake'],
+  settling: ['plan', 'wake', 'energy', 'close'],
+  steady: ['plan', 'energy', 'close', 'exam'],
+  'exam-near': ['plan', 'exam', 'close'],
+  returning: ['back', 'plan', 'close'],
+  paused: ['plan', 'close'],
+});
 
 export function askMeta(key) {
   return ASK_KINDS.find((ask) => ask.key === key) || null;
@@ -91,14 +148,21 @@ function minutesUntilClose(ask, minutes) {
  * own instead of sitting there all day.
  */
 export function nextAsk(input = {}) {
-  const { now = 0, date, day = {}, profile = {}, prefs = {}, mode = 'normal' } = input;
+  const { now = 0, date, day = {}, profile = {}, prefs = {}, mode = 'normal', days } = input;
   const budget = askBudget(prefs, date);
   const left = budgetLeft(budget);
   if (left.asks <= 0 || left.taps <= 0) return null;
 
   // A busy day is not a day for questions. Recovery and travel keep only the
-  // ones that change something.
-  const allowed = mode === 'off' ? [] : mode === 'recovery' || mode === 'travel' ? ['plan', 'close'] : null;
+  // ones that change something, and every other day asks what its stage allows.
+  // A day off asks nothing at all: the whole point of the mode is that the
+  // app stops asking.
+  if (mode === 'off') return null;
+  const stage = stageOf({ profile, days, today: date, mode });
+  // A caller that hands over its days gets the stage gate. One that does not
+  // (a preview, a test of the budget rules) keeps the plain priority order.
+  const gated = days === undefined ? null : STAGE_ASKS[stage] || null;
+  const allowed = mode === 'travel' ? ['plan', 'close'] : gated;
 
   if (budget.lastAt) {
     const last = new Date(budget.lastAt);
@@ -120,8 +184,11 @@ export function nextAsk(input = {}) {
     if (ask.needs === 'no-plan' && hasPlan) continue;
     if (ask.needs === 'day-open' && !hasPlan) continue;
     if (ask.needs === 'unconfirmed-wake' && profile.wakeConfirmedFor === date) continue;
+    if (ask.needs === 'exam-soon' && stage !== 'exam-near') continue;
+    if (ask.needs === 'returning' && stage !== 'returning') continue;
     return {
       ...ask,
+      stage,
       expiresInMinutes: minutesUntilClose(ask, now),
       budgetLeft: left,
     };
@@ -141,6 +208,10 @@ export function askQuestion(ask, locale) {
       return hi ? 'Abhi energy kaisi hai? Ek tap.' : 'How is your energy right now? One tap.';
     case 'close':
       return hi ? 'Din kaisa gaya? Do tap, phir band.' : 'How did the day go? Two taps, then it closes.';
+    case 'exam':
+      return hi ? 'Exam paas hai - aaj ka plan paper ke hisaab se badlein?' : 'An exam is close - rebuild today around the paper?';
+    case 'back':
+      return hi ? 'Kuch din chhoot gaye - wo din bhar dein?' : 'A few days went quiet - fill them in?';
     default:
       return '';
   }

@@ -130,7 +130,7 @@ export function renderPlan(ctx) {
       h('span', { class: 'timeline-free-time', text: formatClock(from) + ' – ' + formatClock(to) }),
       h('span', { class: 'timeline-free-label', text: T('plan.free') }));
     for (const block of ordered) {
-      if (Number.isInteger(block.start) && block.start - cursor >= 60) list.append(freeRow(cursor, block.start));
+      if (Number.isInteger(block.start) && block.start - cursor >= 45) list.append(freeRow(cursor, block.start));
       if (Number.isInteger(block.end)) cursor = Math.max(cursor, block.end);
       list.append(TimelineRow(
         { ...block, startLabel: formatClock(block.start), endLabel: formatClock(block.end) },
@@ -152,7 +152,7 @@ export function renderPlan(ctx) {
         labels(T),
       ));
     }
-    if (bedMin - cursor >= 60) list.append(freeRow(cursor, bedMin));
+    if (bedMin - cursor >= 45) list.append(freeRow(cursor, bedMin));
     timeline.append(list);
   }
   wide.append(timeline);

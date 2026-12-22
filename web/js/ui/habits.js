@@ -7,7 +7,7 @@ import { ladder, levelOf, BAND_ENTRY, undoableChange, currentTarget, isBinary, s
 import { icon } from './icons.js';
 import { habitName } from '../core/i18n.js';
 import { trackerOn } from '../core/trackers.js';
-import { stepsState, todaySteps, setWatching, requestStepsPermission, setManualSteps, openAppSettings, stepsDebug } from '../core/steps.js';
+import { stepsState, todaySteps, setWatching, requestStepsPermission, setManualSteps, openAppSettings, stepsDebug, sensorCheck } from '../core/steps.js';
 import { movementFor, linkedMovementHabit } from '../core/metrics.js';
 
 export function renderHabits(ctx) {
@@ -36,6 +36,8 @@ export function renderHabits(ctx) {
         h('strong', { class: 'steps-value num', text: todayValue.steps.toLocaleString('en-IN') }),
         h('span', { class: 'steps-unit', text: T('habits.stepsToday') }));
       card.append(line);
+      // A number with no source is a claim: say where it came from.
+      if (reading.available) card.append(h('p', { class: 'small dim', text: T('habits.stepsFromCounter') }));
     }
     if (!reading.available) {
       card.append(h('p', { class: 'small dim', text: T('habits.stepsNoCounter') }));
@@ -76,6 +78,9 @@ export function renderHabits(ctx) {
       card.append(switchRow);
       if (!reading.watching) card.append(h('p', { class: 'small dim', text: T('habits.countHint') }));
     }
+    // The person can check the phone's own sensor instead of trusting a card.
+    card.append(Button(T('steps.checkOpen'), () => openSensorCheck(ctx), { small: true, kind: 'ghost' }));
+
     // Plain facts under the card while the phone will not count: no warning
     // styling, no guess, exactly what the native side reports.
     const dbg = typeof stepsDebug === 'function' ? stepsDebug() : null;
@@ -137,7 +142,11 @@ export function renderHabits(ctx) {
   }
 
   if (!habits.length) {
-    yours.append(EmptyState(T('habits.library'), Button(T('ui.loadLibrary'), async () => { await app.ensureHabits(); app.emit(); }, { small: true, kind: 'primary' })));
+    yours.append(EmptyState(h('div', {},
+      h('img', { class: 'empty-art', src: 'icons/planora-logo.png', alt: '', width: 56, height: 56 }),
+      h('p', { text: T('habits.emptyTitle') })), h('div', { class: 'stack' },
+      h('p', { class: 'small dim', text: T('habits.emptyNote') }),
+      Button(T('ui.loadLibrary'), async () => { await app.ensureHabits(); app.emit(); }, { small: true, kind: 'primary' }))));
   }
   const walkHabit = linkedMovementHabit(state);
   for (const habit of habits) {
@@ -262,7 +271,15 @@ export function renderHabits(ctx) {
   const paused = state.habits.filter((habit) => habit.archivedAt);
   if (paused.length) {
     const archived = Surface(T('ui.archived'));
-    for (const habit of paused) archived.append(h('p', { class: 'small muted', text: habitName(habit, state.locale) }));
+    for (const habit of paused) {
+      // An archived habit is not a dead end: it can come back, or it can go for
+      // good, and both live here instead of being impossible.
+      const row = h('div', { class: 'row-flex' });
+      row.append(h('span', { class: 'small muted', text: habitName(habit, state.locale) }));
+      row.append(Button(T('habits.restore'), () => app.restoreHabit(habit.id), { small: true, kind: 'ghost' }));
+      row.append(Button(T('habits.delete'), () => confirmSheet(T('habits.delete'), T('habits.deleteSure'), T('habits.delete'), () => app.deleteHabit(habit.id)), { small: true, kind: 'ghost' }));
+      archived.append(row);
+    }
     side.append(archived);
   }
 
@@ -271,6 +288,7 @@ export function renderHabits(ctx) {
     const row = h('div', { class: 'row-flex' });
     row.append(h('span', { class: 'small', text: habitName(habit, state.locale) }));
     row.append(Button(T('habits.pause'), () => app.pauseHabit(habit.id, !habit.pausedAt), { small: true, kind: 'ghost' }));
+    row.append(Button(T('habits.edit'), () => openHabitEdit(ctx, habit), { small: true, kind: 'ghost' }));
     row.append(Button(T('habits.archive'), () => app.archiveHabit(habit.id), { small: true, kind: 'ghost' }));
     manage.append(row);
   }
@@ -303,6 +321,44 @@ function intensityLine(ctx, habit, decision) {
 }
 
 /** The habit's own screen: what today asks, the run, the ladder, what changed. */
+/**
+ * Editing a habit that already exists. Only the person's own words and numbers
+ * are here: the level ladder, the streak and the history belong to the app and
+ * are not something an edit can quietly reset.
+ */
+export function openHabitEdit(ctx, habit) {
+  const { app, T } = ctx;
+  const body = h('div', { class: 'stack' });
+  const draft = {
+    label: habitName(habit, ctx.state.locale),
+    unit: habit.unit || '',
+    target: currentTarget(habit),
+    minViable: habit.minViable == null ? '' : habit.minViable,
+  };
+  let sheet = null;
+  body.append(TextField(T('habits.name'), draft.label, (v) => { draft.label = v; }, { live: true }));
+  body.append(TextField(T('habits.unit'), draft.unit, (v) => { draft.unit = v; }, { live: true }));
+  body.append(NumberField(T('habits.targetLabel'), draft.target, (v) => { draft.target = Number(v); }, { min: 1, max: 10000, step: 1 }));
+  body.append(NumberField(T('habits.minimum'), draft.minViable === '' ? 1 : draft.minViable, (v) => { draft.minViable = Number(v); }, { min: 1, max: 10000, step: 1 }));
+  body.append(h('p', { class: 'field-hint', text: T('habits.editHint') }));
+  body.append(Button(T('common.save'), async () => {
+    try {
+      await app.updateHabit(habit.id, {
+        label: draft.label,
+        unit: draft.unit,
+        target: draft.target,
+        minViable: draft.minViable,
+      });
+      if (sheet) { sheet.close(); sheet.remove(); }
+      app.toast(T('common.saved'));
+    } catch (error) {
+      app.toast(error.message, { kind: 'error' });
+    }
+  }, { kind: 'primary' }));
+  sheet = Sheet(T('habits.edit'), body);
+  return sheet;
+}
+
 export function openHabitDetail(ctx, habit) {
   const { app, state, T } = ctx;
   const body = h('div', { class: 'stack' });
@@ -395,6 +451,50 @@ export function openHabitDetail(ctx, habit) {
 
   sheet = Sheet(habitName(habit, state.locale), body);
   return sheet;
+}
+
+/**
+ * Sensor check: what this phone actually reports, in its own words. A missing
+ * sensor is said plainly, because "no sensor" is a fact about the phone, not a
+ * failure of the app.
+ */
+export function openSensorCheck(ctx) {
+  const { app, T } = ctx;
+  const info = sensorCheck();
+  const body = h('div', { class: 'stack' });
+  if (!info) {
+    body.append(h('p', { class: 'small dim', text: T('steps.checkNoBridge') }));
+    return Sheet(T('steps.checkTitle'), body);
+  }
+  const row = (label, value) => {
+    const line = h('div', { class: 'spread' });
+    line.append(h('span', { class: 'small dim', text: label }), h('span', { class: 'small', text: value }));
+    return line;
+  };
+  const yes = T('steps.checkYes');
+  const no = T('steps.checkNo');
+  body.append(row(T('steps.checkPresent'), info.present ? yes : no));
+  if (info.present) {
+    body.append(row(T('steps.checkName'), String(info.name || '—')));
+    body.append(row(T('steps.checkVendor'), String(info.vendor || '—')));
+    // Whole digits, never an exponent: a counter is a count.
+    body.append(row(T('steps.checkRaw'), info.raw >= 0 ? Math.trunc(info.raw).toLocaleString('en-IN') : '—'));
+    body.append(row(T('steps.checkBaseline'), info.baseline >= 0 ? Math.trunc(info.baseline).toLocaleString('en-IN') : '—'));
+  } else {
+    body.append(h('p', { class: 'small', text: T('steps.checkNone') }));
+    body.append(h('p', { class: 'small dim', text: T('steps.checkNoneNote') }));
+  }
+  // No sensor means nothing to permit: the permission row would be noise.
+  if (info.present) {
+    body.append(row(T('steps.checkPermission'), info.permission === 'granted' ? T('steps.checkGranted') : T('steps.checkMissing')));
+  }
+  if (info.present) body.append(row(T('steps.checkToday'), Math.trunc(Number(info.today) || 0).toLocaleString('en-IN')));
+  if (info.present && info.permission !== 'granted') {
+    body.append(Button(T('steps.checkAsk'), () => {
+      if (!requestStepsPermission()) app.toast(T('habits.stepsFailed'), { kind: 'error' });
+    }, { kind: 'primary', small: true }));
+  }
+  return Sheet(T('steps.checkTitle'), body);
 }
 
 function openHabitEditor(ctx) {

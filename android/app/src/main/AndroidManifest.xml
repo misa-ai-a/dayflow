@@ -4,7 +4,7 @@
 
     <!--
       Screen time. Declaring this only expresses intent: Android grants nothing
-      until the user turns on Usage access for DAYFLOW in Settings, and the app
+      until the user turns on Usage access for Planora in Settings, and the app
       reads nothing before that. tools:ignore is required because the permission
       is normally signature/privileged, which is why the Settings grant exists.
     -->
@@ -21,9 +21,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!--
-      In-app update: DAYFLOW downloads a newer APK from its own release feed and
+      In-app update: Planora downloads a newer APK from its own release feed and
       hands it to the system installer. Android still asks the user to allow
-      installs from DAYFLOW the first time.
+      installs from Planora the first time.
     -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -82,8 +82,8 @@
     <application
         android:allowBackup="false"
         android:hardwareAccelerated="true"
-        android:icon="@drawable/dayflow"
-        android:label="DAYFLOW"
+        android:icon="@mipmap/ic_launcher"
+        android:label="Planora"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="false">
         <!--
@@ -102,9 +102,9 @@
             android:targetActivity=".MainActivity"
             android:exported="true"
             android:enabled="true"
-            android:icon="@drawable/dayflow"
-            android:roundIcon="@drawable/dayflow"
-            android:label="DAYFLOW">
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:label="Planora">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -116,9 +116,9 @@
             android:targetActivity=".MainActivity"
             android:exported="true"
             android:enabled="false"
-            android:icon="@drawable/dayflow_dawn"
-            android:roundIcon="@drawable/dayflow_dawn"
-            android:label="DAYFLOW">
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:label="Planora">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -130,9 +130,9 @@
             android:targetActivity=".MainActivity"
             android:exported="true"
             android:enabled="false"
-            android:icon="@drawable/dayflow_night"
-            android:roundIcon="@drawable/dayflow_night"
-            android:label="DAYFLOW">
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:label="Planora">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -165,7 +165,7 @@
 
         <!--
           Boot receiver. RECEIVE_BOOT_COMPLETED plus this filter is also what makes
-          DAYFLOW appear in the OEM autostart / protected-apps lists (Xiaomi, Oppo,
+          PLANORA appear in the OEM autostart / protected-apps lists (Xiaomi, Oppo,
           Vivo, Transsion and friends): those lists are built from apps that register
           for boot. exported=false is enough because these are protected system
           broadcasts, which the system may deliver to a non-exported receiver.

@@ -228,9 +228,9 @@ test('case 21: an invalid backup mutates nothing', async () => {
   const app = await makeApp();
   await app.runCheckin({ date: '2026-12-21', classes: 1, wake: '07:00', bed: '22:00' }, { now: 420 });
   const before = JSON.stringify((await app.exportBackup()).collections);
-  const check = validateBackup({ format: 'dayflow-backup', version: 1, collections: { days: 'not-an-array' } });
+  const check = validateBackup({ format: 'planora-backup', version: 1, collections: { days: 'not-an-array' } });
   assert.equal(check.ok, false);
-  await assert.rejects(() => app.importBackup(JSON.stringify({ format: 'dayflow-backup', version: 1, collections: { days: 'nope' } })));
+  await assert.rejects(() => app.importBackup(JSON.stringify({ format: 'planora-backup', version: 1, collections: { days: 'nope' } })));
   assert.equal(JSON.stringify((await app.exportBackup()).collections), before);
 });
 

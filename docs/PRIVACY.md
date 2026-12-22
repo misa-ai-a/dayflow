@@ -4,7 +4,7 @@
 
 ## Short version
 
-DAYFLOW keeps everything on your device. There is no account, no sync, no analytics and no third-party code. If you delete the app or clear site data, your entries are gone, so export a backup first.
+Planora keeps everything on your device. There is no account, no sync, no analytics and no third-party code. If you delete the app or clear site data, your entries are gone, so export a backup first.
 
 ## What is stored, and where
 
@@ -14,7 +14,7 @@ DAYFLOW keeps everything on your device. There is no account, no sync, no analyt
 
 ## What the host can see
 
-If you load DAYFLOW from a web address, the host of that address receives ordinary web-server request logs (IP address, user agent, time, the file requested). It does not receive your entries: they never leave the browser. Routine content stays on the device.
+If you load Planora from a web address, the host of that address receives ordinary web-server request logs (IP address, user agent, time, the file requested). It does not receive your entries: they never leave the browser. Routine content stays on the device.
 
 ## Shared devices
 
@@ -32,7 +32,7 @@ If you turn on browser reminders, the notification text is generated on your dev
 
 ## Minors
 
-DAYFLOW can be used by teenagers; the student preset assumes school or college age but never asks for a birth date. The teen sleep protection keeps 8-10 hours of sleep opportunity by default. A guardian should review this notice for a minor's use.
+Planora can be used by teenagers; the student preset assumes school or college age but never asks for a birth date. The teen sleep protection keeps 8-10 hours of sleep opportunity by default. A guardian should review this notice for a minor's use.
 
 ## Future AI features
 

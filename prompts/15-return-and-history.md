@@ -1,4 +1,4 @@
-# DAYFLOW / return-and-history
+# Planora / return-and-history
 
 Read README.md, prompts/00-master.md and the current implementation before changing files. This is a build request: deliver working code and tests in the repository.
 

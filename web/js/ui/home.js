@@ -79,10 +79,30 @@ export function renderHome(ctx) {
 
   // Screen header: date on top, the word for the day as the title.
   const longDate = dateLong(date, T);
-  colWide.append(PageHeader(T('common.today'), {
-    kicker: longDate,
-    aside: state.mode.type && state.mode.type !== 'normal' ? state.mode.type : '',
-  }));
+  // The mode is already a chip in the status bar; saying it twice on one
+  // screen made the header look like two different facts.
+  colWide.append(PageHeader(T('common.today'), { kicker: longDate }));
+
+  // A paused or travel day explains itself where it is seen: under the date,
+  // before the plan. A zero elsewhere then reads as a decision, not a fault.
+  const modeType = state.mode.type || 'normal';
+  if (modeType !== 'normal') {
+    const paused = (day.unplaced || []).filter((item) => item.reason === 'RECOVERY');
+    const waiting = (day.unplaced || []).filter((item) => item.reason === 'PORTABLE_ONLY');
+    const sum = (list) => list.reduce((total, item) => total + (Number(item.needsMinutes) || 0), 0);
+    let line = null;
+    if (modeType === 'off' || modeType === 'recovery' || modeType === 'illness') {
+      line = T(modeType === 'off' ? 'home.offDay' : 'home.recoveryDay', {
+        n: paused.length, duration: humanDuration(sum(paused)),
+      });
+    } else if (modeType === 'travel') {
+      line = T('home.travelDay', {
+        n: waiting.length, waiting: humanDuration(sum(waiting)),
+        duration: humanDuration(day.blocks.reduce((total, b) => total + minutesOf(b), 0)),
+      });
+    }
+    if (line) colWide.append(h('p', { class: 'mode-line small', text: line }));
+  }
 
   let gapBanner = null;
   const gaps = app.gaps();
@@ -119,6 +139,12 @@ export function renderHome(ctx) {
       for (const level of ['low', 'ok', 'high']) {
         row.append(Button(T('ask.energy.' + level), () => app.answerAsk('energy', level), { small: true, kind: level === 'ok' ? 'primary' : 'ghost' }));
       }
+    } else if (ask.key === 'exam') {
+      row.append(Button(T('ask.yes'), async () => { await app.answerAsk('exam', 'yes'); openCheckinSheet(ctx); }, { small: true, kind: 'primary' }));
+      row.append(Button(T('ask.no'), () => app.answerAsk('exam', 'no'), { small: true, kind: 'ghost' }));
+    } else if (ask.key === 'back') {
+      row.append(Button(T('ask.yes'), async () => { await app.answerAsk('back', 'yes'); openGapSheet(ctx, app.gaps()); }, { small: true, kind: 'primary' }));
+      row.append(Button(T('ask.later'), () => app.answerAsk('back', null), { small: true, kind: 'ghost' }));
     } else {
       row.append(Button(T('ask.yes'), () => app.answerAsk('close', 'done'), { small: true, kind: 'primary' }));
       row.append(Button(T('ask.later'), () => app.answerAsk('close', null), { small: true, kind: 'ghost' }));
@@ -129,7 +155,7 @@ export function renderHome(ctx) {
 
   const draft = app.loadDraft(date);
   if (draft && !day.input) {
-    const restore = Alert('info', 'A check-in draft was saved on this device. Restore it?');
+    const restore = Alert('info', T('ui.draftFound'));
     const row = h('div', { class: 'row-flex' });
     row.append(Button(T('ui.restoreDraft'), async () => {
       await app.runCheckin({ date, ...draft }, { now: minutesOfDay(new Date()) });
@@ -208,7 +234,7 @@ export function renderHome(ctx) {
   const checkin = Surface(T('checkin.title'));
   if (day.input) {
     const mode = day.input.mode && day.input.mode !== 'normal'
-      ? T('checkin.modeActive', { mode: day.input.mode })
+      ? T('checkin.modeActive', { mode: T('mode.' + day.input.mode) })
       : T('checkin.modeNormal');
     const line = day.input.classes != null
       ? T('checkin.summary', { wake: day.input.wake, bed: day.input.bed, classes: day.input.classes, mode })
@@ -234,9 +260,10 @@ export function renderHome(ctx) {
   // The card shows the day's own blocks, so the heading, the number and the
   // rows all say the same thing. Priorities are picked in the check-in; this
   // is the plan that came out of it.
-  const stillOpen = day.blocks.filter((b) => b.status !== 'done' && b.status !== 'skipped' && (!next || b.id !== next.id));
-  // The plan is the screen now, so it is the whole day, not a teaser of four.
-  const pending = stillOpen;
+  const stillOpen = day.blocks.filter((b) => b.status !== 'done' && b.status !== 'skipped');
+  // The next block is only left out when the hero is on screen to show it.
+  // With the hero off, dropping it here made the day's next thing disappear.
+  const pending = FOCUS_HOME ? stillOpen : stillOpen.filter((b) => !next || b.id !== next.id);
   const priorities = Surface(T('home.planTitle'), { aside: pending.length ? String(pending.length) : '' });
   if (!pending.length && askPlan) {
     priorities.append(h('p', { class: 'muted', text: T('home.planEmpty') }));
@@ -248,6 +275,24 @@ export function renderHome(ctx) {
     const list = h('div', { class: 'timeline' });
     for (const block of pending) list.append(blockRow(ctx, block));
     priorities.append(list);
+    // A stretch of three quarters of an hour or more is time the plan has not
+    // used. It gets named here, with the one action that fills it, instead of
+    // sitting on the screen as a blank the person has to interpret.
+    const freeSpan = biggestFreeSpan(day.blocks, {
+      from: parseClock(state.profile.wake || '07:00'),
+      to: parseClock(state.profile.bed || '22:00'),
+      now: date === state.today ? minutesOfDay(new Date()) : 0,
+    });
+    if (freeSpan) {
+      const line = h('div', { class: 'gap-line' });
+      line.append(h('p', { class: 'small dim', text: T('home.freeGap', {
+        duration: humanDuration(freeSpan.minutes),
+        from: formatClock(freeSpan.from),
+        to: formatClock(freeSpan.to),
+      }) }));
+      line.append(Button(T('home.fillGap'), () => app.setView('plan'), { small: true, kind: 'ghost' }));
+      priorities.append(line);
+    }
     // The way to change the plan sits with the plan, not behind a tab.
     priorities.append(Button(T('checkin.rebuild'), () => openCheckinSheet(ctx), { small: true, kind: 'ghost' }));
   }
@@ -359,6 +404,25 @@ function reasonText(T, code) {
 
 
 const LEAD_LABEL = { study: 'Study', focus: 'Focus', habits: 'Habits', fitness: 'Movement', sleep: 'Sleep' };
+
+/** The longest unplanned stretch left in the day, if it is worth naming. */
+function biggestFreeSpan(blocks, { from, to, now, min = 45 }) {
+  const busy = (blocks || [])
+    .filter((b) => Number.isInteger(b.start) && Number.isInteger(b.end) && b.kind !== 'break')
+    .map((b) => [b.start, b.end])
+    .sort((a, b) => a[0] - b[0]);
+  let cursor = Math.max(from, now || 0);
+  let best = null;
+  const consider = (start, end) => {
+    if (end - start >= min && (!best || end - start > best.minutes)) best = { from: start, to: end, minutes: end - start };
+  };
+  for (const [start, end] of busy) {
+    if (start > cursor) consider(cursor, Math.min(start, to));
+    cursor = Math.max(cursor, end);
+  }
+  consider(cursor, to);
+  return best;
+}
 const isDone = (block) => block.status === 'done';
 const minutesOf = (block) => Math.max(0, (block.end || 0) - (block.start || 0));
 

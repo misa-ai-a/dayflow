@@ -58,7 +58,7 @@ test('store: a full device raises a quota error, never a false "saved"', async (
 
 test('store: corrupt local data is reported, not silently replaced', async () => {
   const storage = fakeStorage();
-  storage.setItem('dayflow.store.v1', '{not json');
+  storage.setItem('planora.store.v1', '{not json');
   const store = createStore(createLocalStorageBackend(storage));
   await assert.rejects(() => store.init(), (error) => error instanceof StoreError && error.code === 'CORRUPT');
 });
@@ -98,7 +98,7 @@ test('store: export and replace keep every collection', async () => {
 test('backup: invalid input is rejected before anything is written', () => {
   const notJsonShape = validateBackup({ hello: 'world' });
   assert.equal(notJsonShape.ok, false);
-  assert.match(notJsonShape.errors[0], /not a DAYFLOW backup/);
+  assert.match(notJsonShape.errors[0], /not a Planora backup/);
   const badVersion = validateBackup({ format: BACKUP_FORMAT, version: 99, collections: {} });
   assert.equal(badVersion.ok, false);
   const badRange = validateBackup({
