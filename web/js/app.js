@@ -159,7 +159,15 @@ function render() {
   // A gap is named, never punished with a sheet in the face: after two days
   // away the person taps for their plan instead of having it opened on them.
   const awayDays = typeof app.daysAway === 'function' ? app.daysAway() : 0;
-  if (state.view === 'home' && planMissing(state) && planPromptDate !== state.today && awayDays < 2
+  // The plan is a question now, not a sheet in the face: while the card is
+  // asking, the flow waits to be tapped. A "not today" is an answer too.
+  const askNow = typeof app.currentAsk === 'function' ? app.currentAsk() : null;
+  const askLog = (state.prefs.asks && state.prefs.asks.date === state.today && state.prefs.asks.answers) || [];
+  const planAsked = (askNow && askNow.key === 'plan') || askLog.some((a) => a.kind === 'plan');
+  // A question on screen outranks a sheet: never cover the card with a flow.
+  // An off day has no plan by design: never open a builder on one.
+  const offDay = (state.mode && state.mode.type) === 'off';
+  if (state.view === 'home' && planMissing(state) && planPromptDate !== state.today && awayDays < 2 && !planAsked && !askNow && !offDay
       && !document.querySelector('dialog.sheet[open]')) {
     planPromptDate = state.today;
     window.requestAnimationFrame(() => {

@@ -299,6 +299,18 @@ function buildSeries(state, def, days, today) {
   return out;
 }
 
+// A day that is not a normal day holds no study by design. Its target is
+// whatever it really planned, never the ramp's number for a working day.
+const QUIET_MODES = new Set(['recovery', 'travel', 'off', 'illness']);
+
+function dayMode(state, date) {
+  const day = state.days && state.days[date];
+  const fromDay = (day && (day.mode || (day.input && day.input.mode))) || null;
+  const live = date === state.today && state.mode ? state.mode.type : null;
+  if (live && live !== 'normal') return live;
+  return fromDay || live || 'normal';
+}
+
 /** Today, the target, and how consistent the last week was. */
 export function metricSummary(state, def, today) {
   return memo(state, 'summary|' + def.key + '|' + today, () => buildMetricSummary(state, def, today));
@@ -307,7 +319,12 @@ function buildMetricSummary(state, def, today) {
   const week = metricSeries(state, def, 7, today);
   const month = metricSeries(state, def, 30, today);
   const todayValue = def.read(today);
-  const target = def.target != null ? def.target : (def.planned ? def.planned(today) : null);
+  const plannedToday = def.planned ? def.planned(today) : null;
+  // On a quiet day the honest target is the plan in hand: nothing planned means
+  // no number to be measured against, not "0 of 90".
+  const target = QUIET_MODES.has(dayMode(state, today))
+    ? (plannedToday || null)
+    : (def.target != null ? def.target : plannedToday);
   const met = (row) => row.logged && row.target && row.value != null && row.value >= row.target;
   const hit = week.filter(met).length;
   const logged = month.filter((row) => row.logged && row.value != null);

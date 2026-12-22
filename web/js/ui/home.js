@@ -25,11 +25,17 @@ export function checkinDraft(state, date, clock) {
     // nominal wake: the chips are relative to this minute, and a custom time
     // must start from the same number the chips show.
     const fromProfile = profileWake != null && nowMinutes - profileWake <= 15;
-    const estimate = Math.min(storedWake != null ? storedWake : (fromProfile ? profileWake : nowMinutes), nowMinutes);
+    // A plan for tomorrow starts at the person's usual wake, not at this minute:
+    // asking "when did you wake" at 20:30 answers itself with nonsense.
+    const otherDay = date !== state.today;
+    const usualWake = profileWake != null ? profileWake : parseClock('07:00');
+    const estimate = otherDay
+      ? usualWake
+      : Math.min(storedWake != null ? storedWake : (fromProfile ? profileWake : nowMinutes), nowMinutes);
     const base = {
       wake: formatClock(Math.floor(estimate / 5) * 5),
       bed: (day && day.input && day.input.bed) || state.profile.bed || '22:00',
-      from: (day && day.input && day.input.from) || formatClock(minutesOfDay(now)),
+      from: (day && day.input && day.input.from) || formatClock(otherDay ? usualWake : minutesOfDay(now)),
       until: (day && day.input && day.input.until) || state.profile.bed || '22:00',
       classes: day && day.input && day.input.classes != null ? day.input.classes : 2,
       mode: (day && day.input && day.input.mode) || 'normal',
@@ -81,6 +87,37 @@ export function renderHome(ctx) {
     banner.append(h('p', { text: gaps.length >= 2 ? T('return.back', { days: gaps.length }) : T('return.gap', { days: gaps.length }) }));
     banner.append(Button(T('return.backFill'), () => openGapSheet(ctx, gaps), { small: true, kind: 'ghost' }));
     gapBanner = banner;
+  }
+
+  // One question at a time, only inside its window, only while the day's budget
+  // lasts. The card leaves by itself when its window closes.
+  const ask = typeof app.currentAsk === 'function' ? app.currentAsk() : null;
+  // When the card is already asking for the plan, the rest of the screen does not
+  // ask again: one question, one button.
+  const askPlan = Boolean(ask && ask.key === 'plan');
+  if (ask) {
+    const card = Surface(T('ask.title'), { aside: T('ask.left', { n: ask.budgetLeft.asks }) });
+    card.append(h('p', { class: 'lead-meta', text: ask.question }));
+    const row = h('div', { class: 'row-flex' });
+    if (ask.key === 'plan') {
+      row.append(Button(T('ask.yes'), () => openCheckinSheet(ctx), { small: true, kind: 'primary' }));
+      row.append(Button(T('ask.no'), () => app.answerAsk('plan', 'no'), { small: true, kind: 'ghost' }));
+    } else if (ask.key === 'wake') {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      row.append(Button(T('ask.now', { time: hh + ':' + mm }), () => app.answerAsk('wake', hh + ':' + mm), { small: true, kind: 'primary' }));
+      row.append(Button(T('ask.later'), () => app.answerAsk('wake', null), { small: true, kind: 'ghost' }));
+    } else if (ask.key === 'energy') {
+      for (const level of ['low', 'ok', 'high']) {
+        row.append(Button(T('ask.energy.' + level), () => app.answerAsk('energy', level), { small: true, kind: level === 'ok' ? 'primary' : 'ghost' }));
+      }
+    } else {
+      row.append(Button(T('ask.yes'), () => app.answerAsk('close', 'done'), { small: true, kind: 'primary' }));
+      row.append(Button(T('ask.later'), () => app.answerAsk('close', null), { small: true, kind: 'ghost' }));
+    }
+    card.append(row);
+    colWide.append(card);
   }
 
   const draft = app.loadDraft(date);
@@ -157,7 +194,7 @@ export function renderHome(ctx) {
     }
   }
   hero.append(actions);
-  colWide.append(hero);
+  if (!askPlan) colWide.append(hero);
 
   // ---- check-in as a compact bar ----------------------------------------
   // The button below already says it: no repeated aside label.
@@ -188,7 +225,9 @@ export function renderHome(ctx) {
   // ---- priorities -------------------------------------------------------
   const priorities = Surface(T('home.priorities'), { aside: String(day.blocks.length) });
   const pending = day.blocks.filter((b) => b.status !== 'done' && b.status !== 'skipped' && (!next || b.id !== next.id)).slice(0, 3);
-  if (!pending.length) {
+  if (!pending.length && askPlan) {
+    priorities.append(h('p', { class: 'muted', text: T('home.prioritiesEmpty') }));
+  } else if (!pending.length) {
     priorities.append(EmptyState(T('home.prioritiesEmpty'), dayIsOver(state)
       ? Button(T('checkin.buildTomorrow'), () => openCheckinSheet(ctx, { date: addDays(state.today, 1) }), { small: true, kind: 'ghost' })
       : Button(T('checkin.build'), () => openCheckinSheet(ctx), { small: true, kind: 'ghost' })));
@@ -202,6 +241,7 @@ export function renderHome(ctx) {
   const lead = renderGoalLead(ctx, day, next);
   const sections = { goal: lead, priorities, checkin };
   for (const key of homeOrder(state.profile.intent)) {
+    if (key === 'checkin' && askPlan) continue;
     const section = sections[key];
     if (section) colWide.append(section);
   }
@@ -212,7 +252,8 @@ export function renderHome(ctx) {
 
   // ---- side -------------------------------------------------------------
 
-  if (state.prefs.tracking.energy) {
+  // One question on screen at a time: while the card is asking, the scale waits.
+  if (state.prefs.tracking.energy && !ask) {
     const energy = Surface(T('home.energySample'));
     // A scale you can hit with a thumb: five across, two rows, never a line of
     // ten tiny numbers.
@@ -439,7 +480,29 @@ function checkinSteps(ctx, date, draft, repaint, advance) {
 
   // One tap, in the same chip language as setup: nobody has to read a clock
   // face at 6am. The chosen chip carries the exact time.
+  const tomorrowPlan = date > state.today;
   const wakeControl = () => {
+    if (tomorrowPlan) {
+      // Tomorrow is a start time, not a memory: offer the usual wake and its
+      // neighbours, never "just woke" at 8pm.
+      const usual = state.profile.wake ? parseClock(state.profile.wake) : parseClock('07:00');
+      const near = [-30, 0, 30].map((d) => Math.max(0, Math.min(1439, usual + d)));
+      const options = near.map((value) => ({ key: value, label: formatClock(value) }));
+      options.push({ key: 'custom', label: T('checkin.wakeCustom') });
+      const isOn = (item) => (item.key === 'custom'
+        ? !near.map(formatClock).includes(draft.wake)
+        : formatClock(item.key) === draft.wake);
+      const row = chips(options, isOn, (item) => {
+        if (item.key !== 'custom') draft.wake = formatClock(item.key);
+        save();
+      }, T('checkin.wakeTomorrow'));
+      const wrap = h('div', { class: 'stack' });
+      wrap.append(row);
+      wrap.append(isOn({ key: 'custom' })
+        ? TimeField('', draft.wake, (v) => { draft.wake = v; save(); })
+        : h('p', { class: 'small dim', text: T('checkin.wakeChosen', { time: draft.wake }) }));
+      return wrap;
+    }
     const nowMin = minutesOfDay(new Date());
     const backs = [0, 60, 120, 180];
     const at = (back) => formatClock(Math.max(0, nowMin - back));
@@ -462,7 +525,12 @@ function checkinSteps(ctx, date, draft, repaint, advance) {
       : h('p', { class: 'small dim', text: T('checkin.wakeChosen', { time: draft.wake }) }));
     return wrap;
   };
-  steps.push({ key: 'wake', title: T('checkin.wake'), hint: T('checkin.wakeHint'), control: wakeControl });
+  steps.push({
+    key: 'wake',
+    title: tomorrowPlan ? T('checkin.wakeTomorrow') : T('checkin.wake'),
+    hint: tomorrowPlan ? T('checkin.wakeTomorrowHint') : T('checkin.wakeHint'),
+    control: wakeControl,
+  });
   steps.push({ key: 'bed', title: T('checkin.bed'),
     control: () => TimeField('', draft.bed, (v) => { draft.bed = v; save(); }) });
   steps.push({ key: 'from', title: T('checkin.freeFrom'),

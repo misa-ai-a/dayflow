@@ -11,6 +11,7 @@ import { examsFromProfile } from './core/examplan.js';
 import { rampState, studyPlanFor } from './core/ramp.js';
 import { inferType, kindForType } from './core/tasktype.js';
 import { learnProposals, proposalQuestion, changedThisWeek, weekKey, alreadyAnswered } from './core/learn.js';
+import { nextAsk, askBudget, recordAnswer, askQuestion } from './core/asks.js';
 import { buildDayForRoles, punctuality, reviewDue } from './core/days.js';
 import { evaluateAll, applyDecision, logOpportunity, createLibraryHabits, fromLibrary } from './core/habits.js';
 import { allocate } from './core/goals.js';
@@ -400,6 +401,54 @@ export function createApp(env) {
     return out;
   }
 
+  // ---- the day's questions ------------------------------------------------
+  /** The one question worth asking right now, or null. */
+  function currentAsk() {
+    const day = currentDay();
+    // The mode is live, not baked into the day: a recovery set at 11:05 has to
+    // silence the 11:10 question, not wait for tomorrow's plan.
+    const raw = state.mode || { type: 'normal', until: null };
+    const live = !raw.until || new Date(raw.until).getTime() > clock().getTime() ? (raw.type || 'normal') : 'normal';
+    const mode = live !== 'normal' ? live : (day.mode || 'normal');
+    const ask = nextAsk({
+      now: minutesOfDay(clock()),
+      date: state.today,
+      day,
+      profile: state.profile,
+      prefs: state.prefs,
+      mode,
+    });
+    if (!ask) return null;
+    return { ...ask, question: askQuestion(ask, state.locale) };
+  }
+
+  /** Answer it: the budget, the cooldown and the small effects it carries. */
+  async function answerAsk(kind, value) {
+    const ask = currentAsk();
+    if (!ask || ask.key !== kind) return null;
+    const budget = askBudget(state.prefs, state.today);
+    const next = recordAnswer(budget, ask, value, clock().toISOString());
+    await savePrefs({ asks: next });
+    if (kind === 'wake' && value) await saveProfile({ wake: value, wakeConfirmedFor: state.today });
+    if (kind === 'energy' && value) {
+      state.events = state.events.concat([{
+        id: 'ev:energy:' + state.today,
+        date: state.today,
+        taskKey: null,
+        label: 'Energy',
+        kind: 'energy',
+        minutes: null,
+        pillar: null,
+        status: value,
+        occurredAt: clock().toISOString(),
+        recordedAt: clock().toISOString(),
+        source: 'ask',
+      }]);
+    }
+    emit();
+    return next;
+  }
+
   // ---- what the app has learned -------------------------------------------
   /**
    * Proposals, not changes. Each one needs the person's yes, one per block per
@@ -732,6 +781,12 @@ export function createApp(env) {
         state.events = state.events.filter((e) => !(e.kind === 'sleep' && e.date === date)).concat([event]);
         await store.putEvents([event]);
       }
+    }
+    // The mode the person picked in the check-in is the day's mode everywhere,
+    // not only inside the plan: the questions, the targets and the copy all
+    // read the same answer.
+    if (date === state.today && typeof input.mode === 'string') {
+      state.mode = { type: input.mode, until: null, setAt: clock().toISOString() };
     }
     // A silent rebuild is used when the screen that follows already shows the
     // result, so no toast lands on top of it.
@@ -1454,6 +1509,8 @@ export function createApp(env) {
     // selectors
     currentDay,
     learnQueue,
+    currentAsk,
+    answerAsk,
     acceptProposal,
     dismissProposal,
     undoLearn,

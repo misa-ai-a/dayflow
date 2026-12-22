@@ -325,7 +325,9 @@ export function renderProgress(ctx) {
         h('div', { class: 'metric-row-main' },
           h('strong', { class: 'metric-row-name', text: def.label }),
           h('span', { class: 'metric-row-value num', text: summary.today == null ? T('ui.notLogged') : fmt(summary.today, def.unit) + (summary.target ? ' / ' + fmt(summary.target, def.unit) : '') }),
-          h('span', { class: 'metric-row-streak', text: summary.hit ? T('progress.daysOnTarget', { hit: summary.hit }) : T('progress.noWeekTarget') })),
+          h('span', { class: 'metric-row-streak', text: summary.target == null && !summary.today
+            ? T('progress.noPlanToday')
+            : (summary.hit ? T('progress.daysOnTarget', { hit: summary.hit }) : T('progress.noWeekTarget')) })),
         Sparkline({ series: summary.week, target: summary.target }));
       row.addEventListener('click', () => detailSheet(ctx, defs, index));
       rows.append(row);
